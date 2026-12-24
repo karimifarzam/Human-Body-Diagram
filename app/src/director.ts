@@ -93,8 +93,11 @@ export class Director {
       this.look(view)
       set({ round: get().round + 1 })
     }
+    this.whole = true
     this.wanted()
   }
+  /** every system has arrived in its simplest shape */
+  private whole = false
 
   private look([x, y, z, yaw, pitch, span]: Float32Array) {
     this.stage.body.fly(x, y, z, yaw, pitch, span, 0)
@@ -102,7 +105,7 @@ export class Director {
 
   /** Ask for detail in what is on show first */
   private wanted() {
-    if (!this.reveal) return
+    if (!this.whole) return
     const s = get()
     const keys = new Set<string>()
     if (s.mode === 'move') ['muscle', 'bone', 'joint', 'brain'].forEach((k) => keys.add(k))

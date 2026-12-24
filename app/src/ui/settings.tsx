@@ -60,10 +60,10 @@ function Credits() {
   return (
     <div className="credits">
       <p>The body is based on <Out to="https://www.z-anatomy.com">Z-Anatomy</Out> by Gauthier Kervyn and contributors, cleaned, rigged and re-meshed for this app. It is shared under <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>, and so is the adapted model here.</p>
-      <p>Z-Anatomy itself builds on <Out to="https://lifesciencedb.jp/bp3d/">BodyParts3D</Out>, © The Database Center for Life Science, CC BY 4.0, which also supplies the kidneys used here. The brain comes from the <Out to="https://brainder.org">Brainder</Out> and University of Washington models, and the skull openings from Cranial Nerves and Foramina, University of Dundee CAHID, CC BY 4.0.</p>
-      <p>Descriptions marked Wikipedia are shortened from English Wikipedia, CC BY-SA 4.0. The rest were written for this app.</p>
+      <p>Z-Anatomy itself builds on <Out to="https://lifesciencedb.jp/bp3d/">BodyParts3D</Out>, © The Database Center for Life Science, CC BY 4.0, which also supplies the kidneys used here. The inner ear is left out, because its model may not be used commercially. The brain comes from the <Out to="https://brainder.org">Brainder</Out> and University of Washington models, and the skull openings from Cranial Nerves and Foramina, University of Dundee CAHID, CC BY 4.0.</p>
+      <p>Descriptions marked Wikipedia are shortened from English Wikipedia, CC BY-SA. The rest were written for this app.</p>
       <h2>What is an estimate</h2>
-      <p>Joint movement follows published ranges and rhythms. Muscle effort is a teaching estimate drawn from electromyography studies and kinesiology texts, not a measurement of a person. Heart output, pulse and nerve speeds are typical adult values.</p>
+      <p>Joint movement follows published ranges and rhythms. How hard each muscle works is a teaching estimate, set by hand for each movement, not a measurement of a person. How much a muscle shortens is measured on this model. Heart output, pulse and nerve speeds are typical adult values.</p>
       <h2>What was added by hand</h2>
       <p>These were missing from the source model and were drawn along the course given in anatomy textbooks: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through the brain and cord, and the last branch from each nerve into its muscle.</p>
       <p>This is a learning tool, not medical advice.</p>
