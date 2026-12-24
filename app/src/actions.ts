@@ -1,0 +1,86 @@
+// Things a person can do. Controls, search, links and gestures all go through here.
+import type { Entity, Side } from './body/atlas.ts'
+import { HOME, type System } from './body/systems.ts'
+import type { Director } from './director.ts'
+import { MOVEMENTS, type Movement } from './move/library.ts'
+import type { Role } from './move/roles.ts'
+import { sideFor } from './move/roles.ts'
+import { get, set, type Around, type Mode } from './store.ts'
+
+let director: Director | null = null
+export const attach = (d: Director) => void (director = d)
+export const theDirector = () => director
+
+/** Look at one structure. Links and search fly there; a tap in the scene leaves the camera alone. */
+export function select(e: Entity, { side, fly = true, around }: { side?: Side; fly?: boolean; around?: Around } = {}) {
+  const d = director
+  if (!d) return
+  const s = get()
+  const { atlas } = d.stage
+  const where = side ?? s.side
+  const parts = e.left.length ? e.left : e.right
+  const systems = new Set(parts.map((i) => atlas.system[i]))
+  const home = HOME[atlas.system[parts[0]]]
+  const visible = s.mode === 'explore' && s.shown.some((k) => k === home || (k === 'muscle' && (systems.has('bone') || systems.has('joint'))))
+  const shown: System[] = visible ? s.shown : [home]
+  const buried = atlas.cover(e) > 0.3 || shown.includes('skin')
+  const layer = e.kind === 'Muscle' ? Math.min(...parts.map((i) => atlas.layer[i])) : atlas.layers
+  set({
+    mode: 'explore', selected: e.index, side: where, shown: shown.filter((k) => k !== 'skin' || home === 'skin').length ? shown.filter((k) => k !== 'skin' || home === 'skin') : [home],
+    around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), contract: null, pumping: false, search: false, hover: null, peel: Math.min(s.peel, layer), solo: null,
+  })
+  if (fly) d.focus(e, where)
+}
+
+export function clear() {
+  set({ selected: null, contract: null, pumping: false, solo: null })
+}
+
+export function showSystem(k: System, add = get().combine) {
+  const s = get()
+  let shown: System[]
+  if (add) shown = s.shown.includes(k) ? (s.shown.length > 1 ? s.shown.filter((x) => x !== k) : s.shown) : [...s.shown, k]
+  else shown = [k]
+  set({ mode: 'explore', shown, peel: k === 'muscle' && !add ? 0 : s.peel, selected: null, contract: null, pumping: false, around: 'solid' })
+}
+
+/** Depth from the skin (0) through the muscle layers to the bones (layers + 1) */
+export function depthOf(layers: number, s = get()): number | null {
+  if (s.shown.includes('skin')) return 0
+  if (s.shown.includes('muscle')) return 1 + s.peel
+  if (s.shown.includes('bone')) return 1 + layers
+  return null
+}
+
+export function setDepth(d: number, layers: number) {
+  const s = get()
+  const rest = s.shown.filter((k) => k !== 'skin' && k !== 'muscle' && k !== 'bone')
+  if (d <= 0) set({ shown: ['skin', ...rest], peel: 0 })
+  else if (d > layers) set({ shown: ['bone', ...rest], peel: 0 })
+  else set({ shown: ['muscle', ...rest], peel: d - 1 })
+}
+
+export function openMode(mode: Mode) {
+  const s = get()
+  if (mode === s.mode) return
+  const patch = { mode, contract: null, pumping: false, search: false, hover: null, solo: null }
+  if (mode === 'move') set({ ...patch, movement: s.movement ?? 'raise-side', playing: true, around: 'clear' })
+  else set({ ...patch, around: s.selected !== null && mode === 'explore' ? s.around : 'solid' })
+}
+
+export function openMovement(m: Movement | string, side = get().side, solo: number | null = null) {
+  const id = typeof m === 'string' ? m : m.id
+  if (!MOVEMENTS.some((x) => x.id === id)) return
+  set({ mode: 'move', movement: id, side, solo, playing: true, search: false, contract: null, pumping: false, around: 'clear' })
+}
+
+/** Watch a muscle at work in one of its movements */
+export const watchRole = (r: Role, e: Entity, side: Side) => openMovement(r.movement, sideFor(r, side), e.index)
+
+export function sendSignal(e: Entity, side = get().side) {
+  set({ mode: 'signals', target: e.index, side, search: false, contract: null, pumping: false })
+}
+
+export function focusVessel(e: Entity, side = get().side) {
+  set({ mode: 'blood', vessel: e.index, side, search: false, contract: null, pumping: false })
+}

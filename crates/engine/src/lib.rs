@@ -603,7 +603,7 @@ impl Engine {
             ldir[0] = l.extend(d);
         }
         let tile = self.gpu.shadow_size() as f32 / if count > 1 { 2.0 } else { 1.0 };
-        let (bg0, bg1) = if self.light_theme { (palette::srgb(0xF4F4F2) * 1.9, palette::srgb(0xDADAD8) * 1.4) } else { (Vec3::splat(0.0125), Vec3::splat(0.0010)) };
+        let (bg0, bg1) = if self.light_theme { (Vec3::splat(1.6), Vec3::splat(1.6)) } else { (Vec3::splat(0.0125), Vec3::splat(0.0010)) };
         let (bg0, bg1) = self.backdrop.map_or((bg0, bg1), |b| (b[0], b[1]));
         Frame {
             vp: proj * view,

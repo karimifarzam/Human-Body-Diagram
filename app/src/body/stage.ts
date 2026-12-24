@@ -1,0 +1,448 @@
+// The stage: owns the renderer and its canvas, brings in geometry as it is needed, keeps the
+// picture as sharp as the device can afford, and turns gestures into camera moves.
+import type { Body } from '../engine/webgpu/engine.js'
+import { Atlas, type Content, type Manifest } from './atlas.ts'
+import { Loader } from './loader.ts'
+
+export interface Insets { l: number; t: number; r: number; b: number }
+export interface Touch { part: number; at: [number, number, number] | null; x: number; y: number }
+
+export interface Gestures {
+  tap?(t: Touch): void
+  doubleTap?(t: Touch): void
+  hover?(t: Touch | null): void
+  /** the person has taken hold of the camera */
+  grab?(): void
+}
+
+/** 0 phone, 1 laptop, 2 desktop */
+export type Tier = 0 | 1 | 2
+
+const BASE = 'atlas/'
+const PIXELS = [1.7e6, 3.3e6, 5.2e6]
+const FULL: [number, number, number][] = [[1.0, 96, 1], [0.8, 110, 4], [0.6, 160, 4]]
+
+export function guessTier(): Tier {
+  const nav = navigator as Navigator & { deviceMemory?: number }
+  if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return 0
+  return (nav.hardwareConcurrency ?? 4) >= 8 && (nav.deviceMemory ?? 8) >= 8 ? 2 : 1
+}
+
+async function inflate<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
+  const res = await fetch(BASE + name)
+  if (!res.ok || !res.body) throw new Error(`Could not load ${name} (${res.status})`)
+  const bytes = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return [JSON.parse(new TextDecoder().decode(bytes)) as T, bytes]
+}
+
+export const loadTexts = async () => (await inflate<Record<string, { l?: string; t?: string; u?: string }>>('about.bin'))[0]
+
+export class Stage {
+  readonly canvas: HTMLCanvasElement
+  readonly body: Body
+  readonly atlas: Atlas
+  /** joint name to slot */
+  readonly dofs = new Map<string, number>()
+  readonly gpu: 'webgpu' | 'webgl'
+  tier: Tier
+  gestures: Gestures = {}
+  /** called on every frame before drawing; return true to keep the clock running */
+  readonly tickers = new Set<(dt: number) => boolean>()
+  /** called after a frame in which the camera or the body moved */
+  readonly followers = new Set<() => void>()
+
+  private loader = new Loader()
+  private level: number[]
+  private wanted: string[] = []
+  private inset: Insets = { l: 0, t: 0, r: 0, b: 0 }
+  private css = { w: 1, h: 1 }
+  private scale = 1
+  private raf = 0
+  private last = 0
+  private quiet = 0
+  // Resolution while things move, relative to a still
+  private motion = 1
+  private ceiling = 1
+  private pace = 16
+  private paced = 0
+  private lastMove = -1e9
+  private lastFrame = 0
+
+  static async open(canvas: HTMLCanvasElement, tier: Tier): Promise<Stage> {
+    const force = new URLSearchParams(location.search)
+    const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
+    const has = !force.has('gl') && gpu && (await gpu.requestAdapter().catch(() => null))
+    const files = Promise.all([inflate<Manifest>('atlas.bin'), inflate<Content>('content.bin')])
+    const start = async (kind: 'webgpu' | 'webgl') => {
+      const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
+      await mod.default()
+      const [[, bytes]] = await files
+      return (await mod.Body.create(canvas, bytes, tier)) as Body
+    }
+    let kind: 'webgpu' | 'webgl' = has ? 'webgpu' : 'webgl'
+    let body: Body
+    try {
+      body = await start(kind)
+    } catch (e) {
+      if (kind === 'webgl') throw e
+      // A canvas that has been offered to WebGPU cannot be used for WebGL
+      const fresh = canvas.cloneNode() as HTMLCanvasElement
+      canvas.replaceWith(fresh)
+      canvas = fresh
+      kind = 'webgl'
+      body = await start(kind)
+    }
+    const [[man], [content]] = await files
+    return new Stage(canvas, body, new Atlas(man, content), kind, tier)
+  }
+
+  private constructor(canvas: HTMLCanvasElement, body: Body, atlas: Atlas, gpu: 'webgpu' | 'webgl', tier: Tier) {
+    this.canvas = canvas
+    this.body = body
+    this.atlas = atlas
+    this.gpu = gpu
+    this.tier = tier
+    this.level = atlas.man.systems.map(() => -1)
+    atlas.man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
+    new ResizeObserver(() => this.measure()).observe(canvas)
+    this.measure()
+    this.listen()
+  }
+
+  // ---- Loading ----
+
+  /** Bring in one system at a level of detail: 0 coarse, 1 good, 2 fine */
+  async fetch(system: string, level: number, onBytes?: (n: number) => void): Promise<void> {
+    const { man } = this.atlas
+    const i = man.systems.findIndex((s) => s.key === system)
+    if (i < 0) return
+    const d = man.systems[i].levels[level]
+    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] }, onBytes)
+    this.body.chunk(i, level, bytes)
+    this.level[i] = Math.max(this.level[i], level)
+    this.wake()
+  }
+
+  async fetchLines(onBytes?: (n: number) => void): Promise<void> {
+    const l = this.atlas.man.lines
+    const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, streams: [[l.points, 8], [l.points, 8], [l.points, 4], [l.points, 4]] }, onBytes)
+    this.body.lines(bytes)
+    this.wake()
+  }
+
+  bytes(system: string, level: number): number {
+    return this.atlas.man.systems.find((s) => s.key === system)?.levels[level].bytes ?? 0
+  }
+
+  private busy = false
+  /** Name the systems on show, most important first, so their detail arrives first */
+  async refine(systems: string[]) {
+    this.wanted = systems
+    if (this.busy) return
+    this.busy = true
+    try {
+      for (;;) {
+        const next = this.nextPack()
+        if (!next) break
+        await this.fetch(...next)
+        // Let drawing and gestures breathe between packs
+        await new Promise((r) => setTimeout(r, 60))
+      }
+    } catch {
+      // Detail is a bonus: the coarser body stays usable without it
+    }
+    this.busy = false
+  }
+
+  private nextPack(): [string, number] | null {
+    const keys = this.atlas.man.systems.map((s) => s.key)
+    const all = [...this.wanted, ...keys.filter((k) => !this.wanted.includes(k))]
+    const at = (k: string) => this.level[keys.indexOf(k)]
+    for (const k of this.wanted) if (at(k) === 0) return [k, 1]
+    const close = this.body.view(true)[5] < 0.34
+    if (this.tier > 0 || close) for (const k of this.wanted) if (at(k) === 1) return [k, 2]
+    for (const k of all) if (at(k) === 0) return [k, 1]
+    if (this.tier === 2) for (const k of all) if (at(k) === 1) return [k, 2]
+    return null
+  }
+
+  // ---- Clock ----
+
+  wake() {
+    this.quiet = 0
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick)
+  }
+
+  private tick = (ms: number) => {
+    this.raf = 0
+    const dt = Math.min(0.1, Math.max(0.001, (ms - this.last) / 1000))
+    this.last = ms
+    let busy = false
+    for (const t of this.tickers) busy = t(dt) || busy
+    const resized = this.canvas.width !== this.width() || this.canvas.height !== this.height()
+    if (resized) this.resize()
+    const drew = this.body.frame(ms / 1000)
+    // A new resolution starts the picture over without anything having moved
+    const moved = drew && this.body.samples() === 0 && !resized
+    if (moved) for (const f of this.followers) f()
+    this.adapt(ms, drew, moved)
+    this.quiet = drew || busy ? 0 : this.quiet + 1
+    if (this.quiet < 30 || !this.sharp()) this.raf ||= requestAnimationFrame(this.tick)
+  }
+
+  /** Trade sharpness for smoothness while things move, and give it back once they rest */
+  private adapt(ms: number, drew: boolean, moved: boolean) {
+    const gap = ms - this.lastFrame
+    this.lastFrame = ms
+    if (!drew) return
+    if (!moved) {
+      this.paced = 0
+      return
+    }
+    const flowing = ms - this.lastMove < 250
+    this.lastMove = ms
+    if (!flowing) return
+    this.pace += (Math.min(gap, 120) - this.pace) * 0.12
+    if (++this.paced < 20) return
+    if (this.pace > 23 && this.motion > 0.45) {
+      this.ceiling = this.motion * 0.97
+      this.motion = Math.max(0.45, this.motion * (this.pace > 40 ? 0.7 : 0.86))
+      this.paced = 0
+      this.pace = 16
+    } else if (this.pace < 17.4 && this.motion < this.ceiling * 0.9 && this.paced > 400) {
+      this.motion = Math.min(1, this.motion * 1.1)
+      this.paced = 0
+    }
+  }
+
+  private sharp = () => this.canvas.width === Math.max(1, Math.round(this.css.w * this.scale))
+  private still = () => performance.now() - this.lastMove > 140
+  private factor = () => this.scale * (this.still() ? 1 : this.motion)
+  private width = () => Math.max(1, Math.round(this.css.w * this.factor()))
+  private height = () => Math.max(1, Math.round(this.css.h * this.factor()))
+
+  private measure() {
+    const r = this.canvas.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    this.css = { w: r.width, h: r.height }
+    this.scale = Math.min(devicePixelRatio || 1, Math.sqrt((PIXELS[this.tier] * (this.gpu === 'webgl' ? 0.75 : 1)) / (r.width * r.height)))
+    this.resize()
+    this.wake()
+  }
+
+  private resize() {
+    this.canvas.width = this.width()
+    this.canvas.height = this.height()
+    this.body.resize(this.canvas.width, this.canvas.height)
+    this.applyInset(true)
+  }
+
+  setTier(t: Tier) {
+    this.tier = t
+    this.body.effort(...FULL[t])
+    this.measure()
+  }
+
+  /** Device pixels per CSS pixel right now */
+  private get px() {
+    return this.canvas.width / this.css.w
+  }
+
+  // ---- Camera ----
+
+  /** Room taken by the interface on each side, in CSS pixels */
+  setInset(i: Insets, snap = false) {
+    const same = i.l === this.inset.l && i.t === this.inset.t && i.r === this.inset.r && i.b === this.inset.b
+    if (same) return
+    this.inset = i
+    this.applyInset(snap)
+    // Until someone takes the camera, the whole body keeps fitting whatever room there is
+    if (this.homing) this.home(this.homing.secs, this.homing.yaw, this.homing.pitch)
+    this.wake()
+  }
+  private homing: { yaw: number; pitch: number; secs: number } | null = null
+
+  private applyInset(snap: boolean) {
+    const { l, t, r, b } = this.inset, k = this.px
+    this.body.inset(l * k, t * k, r * k, b * k, snap)
+  }
+
+  /** Fly to where some parts fill the free area, seen from a direction */
+  frame(parts: number[], yaw: number, pitch: number, { margin = 1.15, least = 0.05, secs = 1.1 } = {}) {
+    if (!parts.length) return
+    this.goTo(this.body.extent(Uint32Array.from(parts), yaw, pitch), yaw, pitch, { margin, least, secs })
+  }
+
+  goTo(extent: Float32Array, yaw: number, pitch: number, { margin = 1.15, least = 0.05, secs = 1.1 } = {}) {
+    this.homing = null
+    const [x, y, z, span] = this.body.fit(extent, yaw, pitch, margin)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) secs = 0
+    this.body.fly(x, y, z, yaw, pitch, Math.max(least, span), secs)
+    this.wake()
+  }
+
+  /** The whole body */
+  home(secs = 1.1, yaw = 0.42, pitch = 0.05) {
+    const { system, man } = this.atlas
+    const bones: number[] = []
+    for (let i = 0; i < man.count; i++) if (system[i] === 'bone') bones.push(i)
+    this.frame(bones, yaw, pitch, { margin: 1.06, secs })
+    this.homing = { yaw, pitch, secs: secs && 0.5 }
+  }
+
+  turn(yaw: number, pitch: number) {
+    this.homing = null
+    this.body.orbit(yaw, pitch)
+    this.wake()
+  }
+
+  zoomBy(f: number, x = this.css.w / 2, y = this.css.h / 2) {
+    this.homing = null
+    this.body.zoom(f, x * this.px, y * this.px)
+    this.wake()
+    this.closer()
+  }
+
+  private closerTimer = 0
+  private closer() {
+    clearTimeout(this.closerTimer)
+    this.closerTimer = window.setTimeout(() => void this.refine(this.wanted), 500)
+  }
+
+  /** CSS position and depth of points in the body */
+  project(points: number[] | Float32Array): Float32Array {
+    const p = this.body.project(points)
+    const k = 1 / this.px
+    for (let i = 0; i < p.length; i += 3) {
+      p[i] *= k
+      p[i + 1] *= k
+    }
+    return p
+  }
+
+  pick(x: number, y: number, tolerance: number): Touch {
+    const [part, a, b, c] = this.body.pick(x * this.px, y * this.px, tolerance * this.px)
+    return { part, at: part >= 0 ? [a, b, c] : null, x, y }
+  }
+
+  // ---- Gestures ----
+
+  private listen() {
+    const c = this.canvas
+    const down = new Map<number, { x: number; y: number }>()
+    let moved = false, began = 0, start = { x: 0, y: 0 }, trail: { x: number; y: number; t: number }[] = [], lastTap = { t: 0, x: 0, y: 0 }
+    const local = (e: PointerEvent | WheelEvent) => {
+      const r = c.getBoundingClientRect()
+      return { x: e.clientX - r.left, y: e.clientY - r.top }
+    }
+    // A sweep across the short side of the screen turns the body half way round
+    const feel = () => Math.PI / Math.min(720, Math.max(320, Math.min(this.css.w, this.css.h)))
+
+    c.addEventListener('pointerdown', (e) => {
+      c.setPointerCapture(e.pointerId)
+      const p = local(e)
+      down.set(e.pointerId, p)
+      if (down.size === 1) {
+        moved = false
+        began = e.timeStamp
+        start = p
+        trail = [{ ...p, t: e.timeStamp }]
+        this.body.fling(0, 0)
+      } else moved = true
+      this.gestures.hover?.(null)
+    })
+    c.addEventListener('pointermove', (e) => {
+      const p = local(e)
+      const was = down.get(e.pointerId)
+      if (!was) {
+        if (e.pointerType === 'mouse') this.hoverAt(p)
+        return
+      }
+      if (!moved) {
+        if (Math.hypot(p.x - start.x, p.y - start.y) < (e.pointerType === 'mouse' ? 4 : 9)) return
+        moved = true
+        this.homing = null
+        this.gestures.grab?.()
+      }
+      const dx = p.x - was.x, dy = p.y - was.y
+      if (down.size === 1) {
+        if (e.buttons & 6 || e.shiftKey) this.body.pan(dx * this.px, dy * this.px)
+        else {
+          this.body.orbit(dx * feel(), dy * feel())
+          trail.push({ ...p, t: e.timeStamp })
+          while (trail.length > 2 && e.timeStamp - trail[0].t > 90) trail.shift()
+        }
+      } else {
+        const others = [...down].filter(([id]) => id !== e.pointerId)
+        const o = others[0][1]
+        const before = Math.hypot(was.x - o.x, was.y - o.y), after = Math.hypot(p.x - o.x, p.y - o.y)
+        const mx = (p.x + o.x) / 2, my = (p.y + o.y) / 2
+        if (before > 1 && after > 1) this.body.zoom(before / after, mx * this.px, my * this.px)
+        this.body.pan((dx / 2) * this.px, (dy / 2) * this.px)
+        this.closer()
+      }
+      down.set(e.pointerId, p)
+      this.wake()
+    })
+    const up = (e: PointerEvent) => {
+      if (!down.delete(e.pointerId)) return
+      const p = local(e)
+      if (down.size) return
+      if (moved) {
+        const a = trail[0]
+        const dt = (e.timeStamp - a.t) / 1000
+        if (trail.length > 1 && dt > 0.01 && e.timeStamp - trail[trail.length - 1].t < 50) this.body.fling(((p.x - a.x) * feel()) / dt, ((p.y - a.y) * feel()) / dt)
+        this.wake()
+        return
+      }
+      if (e.type === 'pointercancel' || e.timeStamp - began > 600) return
+      const t = this.pick(p.x, p.y, e.pointerType === 'mouse' ? 3 : 12)
+      if (e.timeStamp - lastTap.t < 340 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24) {
+        lastTap = { t: 0, x: 0, y: 0 }
+        this.gestures.doubleTap?.(t)
+      } else {
+        lastTap = { t: e.timeStamp, ...p }
+        this.gestures.tap?.(t)
+      }
+    }
+    c.addEventListener('pointerup', up)
+    c.addEventListener('pointercancel', up)
+    c.addEventListener('pointerleave', () => {
+      this.hovering = null
+      this.gestures.hover?.(null)
+    })
+    c.addEventListener('contextmenu', (e) => e.preventDefault())
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault()
+      const p = local(e)
+      const d = e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1)
+      this.zoomBy(Math.exp(Math.max(-60, Math.min(60, d)) * (e.ctrlKey ? 0.011 : 0.0026)), p.x, p.y)
+      this.gestures.grab?.()
+    }, { passive: false })
+    // Safari sends its own pinch events on a trackpad
+    let pinch = 1
+    c.addEventListener('gesturestart', (e) => {
+      e.preventDefault()
+      pinch = 1
+    })
+    c.addEventListener('gesturechange', (e) => {
+      e.preventDefault()
+      const g = e as Event & { scale: number; clientX: number; clientY: number }
+      const r = c.getBoundingClientRect()
+      this.zoomBy(pinch / g.scale, g.clientX - r.left, g.clientY - r.top)
+      pinch = g.scale
+    })
+  }
+
+  private hovering: { x: number; y: number } | null = null
+  private hoverAt(p: { x: number; y: number }) {
+    const first = !this.hovering
+    this.hovering = p
+    if (!first) return
+    requestAnimationFrame(() => {
+      const q = this.hovering
+      this.hovering = null
+      if (q) this.gestures.hover?.(this.pick(q.x, q.y, 2))
+    })
+  }
+}

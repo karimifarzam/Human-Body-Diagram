@@ -596,6 +596,17 @@ impl Engine {
         out
     }
 
+    /// Let the pulse run in full only through these vessels; elsewhere it fades to `rest`.
+    /// With none named, every vessel is alike.
+    pub fn follow(&mut self, parts: &[usize], rest: f32) {
+        for i in 0..self.lit.len() {
+            if (0..5).contains(&self.atlas.parts[i].flow) {
+                self.lit[i] = if parts.is_empty() || parts.contains(&i) { 1.0 } else { rest };
+            }
+        }
+        self.parts_dirty = true;
+    }
+
     /// Light every nerve again.
     pub fn signal_all(&mut self) {
         self.lit = vec![1.0; self.atlas.parts.len()];

@@ -78,6 +78,8 @@ fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.6, 0.1)); }
     c += textureSampleLevel(core, lin, q, 0.0).rgb + textureSampleLevel(g, lin, q, 0.0).rgb * 0.16;
   }
   c = agx(c * F.opt.y);
+  // On paper the backdrop itself is the white point
+  if (F.opt.x > 0.5) { c = min(c * 0.949 / agx(F.bg0.rgb * F.opt.y), vec3f(1.0)); }
   // Outline of the selected structure from its own anti-aliased mask
   let far = scene(px + vec2i(-1, -1)).a + scene(px + vec2i(1, -1)).a + scene(px + vec2i(-1, 1)).a + scene(px + vec2i(1, 1)).a;
   let mean = (n.a + u.a + w.a + e.a + far) / 8.0;

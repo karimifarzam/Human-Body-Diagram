@@ -1,0 +1,71 @@
+// Turns the current choices into how every structure is drawn: solid, as a clear shell, lit up, or receding.
+import type { Around } from '../store.ts'
+import type { Atlas } from './atlas.ts'
+import { systemInfo, type System } from './systems.ts'
+
+export interface Scene {
+  shown: System[]
+  peel: number
+  fascia: boolean
+  /** structures being looked at */
+  focus: number[]
+  /** other structures that stay solid beside the focus, such as the rest of a working group */
+  cast: number[]
+  around: Around
+  /** muscle layers that have arrived during the opening, counted from the deepest */
+  reveal: number
+  /** systems that stay solid whatever the focus */
+  firm: string[]
+  /** origin and insertion areas to paint on the bones */
+  patches: number[]
+}
+
+const EYE = 15
+
+/** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain */
+export function kindOf(atlas: Atlas, i: number): string {
+  const s = atlas.system[i]
+  return s === 'brain' && atlas.raw(i).m === EYE ? 'eye' : s
+}
+
+export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array {
+  const solid = new Set<string>(), ghost = new Set<string>()
+  for (const k of s.shown) {
+    systemInfo(k).solid.forEach((x) => solid.add(x))
+    systemInfo(k).ghost.forEach((x) => ghost.add(x))
+  }
+  if (s.fascia && solid.has('muscle')) solid.add('fascia')
+  const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
+  const picked = focus.size + cast.size > 0
+  out.fill(0)
+  for (let i = 0; i < atlas.man.count; i++) {
+    const sys = kindOf(atlas, i)
+    const at = i * 4
+    if (sys === 'patch') {
+      if (patches.has(i)) out[at] = 1
+      continue
+    }
+    if (focus.has(i)) {
+      out[at] = 1
+      out[at + 2] = 1
+      continue
+    }
+    if (cast.has(i)) {
+      out[at] = 1
+      continue
+    }
+    if (atlas.raw(i).n === 'Motor branch') continue
+    const muscle = sys === 'muscle' || sys === 'fascia'
+    let on = solid.has(sys)
+    if (muscle && (atlas.layer[i] < s.peel || atlas.layers - 1 - atlas.layer[i] >= s.reveal)) on = false
+    if (!on) {
+      if (ghost.has(sys)) out[at + 1] = 1
+      continue
+    }
+    if (!picked || s.around === 'solid' || firm.has(sys)) {
+      out[at] = 1
+      out[at + 3] = picked ? 0.28 : 0
+    } else if (s.around === 'clear') out[at + 1] = 1
+  }
+  return out
+}

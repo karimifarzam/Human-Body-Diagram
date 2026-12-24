@@ -61,6 +61,12 @@ impl Body {
         }
     }
 
+    /// Detail and patience: error in pixels, samples in a still, lights per sample (1 or 4)
+    pub fn effort(&mut self, error_px: f32, samples: u32, lights: usize) {
+        self.e.quality = Quality { error_px, samples, lights };
+        self.e.touch();
+    }
+
     pub fn chunk(&mut self, system: usize, level: usize, bytes: &[u8]) {
         self.e.chunk(system, level, bytes);
     }
@@ -108,7 +114,7 @@ impl Body {
         self.e.set_theme(light);
     }
 
-    // ---- Camera (pixels are device pixels) ----
+    // ---- Camera (pixels are device pixels, turns are radians) ----
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.e.cam.orbit(dx, dy);
         self.e.touch_view();
@@ -218,6 +224,11 @@ impl Body {
         (self.e.vitals.on, self.e.vitals.bpm, self.e.vitals.breaths) = (on, bpm, breaths);
         self.e.wake();
     }
+    /// Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
+    pub fn beat(&mut self, share: f32) {
+        self.e.vitals.beat = share.clamp(0.0, 0.9999);
+        self.e.wake();
+    }
     /// Phase of the heartbeat and of the breath, 0..1
     pub fn phases(&self) -> Vec<f32> {
         vec![self.e.vitals.beat, self.e.vitals.breath]
@@ -227,6 +238,10 @@ impl Body {
         let n: Vec<usize> = nerves.iter().map(|x| *x as usize).collect();
         let s: Vec<usize> = segments.iter().map(|x| *x as usize).collect();
         self.e.signal(&n, last, &s, muscle, tract).into_iter().flatten().collect()
+    }
+    /// See `Engine::follow`
+    pub fn follow(&mut self, parts: &[u32], rest: f32) {
+        self.e.follow(&parts.iter().map(|x| *x as usize).collect::<Vec<_>>(), rest);
     }
     pub fn signal_all(&mut self) {
         self.e.signal_all();

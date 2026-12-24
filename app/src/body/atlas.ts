@@ -88,9 +88,16 @@ const TOES = ['big toe', 'second toe', 'third toe', 'fourth toe', 'little toe']
 const ORDER = ['first', 'second', 'third', 'fourth', 'fifth']
 const HEADS = new Map(Object.entries(UNITS).filter(([, p]) => p.length === 1).map(([unit, [part]]) => [part, unit]))
 
+// Labels in the brain model that are shorthand rather than names
+const RENAMED: Record<string, string> = {
+  'Lat_Fis-ant-Vertical': 'Lateral sulcus, ascending branch', 'Lat_Fis-ant-Horizont': 'Lateral sulcus, anterior branch', 'Lat_Fis-post': 'Lateral sulcus, posterior branch',
+  'Sulcus interm_prim-Jensen': 'Intermediate sulcus of Jensen', 'Insula (Subcentral gyrus and ant. and post. sulci*)': 'Subcentral gyrus and sulci',
+}
+
 /** Atlas name to the words shown on screen */
 export function readable(n: string): string {
   if (HEADS.has(n)) return HEADS.get(n)!
+  if (RENAMED[n]) return RENAMED[n]
   let s = n.replace(/\*/g, '').replace(/\s+/g, ' ').trim()
   const whole = /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/.exec(s)
   if (whole) s = whole[1]

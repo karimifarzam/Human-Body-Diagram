@@ -1,0 +1,72 @@
+// The few settings there are, and where the model comes from.
+import { Dialog } from '@base-ui/react/dialog'
+import { Popover } from '@base-ui/react/popover'
+import { Switch } from '@base-ui/react/switch'
+import { useState } from 'react'
+import { theDirector } from '../actions.ts'
+import { set, use, type State, type Theme } from '../store.ts'
+import { Choice } from './bits.tsx'
+import { CloseIcon, SettingsIcon } from './icons.tsx'
+
+function Toggle({ name, on, change }: { name: string; on: boolean; change(v: boolean): void }) {
+  return (
+    <label className="setting">
+      <span>{name}</span>
+      <Switch.Root className="switch" checked={on} onCheckedChange={change}><Switch.Thumb className="switch-thumb" /></Switch.Root>
+    </label>
+  )
+}
+
+export function Settings() {
+  const theme = use((s) => s.theme)
+  const labels = use((s) => s.labels)
+  const fascia = use((s) => s.fascia)
+  const quality = use((s) => s.quality)
+  const [about, setAbout] = useState(false)
+  const gpu = theDirector()?.stage.gpu
+  return (
+    <>
+      <Popover.Root>
+        <Popover.Trigger className="icon-button" aria-label="Settings"><SettingsIcon /></Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner side="bottom" align="end" sideOffset={10} collisionPadding={12}>
+            <Popover.Popup className="popup" aria-label="Settings">
+              <div className="setting"><span>Background</span><Choice<Theme> small label="Background" value={theme} onChange={(v) => set({ theme: v })} options={[{ value: 'dark', name: 'Black' }, { value: 'light', name: 'White' }]} /></div>
+              <div className="setting"><span>Detail</span><Choice<State['quality']> small label="Detail" value={quality} onChange={(v) => set({ quality: v })} options={[{ value: 'auto', name: 'Auto' }, { value: 'fine', name: 'Finest' }, { value: 'light', name: 'Lighter' }]} /></div>
+              <Toggle name="Labels where muscles attach" on={labels} change={(v) => set({ labels: v })} />
+              <Toggle name="Fascia, bursae and tendon sheaths" on={fascia} change={(v) => set({ fascia: v })} />
+              <Popover.Close className="text-button" onClick={() => setAbout(true)}>Sources and licences</Popover.Close>
+              {gpu && <p className="quiet">Drawing with {gpu === 'webgpu' ? 'WebGPU' : 'WebGL 2'}</p>}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      <Dialog.Root open={about} onOpenChange={setAbout}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="veil" />
+          <Dialog.Popup className="sheetlike">
+            <header className="heading"><Dialog.Title render={<h1 />}>Sources and licences</Dialog.Title><Dialog.Close className="icon-button" aria-label="Close"><CloseIcon /></Dialog.Close></header>
+            <Credits />
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  )
+}
+
+const Out = ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
+
+function Credits() {
+  return (
+    <div className="credits">
+      <p>The body is based on <Out to="https://www.z-anatomy.com">Z-Anatomy</Out> by Gauthier Kervyn and contributors, cleaned, rigged and re-meshed for this app. It is shared under <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>, and so is the adapted model here.</p>
+      <p>Z-Anatomy itself builds on <Out to="https://lifesciencedb.jp/bp3d/">BodyParts3D</Out>, © The Database Center for Life Science, CC BY 4.0, which also supplies the kidneys used here. The brain comes from the <Out to="https://brainder.org">Brainder</Out> and University of Washington models, and the skull openings from Cranial Nerves and Foramina, University of Dundee CAHID, CC BY 4.0.</p>
+      <p>Descriptions marked Wikipedia are shortened from English Wikipedia, CC BY-SA 4.0. The rest were written for this app.</p>
+      <h2>What is an estimate</h2>
+      <p>Joint movement follows published ranges and rhythms. Muscle effort is a teaching estimate drawn from electromyography studies and kinesiology texts, not a measurement of a person. Heart output, pulse and nerve speeds are typical adult values.</p>
+      <h2>What was added by hand</h2>
+      <p>These were missing from the source model and were drawn along the course given in anatomy textbooks: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through the brain and cord, and the last branch from each nerve into its muscle.</p>
+      <p>This is a learning tool, not medical advice.</p>
+    </div>
+  )
+}

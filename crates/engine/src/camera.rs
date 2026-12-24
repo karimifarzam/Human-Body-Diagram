@@ -19,6 +19,7 @@ pub struct Camera {
     /// interface insets in pixels: left, top, right, bottom
     pub inset: Vec4,
     inset_goal: Vec4,
+    /// radians per second left over from a flick
     pub vel: Vec2,
 }
 
@@ -61,11 +62,11 @@ impl Camera {
         }
     }
 
+    /// Turn by radians
     pub fn orbit(&mut self, dx: f32, dy: f32) {
         self.fly = None;
-        let k = 4.2 / self.free().y.min(900.0).max(300.0);
-        self.goal.yaw -= dx * k;
-        self.goal.pitch = (self.goal.pitch + dy * k).clamp(-1.45, 1.45);
+        self.goal.yaw -= dx;
+        self.goal.pitch = (self.goal.pitch + dy).clamp(-1.45, 1.45);
         self.now.yaw = self.goal.yaw;
         self.now.pitch = self.goal.pitch;
     }
@@ -114,11 +115,11 @@ impl Camera {
                 Some((a, b, t, len))
             };
         } else {
-            if self.vel.length_squared() > 1.0 {
+            if self.vel != Vec2::ZERO {
                 let v = self.vel;
                 self.orbit(v.x * dt, v.y * dt);
                 self.vel = v * (-dt * 5.0).exp();
-                if self.vel.length_squared() < 40.0 {
+                if self.vel.length() < 0.03 {
                     self.vel = Vec2::ZERO;
                 }
             }

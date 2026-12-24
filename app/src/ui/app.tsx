@@ -1,0 +1,227 @@
+import { Dialog } from '@base-ui/react/dialog'
+import { Tabs } from '@base-ui/react/tabs'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { openMode, theDirector } from '../actions.ts'
+import { get, set, use, type Mode } from '../store.ts'
+import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
+import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SignalTab, WholeIcon } from './icons.tsx'
+import { Contraction, Details, Heading, Inspector, Suggestions, useSelected } from './inspector.tsx'
+import { Labels } from './labels.tsx'
+import { Depth, Lineup } from './lineup.tsx'
+import { MoveHeading, MovementList, Score, Transport, useMovement } from './moves.tsx'
+import { SearchDialog } from './search.tsx'
+import { Settings } from './settings.tsx'
+import { Sheet } from './sheet.tsx'
+import { SignalDetails, SignalHeading, SignalTrack, useTarget } from './signals.tsx'
+
+const MODES: { key: Mode; name: string; icon: () => React.ReactNode }[] = [
+  { key: 'explore', name: 'Explore', icon: BodyTab },
+  { key: 'move', name: 'Move', icon: MoveTab },
+  { key: 'blood', name: 'Blood', icon: BloodTab },
+  { key: 'signals', name: 'Signals', icon: SignalTab },
+]
+
+const WIDE = '(min-width: 880px)'
+
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
+  useEffect(() => {
+    const m = matchMedia(WIDE)
+    const on = () => setWide(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+function Modes() {
+  const mode = use((s) => s.mode)
+  return (
+    <Tabs.Root value={mode} onValueChange={(v) => openMode(v as Mode)} className="modes">
+      <Tabs.List className="modes-list" aria-label="View">
+        {MODES.map((m) => <Tabs.Tab key={m.key} value={m.key} className="mode"><m.icon />{m.name}</Tabs.Tab>)}
+        <Tabs.Indicator className="modes-mark" />
+      </Tabs.List>
+    </Tabs.Root>
+  )
+}
+
+function SearchButton() {
+  return <button className="search-button" onClick={() => set({ search: true })}><SearchIcon /><span>Search muscles, bones, movements</span><kbd>/</kbd></button>
+}
+
+/** Tell the camera how much of the window the interface covers, so the body sits in what is left */
+function useRoom(deps: unknown[]) {
+  useLayoutEffect(() => {
+    const measure = () => {
+      const d = theDirector()
+      if (!d) return
+      const box = { l: 0, t: 0, r: 0, b: 0 }
+      for (const el of document.querySelectorAll<HTMLElement>('[data-dock]')) {
+        const r = el.getBoundingClientRect()
+        if (!r.width || !r.height) continue
+        const pad = Number(el.dataset.pad ?? 12)
+        if (el.dataset.dock === 'left') box.l = Math.max(box.l, r.right + pad)
+        if (el.dataset.dock === 'right') box.r = Math.max(box.r, innerWidth - r.left + pad)
+        if (el.dataset.dock === 'top') box.t = Math.max(box.t, r.bottom + pad)
+        if (el.dataset.dock === 'bottom') box.b = Math.max(box.b, innerHeight - r.top + pad)
+      }
+      d.stage.setInset(box, d.stage.body.samples() < 0)
+    }
+    measure()
+    const o = new ResizeObserver(measure)
+    document.querySelectorAll('[data-dock]').forEach((el) => o.observe(el))
+    addEventListener('resize', measure)
+    return () => {
+      o.disconnect()
+      removeEventListener('resize', measure)
+    }
+  }, deps)
+}
+
+export function App() {
+  const wide = useWide()
+  const mode = use((s) => s.mode)
+  const loaded = use((s) => s.loaded)
+  const failed = use((s) => s.failed)
+  const theme = use((s) => s.theme)
+  const e = useSelected()
+  const ready = theDirector() !== null && !failed
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#f2f2f2' : '#000000')
+  }, [theme])
+  useRoom([wide, mode, ready, e?.index, loaded === 2])
+  useKeys()
+  return (
+    <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 2 || undefined}>
+      <Labels />
+      <i className="scrim" />
+      <header className="top" data-dock="top" data-pad={wide ? 4 : 4}>
+        {wide && <p className="brand">Human body</p>}
+        {wide && <Modes />}
+        <div className="top-end">
+          <SearchButton />
+          <button className="icon-button" aria-label="See the whole body" onClick={() => (mode === 'move' ? theDirector()?.frameMovement() : theDirector()?.stage.home())}><WholeIcon /></button>
+          <Settings />
+        </div>
+      </header>
+      {ready && (wide ? <Wide mode={mode} /> : <Narrow mode={mode} />)}
+      {loaded < 2 && !failed && <Loading share={loaded} />}
+      {failed && <Failed why={failed} />}
+      <SearchDialog />
+      <div id="sheets" />
+    </div>
+  )
+}
+
+function Wide({ mode }: { mode: Mode }) {
+  const e = useSelected()
+  return (
+    <>
+      <aside className="left" data-dock="left" data-pad="8">
+        {mode === 'explore' && <Depth />}
+        {mode === 'move' && <div className="scroll"><MovementList /></div>}
+      </aside>
+      <aside className="right" data-dock="right" data-pad="16">
+        <div className="scroll">
+          {mode === 'explore' && (e ? <Inspector /> : <Suggestions />)}
+          {mode === 'move' && <><MoveHeading /><Score /></>}
+          {mode === 'blood' && <><BloodHeading /><BloodDetails /></>}
+          {mode === 'signals' && <><SignalHeading /><SignalDetails /></>}
+        </div>
+      </aside>
+      <footer className="bottom" data-dock="bottom" data-pad="14">
+        {mode === 'explore' && <Lineup />}
+        {mode === 'move' && <Transport />}
+        {mode === 'blood' && <Beat />}
+        {mode === 'signals' && <SignalTrack />}
+      </footer>
+    </>
+  )
+}
+
+function Narrow({ mode }: { mode: Mode }) {
+  const e = useSelected()
+  const m = useMovement()
+  const target = useTarget()
+  const [list, setList] = useState(false)
+  const peek = mode === 'explore' ? (e?.muscle ? 186 : 108) : mode === 'signals' && !target ? 176 : 164
+  return (
+    <>
+      {mode === 'explore' && !e && <aside className="left"><Depth /></aside>}
+      <footer className="bottom" data-dock="bottom" data-pad="8" style={mode !== 'explore' || e ? { height: peek + 58, visibility: 'hidden' } : undefined}>
+        {mode === 'explore' && !e && <Lineup />}
+      </footer>
+      <Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
+        {mode === 'explore' && e && <article className="inspector"><Heading e={e} />{e.muscle && <Contraction e={e} />}<Details e={e} /></article>}
+        {mode === 'move' && m && (
+          <>
+            <header className="heading"><button className="pick-move" onClick={() => setList(true)}><h1>{m.name}</h1><ChevronIcon /></button></header>
+            <Transport bare />
+            <Score speed />
+          </>
+        )}
+        {mode === 'blood' && <><BloodHeading pace /><Beat bare /><BloodDetails /></>}
+        {mode === 'signals' && <><SignalHeading clock />{target && <SignalTrack bare />}<SignalDetails /></>}
+      </Sheet>
+      <nav className="tabbar"><Modes /></nav>
+      <Dialog.Root open={list} onOpenChange={setList}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="veil" />
+          <Dialog.Popup className="sheetlike full">
+            <header className="heading"><Dialog.Title render={<h1 />}>Movements</Dialog.Title><Dialog.Close className="icon-button" aria-label="Close"><CloseIcon /></Dialog.Close></header>
+            <MovementList onPick={() => setList(false)} />
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  )
+}
+
+const Loading = ({ share }: { share: number }) => (
+  <div className="loading" role="progressbar" aria-label="Loading the body" aria-valuenow={Math.round(share * 100)}><i style={{ transform: `scaleX(${0.04 + share * 0.96})` }} /></div>
+)
+
+const Failed = ({ why }: { why: string }) => (
+  <div className="failed" role="alert">
+    <h1>The body could not be drawn</h1>
+    <p>{why}</p>
+    <button className="solid-button" onClick={() => location.reload()}>Try again</button>
+  </div>
+)
+
+function useKeys() {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const d = theDirector()
+      const t = e.target as HTMLElement
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        set({ search: !get().search })
+        return
+      }
+      if (!d || e.metaKey || e.ctrlKey || e.altKey || t.closest('input:not([type=range]), textarea, [role=dialog]')) return
+      const s = get()
+      if (e.key === '/') {
+        e.preventDefault()
+        set({ search: true })
+      } else if (t.closest('[role=slider], input, [role=tab]') && /^Arrow|^Page|^Home|^End/.test(e.key)) return
+      else if (e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        const [x, y] = { ArrowLeft: [-0.16, 0], ArrowRight: [0.16, 0], ArrowUp: [0, -0.12], ArrowDown: [0, 0.12] }[e.key]!
+        d.stage.turn(-x, -y)
+      } else if (e.key === '+' || e.key === '=') d.stage.zoomBy(0.86)
+      else if (e.key === '-') d.stage.zoomBy(1.16)
+      else if (e.key === '0') s.mode === 'move' ? d.frameMovement() : d.stage.home()
+      else if (e.key === 'Escape' && s.mode === 'explore') set({ selected: null, contract: null, pumping: false })
+      else if (e.key === ' ' && !t.closest('button, a')) {
+        e.preventDefault()
+        if (s.mode === 'move') set({ playing: !s.playing })
+        else if (s.mode === 'explore' && s.selected !== null) set(s.pumping ? { pumping: false } : { pumping: true, contract: s.contract ?? 0 })
+      } else if (/^[1-8]$/.test(e.key) && s.mode === 'explore') void import('../body/systems.ts').then(({ SYSTEMS }) => import('../actions.ts').then((a) => a.showSystem(SYSTEMS[Number(e.key) - 1].key, e.shiftKey)))
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
+}

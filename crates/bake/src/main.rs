@@ -79,6 +79,13 @@ pub struct Part {
     pub lines: Vec<Vec<flow::Pt>>,
 }
 
+#[derive(serde::Deserialize)]
+struct SkinPart {
+    name: String,
+    v: [usize; 2],
+    t: [usize; 2],
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct Skin {
     pub j: [u8; 4],
@@ -101,6 +108,12 @@ fn main() {
     let tris = read_u32(&format!("{dir}/tris.u32"));
     let tmat = std::fs::read(format!("{dir}/tmat.u8")).unwrap();
     let curves = read_f32(&format!("{dir}/curves.f32"));
+    // The skin arrives a second time as one smooth surface, from pipeline/skin.py
+    let skin: HashMap<String, SkinPart> = match std::fs::read(format!("{dir}/skin.json")) {
+        Ok(b) => serde_json::from_slice::<Vec<SkinPart>>(&b).unwrap().into_iter().map(|p| (p.name.clone(), p)).collect(),
+        Err(_) => HashMap::new(),
+    };
+    let (skin_v, skin_t) = if skin.is_empty() { (vec![], vec![]) } else { (read_f32(&format!("{dir}/skin_v.f32")), read_u32(&format!("{dir}/skin_t.u32"))) };
     let vat = |i: usize| Vec3::new(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]);
     let cat = |i: usize| (Vec3::new(curves[i * 4], curves[i * 4 + 1], curves[i * 4 + 2]), curves[i * 4 + 3]);
 
@@ -168,11 +181,20 @@ fn main() {
             bone: r.parent.clone().unwrap_or_default(),
             ..Default::default()
         };
-        if r.kind == "mesh" {
+        let smooth = (s == sys("skin") && r.kind == "mesh").then(|| skin.get(&r.name)).flatten();
+        if let Some(q) = smooth {
+            if r.side == "r" {
+                dropped.insert(i);
+            }
+            let at = |k: usize| &skin_v[(q.v[0] + k) * 7..];
+            p.mirrored = true;
+            p.pos = (0..q.v[1]).map(|k| Vec3::from_slice(at(k))).collect();
+            p.nrm = (0..q.v[1]).map(|k| Vec3::from_slice(&at(k)[3..])).collect();
+            p.mask = (0..q.v[1]).map(|k| at(k)[6]).collect();
+            p.tri = skin_t[q.t[0] * 3..(q.t[0] + q.t[1]) * 3].chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+        } else if r.kind == "mesh" {
             p.pos = (0..r.v[1]).map(|k| vat(r.v[0] + k)).collect();
-            // Skin was modelled with an underside, which nobody sees and light should not hit
-            let under: Vec<bool> = r.mats.iter().map(|m| s == sys("skin") && m == "Skin-in").collect();
-            let keep: Vec<usize> = (r.t[0]..r.t[0] + r.t[1]).filter(|&k| !under.get(tmat[k] as usize).copied().unwrap_or(false)).collect();
+            let keep: Vec<usize> = (r.t[0]..r.t[0] + r.t[1]).collect();
             p.tri = keep.iter().map(|&k| [tris[k * 3], tris[k * 3 + 1], tris[k * 3 + 2]]).collect();
             let second: Vec<bool> = r.mats.iter().map(|m| matches!(m.as_str(), "Tendon" | "Cartilage" | "Ligament" | "Teeth-roots")).collect();
             let mut acc = vec![[0f32; 2]; p.pos.len()];
@@ -188,7 +210,6 @@ fn main() {
             p.lines = r.splines.iter().map(|s| (0..s[1]).map(|k| flow::Pt { p: cat(s[0] + k).0, r: cat(s[0] + k).1, ..Default::default() }).collect()).collect();
         }
         parts.push(p);
-        let _ = i;
     }
     let mut k = 0;
     parts.retain(|p| {
@@ -199,7 +220,7 @@ fn main() {
     println!("parts {} (mirrored on client: {})", parts.len(), parts.iter().filter(|p| p.mirrored).count());
 
     // ---- Clean up meshes ----
-    parts.par_iter_mut().filter(|p| !p.tri.is_empty()).for_each(|p| {
+    parts.par_iter_mut().filter(|p| !p.tri.is_empty() && p.nrm.is_empty()).for_each(|p| {
         weld(p);
         let adj = geom::Adj::new(p.pos.len(), &p.tri);
         let (c, n) = geom::components(&adj);
@@ -212,7 +233,6 @@ fn main() {
             geom::smooth(&mut p.mask, &adj, 1);
         }
     });
-    share_normals(&mut parts, sys("skin"));
     share_normals(&mut parts, sys("brain"));
     lap("meshes cleaned");
 
@@ -302,7 +322,11 @@ fn main() {
     lap("skin weights");
 
     // ---- Levels of detail as nested vertex subsets ----
-    parts.par_iter_mut().filter(|p| !p.tri.is_empty()).for_each(lods);
+    let whole = [sys("skin"), sys("brain")];
+    parts.par_iter_mut().filter(|p| !p.tri.is_empty() && !whole.contains(&p.sys)).for_each(lods);
+    for s in whole {
+        lods_joined(&mut parts, s);
+    }
     lap("levels of detail");
 
     // ---- Occlusion, thickness ----
@@ -460,7 +484,7 @@ fn weld(p: &mut Part) {
     p.pos = pos;
 }
 
-/// Regions cut from one continuous surface (skin, cortex) share normals along their seams.
+/// Regions cut from one continuous surface (the cortex) share normals along their seams.
 fn share_normals(parts: &mut [Part], s: usize) {
     let q = |v: Vec3| ((v.x * 5e3).round() as i32, (v.y * 5e3).round() as i32, (v.z * 5e3).round() as i32);
     let mut m: HashMap<(i32, i32, i32), Vec3> = HashMap::new();
@@ -944,10 +968,7 @@ fn lods(p: &mut Part) {
         attr.extend(if uv { p.uv[i].to_array() } else { [0.0; 2] });
     }
     let lock = vec![false; p.pos.len()];
-    let mut opt = meshopt::SimplifyOptions::ErrorAbsolute;
-    if p.sys == sys("skin") || p.sys == sys("brain") {
-        opt |= meshopt::SimplifyOptions::LockBorder;
-    }
+    let opt = meshopt::SimplifyOptions::ErrorAbsolute;
     let mut prev = idx;
     for l in 0..3 {
         let e = LOD_ERR[l] * if p.sys == sys("patch") { 0.7 } else { 1.0 };
@@ -957,6 +978,37 @@ fn lods(p: &mut Part) {
         let out = if out.len() < 36 { prev.clone() } else { out };
         p.lod[l] = meshopt::optimize_vertex_cache(&out, p.pos.len());
         prev = out;
+    }
+}
+
+/// Simplify all regions of a continuous surface together, so no gaps open along their seams.
+fn lods_joined(parts: &mut [Part], s: usize) {
+    let ids: Vec<usize> = (0..parts.len()).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty()).collect();
+    let (mut pos, mut attr, mut idx, mut owner): (Vec<[f32; 3]>, Vec<f32>, Vec<u32>, Vec<(u32, u32)>) = Default::default();
+    for (n, &i) in ids.iter().enumerate() {
+        let (p, base) = (&parts[i], pos.len() as u32);
+        for k in 0..p.pos.len() {
+            pos.push(p.pos[k].to_array());
+            attr.extend(p.nrm[k].to_array());
+            attr.push(p.mask[k]);
+            owner.push((n as u32, k as u32));
+        }
+        idx.extend(p.tri.iter().flatten().map(|v| v + base));
+    }
+    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
+    let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
+    let lock = vec![false; pos.len()];
+    for l in 0..3 {
+        let nw = [0.00004, 0.0003, 0.0009][l];
+        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2], 16, &lock, 0, LOD_ERR[l], meshopt::SimplifyOptions::ErrorAbsolute, None);
+        let mut out: Vec<Vec<u32>> = vec![vec![]; ids.len()];
+        for t in idx.chunks_exact(3) {
+            out[owner[t[0] as usize].0 as usize].extend(t.iter().map(|&v| owner[v as usize].1));
+        }
+        for (n, o) in out.into_iter().enumerate() {
+            let p = &mut parts[ids[n]];
+            p.lod[l] = if o.is_empty() { vec![] } else { meshopt::optimize_vertex_cache(&o, p.pos.len()) };
+        }
     }
 }
 

@@ -289,10 +289,11 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   }
   let lum = dot(c, vec3f(0.3, 0.55, 0.15));
   let tint = mix(vec3f(lum), c, 0.75);
-  let a = st.y * clamp(0.045 + 0.60 * rim, 0.0, 1.0);
-  let col = tint * (0.10 + 0.32 * dif) + vec3f(0.10) * spec;
   let paper = F.opt.x;
-  return vec4f(mix(col * (0.65 + 0.9 * rim), tint * 0.75 + 0.1, paper) * a + spec * 0.022 * st.y * (1.0 - paper), a);
+  let a = st.y * clamp(mix(0.045 + 0.60 * rim, 0.07 + 0.78 * rim, paper), 0.0, 1.0);
+  let col = tint * (0.10 + 0.32 * dif) + vec3f(0.10) * spec;
+  // Light glass on black, tinted film on white
+  return vec4f(mix(col * (0.65 + 0.9 * rim), tint * 0.42, paper) * a + spec * 0.022 * st.y * (1.0 - paper), a);
 }
 
 // ---- Travelling light in vessels and nerves ----

@@ -1,0 +1,93 @@
+// What the person has chosen. Everything on screen follows from this.
+import { useSyncExternalStore } from 'react'
+import type { Side } from './body/atlas.ts'
+import type { System } from './body/systems.ts'
+import type { Load } from './move/run.ts'
+
+export type Mode = 'explore' | 'move' | 'blood' | 'signals'
+export type Around = 'solid' | 'clear' | 'hidden'
+export type Theme = 'dark' | 'light'
+
+export interface State {
+  /** 0 to 1 while the first picture loads, then 2 */
+  loaded: number
+  failed: string | null
+  mode: Mode
+  shown: System[]
+  /** taps in the line-up add a system instead of switching to it */
+  combine: boolean
+  /** muscle layers taken off */
+  peel: number
+  fascia: boolean
+  /** index of the selected structure */
+  selected: number | null
+  side: Side
+  around: Around
+  /** contraction of the selected muscle, or null while the body rests */
+  contract: number | null
+  /** the contraction control is playing by itself */
+  pumping: boolean
+  hover: number | null
+  movement: string | null
+  playing: boolean
+  speed: number
+  load: Load
+  /** muscle singled out in the score */
+  solo: number | null
+  bpm: number
+  slow: boolean
+  /** vessel followed from the heart */
+  vessel: number | null
+  /** muscle at the end of the followed signal */
+  target: number | null
+  labels: boolean
+  theme: Theme
+  quality: 'auto' | 'fine' | 'light'
+  search: boolean
+  /** descriptions and Latin names have arrived */
+  texts: boolean
+}
+
+const saved = (): Partial<State> => {
+  try {
+    const s = JSON.parse(localStorage.getItem('human-body') ?? '{}')
+    return { theme: s.theme === 'light' ? 'light' : 'dark', labels: s.labels !== false, quality: ['fine', 'light'].includes(s.quality) ? s.quality : 'auto' }
+  } catch {
+    return {}
+  }
+}
+
+let state: State = {
+  loaded: 0, failed: null, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
+  contract: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, slow: false, vessel: null,
+  target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
+}
+
+type Listener = (now: State, before: State) => void
+const listeners = new Set<Listener>()
+
+export const get = () => state
+
+export function set(patch: Partial<State>) {
+  const before = state
+  for (const k in patch) if (!Object.is(patch[k as keyof State], state[k as keyof State])) {
+    state = { ...state, ...patch }
+    break
+  }
+  if (state === before) return
+  if (state.theme !== before.theme || state.labels !== before.labels || state.quality !== before.quality) {
+    try {
+      localStorage.setItem('human-body', JSON.stringify({ theme: state.theme, labels: state.labels, quality: state.quality }))
+    } catch { /* private browsing */ }
+  }
+  for (const l of [...listeners]) l(state, before)
+}
+
+export function watch(l: Listener) {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+
+export function use<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore(watch, () => pick(state))
+}
