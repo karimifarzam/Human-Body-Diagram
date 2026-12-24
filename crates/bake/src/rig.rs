@@ -7,10 +7,18 @@ use glam::Vec3;
 use serde::Serialize;
 use std::collections::HashMap;
 
+fn short<S: serde::Serializer, const N: usize>(v: &[f32; N], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(v.iter().map(|x| (*x as f64 * 1e5).round() / 1e5))
+}
+fn one<S: serde::Serializer>(v: &f32, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_f64((*v as f64 * 1e5).round() / 1e5)
+}
+
 #[derive(Serialize, Clone)]
 pub struct Joint {
     pub name: String,
     pub parent: i32,
+    #[serde(serialize_with = "short")]
     pub pivot: [f32; 3],
     /// Joint whose orientation is inherited instead of the parent's (scapula glides on the thorax).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -21,8 +29,10 @@ pub struct Joint {
 pub struct Drive {
     pub j: usize,
     /// Rotation axis (unit) or translation direction
+    #[serde(serialize_with = "short")]
     pub a: [f32; 3],
     /// Radians per radian (rotation) or metres per unit (translation)
+    #[serde(serialize_with = "one")]
     pub k: f32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub t: bool,

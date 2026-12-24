@@ -9,7 +9,7 @@ struct Frame {
   proj: vec4f,             // tan x, tan y, shift x, shift y
   size: vec4f,             // width, height, 1/width, 1/height
   lo: vec4f,               // w longest path in metres
-  ext: vec4f,              // w near plane
+  ext: vec4f,              // w 1 in the rest pose, 0 once moved
   mode: vec4f,             // x lights (0 while moving), y frame seed, z samples so far, w metres per shadow texel
   opt: vec4f,              // x light theme, y exposure, z metres per pixel at the target, w blend of accumulated image
   bg0: vec4f,

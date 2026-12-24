@@ -9,7 +9,7 @@
 @group(0) @binding(5) var parts: texture_2d<f32>;
 @group(0) @binding(6) var shadow: texture_depth_2d;
 @group(0) @binding(7) var cmp: sampler_comparison;
-@group(0) @binding(8) var prev: texture_2d<f32>;
+@group(0) @binding(8) var g_ao: texture_2d<f32>;
 
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
@@ -95,6 +95,65 @@ fn fetch(px: vec2i) -> Px {
   let a = textureLoad(g_albedo, px, 0);
   let n = textureLoad(g_nrm, px, 0);
   return Px(a.rgb * a.rgb, a.a, oct_decode(n.xy), n.z, n.w, unproject(vec2f(px) + 0.5, z), z);
+}
+
+// Ground-truth ambient occlusion (Jimenez et al. 2016) at half resolution, only while moving
+@fragment fn fs_ao(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  let px = vec2i(p.xy) * 2 + vec2i(vec2u(p.xy).yx & vec2u(1u));
+  let z = textureLoad(g_z, px, 0).r;
+  if (z <= 0.0) { return vec4f(1.0); }
+  let P = unproject(vec2f(px) + 0.5, z);
+  let N = oct_decode(textureLoad(g_nrm, px, 0).xy);
+  let V = normalize(F.eye.xyz - P);
+  let right = vec3f(F.view[0].x, F.view[1].x, F.view[2].x);
+  let up = vec3f(F.view[0].y, F.view[1].y, F.view[2].y);
+  let R = clamp(F.opt.z * 130.0, 0.012, 0.05);
+  let reach = clamp(R / (z * F.proj.y * 2.0 * F.size.w), 6.0, 110.0);
+  let r0 = ign(p.xy); let r1 = fract(r0 * 7.13 + 0.37);
+  var sum = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let phi = (f32(i) + r0) * PI * 0.5;
+    let d2 = vec2f(cos(phi), sin(phi));
+    let dir = right * d2.x + up * d2.y;
+    let ortho = dir - dot(dir, V) * V;
+    let axis = normalize(cross(dir, V));
+    let pn = N - axis * dot(N, axis);
+    let ln = max(length(pn), 1e-4);
+    let cn = clamp(dot(pn, V) / ln, 0.0, 1.0);
+    let n = sign(dot(ortho, pn)) * acos(cn);
+    for (var side = -1.0; side <= 1.0; side += 2.0) {
+      var ch = cos(n + side * PI * 0.5);
+      for (var j = 0; j < 4; j++) {
+        let t = (f32(j) + r1) * 0.25;
+        let q = px + vec2i(vec2f(d2.x, -d2.y) * side * max(t * t * reach, 1.5 + f32(j)));
+        if (any(q < vec2i(0)) || any(q >= vec2i(F.size.xy))) { continue; }
+        let zq = textureLoad(g_z, q, 0).r;
+        if (zq <= 0.0) { continue; }
+        let D = unproject(vec2f(q) + 0.5, zq) - P;
+        let l = length(D);
+        let w = clamp(2.0 - 2.0 * l / R, 0.0, 1.0);
+        ch = max(ch, mix(ch, dot(D, V) / l, w));
+      }
+      let h = n + clamp(side * acos(clamp(ch, -1.0, 1.0)) - n, -PI * 0.5, PI * 0.5);
+      sum += ln * (cn + 2.0 * h * sin(n) - cos(2.0 * h - n)) * 0.25;
+    }
+  }
+  return vec4f(clamp(sum * 0.5, 0.0, 1.0));
+}
+
+fn soft_ao(px: vec2i, z: f32) -> f32 {
+  let hi = vec2i(textureDimensions(g_ao)) - 1;
+  let c = (px - 1) / 2;
+  var a = 0.0; var w = 1e-4;
+  for (var y = -1; y <= 2; y++) {
+    for (var x = -1; x <= 2; x++) {
+      let q = clamp(c + vec2i(x, y), vec2i(0), hi);
+      let zq = textureLoad(g_z, min(q * 2, vec2i(F.size.xy) - 1), 0).r;
+      let k = exp(-abs(zq - z) / (0.0035 + 0.004 * z * F.proj.y));
+      a += textureLoad(g_ao, q, 0).r * k; w += k;
+    }
+  }
+  return a / w;
 }
 
 // Light that has bounced inside a cavity picks up the tissue's own colour (Jimenez et al. 2016)
@@ -199,7 +258,8 @@ fn sampled(px: vec2i) -> vec3f {
   if (z <= 0.0) { return vec4f(backdrop(p.xy), 0.0); }
   let id = textureLoad(g_id, px, 0).r - 1u;
   let st = textureLoad(parts, vec2u((id & 255u) * 4u + 1u, id >> 8u), 0);
-  let s = fetch(px);
+  var s = fetch(px);
+  s.ao = min(s.ao, soft_ao(px, z)) * mix(1.0, s.ao, 0.35);
   return vec4f(moving(s, p.xy) * (1.0 + st.z * 0.22), st.z);
 }
 

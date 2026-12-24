@@ -3,3 +3,6 @@ node_modules/
 dist/
 .DS_Store
 *.log
+# Built engine and local data links
+app/src/engine/
+app/public/atlas

@@ -183,7 +183,13 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
             if name == "Diaphragm" {
                 return Bind::Diaphragm;
             }
-            if has(&["trapezius", "Rhomboid", "Levator scapulae", "Serratus anterior", "Pectoralis minor", "Latissimus", "pectoralis major", "Subclavius", "Sternocleidomastoid", "Omohyoid"]) {
+            const PULL: [&str; 32] = [
+                "trapezius", "Rhomboid", "Levator scapulae", "Serratus anterior", "Pectoralis minor", "Latissimus", "pectoralis major", "Subclavius",
+                "Sternocleidomastoid", "Omohyoid", "Teres major muscle", "Teres minor", "Infraspinatus", "Supraspinatus", "Subscapularis", "deltoid muscle",
+                "Coracobrachialis", "Gluteus", "Piriformis muscle", "gemellus", "Obturator", "Quadratus femoris", "Pectineus", "Adductor brevis",
+                "Adductor longus", "Adductor magnus", "Adductor minimus", "Iliacus muscle", "Psoas major", "Tensor fasciae", "Rectus femoris", "Coracobrachial",
+            ];
+            if has(&PULL) && !has(&["ursa"]) {
                 return Bind::Span;
             }
             if has(&["ntercostal", "Transversus thoracis"]) {

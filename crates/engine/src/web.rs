@@ -1,0 +1,214 @@
+//! The browser-facing API.
+use crate::{Engine, Look, Quality, atlas::Atlas, camera::View};
+use glam::{Vec2, Vec3, Vec4};
+use wasm_bindgen::prelude::*;
+use web_sys::HtmlCanvasElement;
+
+#[wasm_bindgen]
+pub struct Body {
+    e: Engine,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+}
+
+fn js(e: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&e.to_string())
+}
+
+#[wasm_bindgen]
+impl Body {
+    /// `quality`: 0 phone, 1 laptop, 2 desktop
+    pub async fn create(canvas: HtmlCanvasElement, atlas: Vec<u8>, quality: u32) -> Result<Body, JsValue> {
+        console_error_panic_hook::set_once();
+        let gl = cfg!(feature = "webgl");
+        let atlas = Atlas::new(&atlas).map_err(js)?;
+        let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+        d.backends = if gl { wgpu::Backends::GL } else { wgpu::Backends::BROWSER_WEBGPU };
+        let inst = wgpu::Instance::new(d);
+        let (w, h) = (canvas.width().max(1), canvas.height().max(1));
+        let surface = inst.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(js)?;
+        let ad = inst.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() }).await.map_err(js)?;
+        let base = if gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
+        let (device, queue) = ad.request_device(&wgpu::DeviceDescriptor { required_limits: base.using_resolution(ad.limits()), ..Default::default() }).await.map_err(js)?;
+        device.on_uncaptured_error(std::sync::Arc::new(|e| web_sys::console::error_1(&js(e))));
+        let caps = surface.get_capabilities(&ad);
+        let format = caps.formats.iter().copied().find(|f| f.remove_srgb_suffix() == *f).unwrap_or(caps.formats[0]);
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+            ..surface.get_default_config(&ad, w, h).ok_or_else(|| js("no surface configuration"))?
+        };
+        let config = wgpu::SurfaceConfiguration { format, view_formats: vec![], ..config };
+        surface.configure(&device, &config);
+        let q = match quality {
+            0 => Quality { error_px: 1.0, samples: 110, lights: 1 },
+            1 => Quality { error_px: 0.8, samples: 110, lights: 4 },
+            _ => Quality { error_px: 0.6, samples: 160, lights: 4 },
+        };
+        let shadow = [1536, 2048, 3072][quality.min(2) as usize];
+        let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q);
+        e.cam.size = Vec2::new(w as f32, h as f32);
+        Ok(Body { e, surface, config })
+    }
+
+    pub fn resize(&mut self, w: u32, h: u32) {
+        let (w, h) = (w.max(1), h.max(1));
+        if (w, h) != (self.config.width, self.config.height) {
+            (self.config.width, self.config.height) = (w, h);
+            self.surface.configure(&self.e.gpu.device, &self.config);
+            self.e.cam.size = Vec2::new(w as f32, h as f32);
+            self.e.touch();
+        }
+    }
+
+    pub fn chunk(&mut self, system: usize, level: usize, bytes: &[u8]) {
+        self.e.chunk(system, level, bytes);
+    }
+
+    pub fn lines(&mut self, bytes: &[u8]) {
+        self.e.lines(bytes);
+    }
+
+    /// Draw if anything changed. `false` means the picture is finished and nothing was drawn.
+    pub fn frame(&mut self, seconds: f64) -> bool {
+        if !self.e.wants(seconds) {
+            return false;
+        }
+        use wgpu::CurrentSurfaceTexture as T;
+        let t = match self.surface.get_current_texture() {
+            T::Success(t) | T::Suboptimal(t) => t,
+            _ => {
+                self.surface.configure(&self.e.gpu.device, &self.config);
+                self.e.touch();
+                return true;
+            }
+        };
+        let v = t.texture.create_view(&Default::default());
+        self.e.tick(&v, seconds);
+        self.e.gpu.queue.present(t);
+        true
+    }
+
+    /// Four numbers per part: solid, ghost, highlight, dim
+    pub fn looks(&mut self, v: &[f32], snap: bool) {
+        for (i, c) in v.chunks_exact(4).enumerate() {
+            let l = Look { solid: c[0], ghost: c[1], light: c[2], dim: c[3] };
+            let g = self.e.goal_look(i);
+            if snap || (g.solid, g.ghost, g.light, g.dim) != (l.solid, l.ghost, l.light, l.dim) {
+                self.e.look(i, l, snap);
+            }
+        }
+    }
+
+    pub fn tint(&mut self, part: usize, rgb: u32) {
+        self.e.set_tint(part, crate::palette::srgb(rgb));
+    }
+
+    pub fn theme(&mut self, light: bool) {
+        self.e.set_theme(light);
+    }
+
+    // ---- Camera (pixels are device pixels) ----
+    pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.e.cam.orbit(dx, dy);
+        self.e.touch_view();
+    }
+    pub fn fling(&mut self, vx: f32, vy: f32) {
+        self.e.cam.vel = Vec2::new(vx, vy);
+        self.e.touch_view();
+    }
+    pub fn pan(&mut self, dx: f32, dy: f32) {
+        self.e.cam.pan(dx, dy);
+        self.e.touch_view();
+    }
+    pub fn zoom(&mut self, f: f32, x: f32, y: f32) {
+        self.e.cam.zoom(f, x, y);
+        self.e.touch_view();
+    }
+    pub fn inset(&mut self, l: f32, t: f32, r: f32, b: f32, snap: bool) {
+        self.e.cam.set_inset(Vec4::new(l, t, r, b), snap);
+        self.e.touch_view();
+    }
+    pub fn fly(&mut self, x: f32, y: f32, z: f32, yaw: f32, pitch: f32, span: f32, secs: f32) {
+        self.e.cam.fly(View { target: Vec3::new(x, y, z), yaw, pitch, span }, secs);
+        self.e.touch_view();
+    }
+    /// target x, y, z, yaw, pitch, span: where the camera is, or is heading
+    pub fn view(&self, goal: bool) -> Vec<f32> {
+        let v = if goal { self.e.cam.goal() } else { self.e.cam.now };
+        vec![v.target.x, v.target.y, v.target.z, v.yaw, v.pitch, v.span]
+    }
+    /// Screen x, y and view depth for each world point
+    pub fn project(&self, p: &[f32]) -> Vec<f32> {
+        p.chunks_exact(3).flat_map(|c| self.e.cam.project(Vec3::new(c[0], c[1], c[2])).to_array()).collect()
+    }
+
+    // ---- Asking about the body ----
+    /// Part under a point, or -1, followed by the world position touched
+    pub fn pick(&self, x: f32, y: f32, tolerance: f32) -> Vec<f32> {
+        self.e.pick(x, y, tolerance).map_or(vec![-1.0], |h| vec![h.part as f32, h.at.x, h.at.y, h.at.z])
+    }
+    pub fn centre(&self, part: usize) -> Vec<f32> {
+        self.e.centre(part).to_array().to_vec()
+    }
+    pub fn stations(&self, part: usize) -> Vec<f32> {
+        self.e.stations(part).iter().flat_map(|p| p.to_array()).collect()
+    }
+    pub fn bounds(&self, solid: bool) -> Vec<f32> {
+        let (c, r) = self.e.bounds(solid);
+        vec![c.x, c.y, c.z, r]
+    }
+
+    // ---- Movement ----
+    pub fn pose(&mut self, v: &[f32]) {
+        for (i, x) in v.iter().enumerate() {
+            self.e.set_dof(i, *x);
+        }
+    }
+    /// Activation 0..1 for every measured muscle, in the order of `muscles`
+    pub fn activate(&mut self, v: &[f32]) {
+        self.e.activate(v);
+    }
+    pub fn muscles(&self) -> Vec<u32> {
+        self.e.muscles.iter().map(|m| m.0 as u32).collect()
+    }
+    /// Present length of every measured muscle divided by its resting length
+    pub fn stretch(&self) -> Vec<f32> {
+        self.e.stretch()
+    }
+    pub fn rest_length(&self, k: usize) -> f32 {
+        self.e.muscles[k].1
+    }
+
+    // ---- Flow and signals ----
+    pub fn glow(&mut self, blood: f32, nerve: f32) {
+        self.e.glow = [blood, nerve];
+        self.e.wake();
+    }
+    /// metres per second as displayed
+    pub fn speed(&mut self, blood: f32, nerve: f32) {
+        self.e.flow_speed = [blood, nerve];
+    }
+    pub fn vitals(&mut self, on: bool, bpm: f32, breaths: f32) {
+        (self.e.vitals.on, self.e.vitals.bpm, self.e.vitals.breaths) = (on, bpm, breaths);
+        self.e.wake();
+    }
+    /// Phase of the heartbeat and of the breath, 0..1
+    pub fn phases(&self) -> Vec<f32> {
+        vec![self.e.vitals.beat, self.e.vitals.breath]
+    }
+    pub fn signal(&mut self, nerves: &[u32], muscle: usize, start: usize) -> Vec<f32> {
+        let n: Vec<usize> = nerves.iter().map(|x| *x as usize).collect();
+        self.e.signal(&n, muscle, start).into_iter().flatten().collect()
+    }
+    pub fn signal_all(&mut self) {
+        self.e.signal_all();
+    }
+    pub fn lit(&self) -> Vec<u32> {
+        self.e.lit_parts()
+    }
+
+    pub fn samples(&self) -> u32 {
+        self.e.samples()
+    }
+}

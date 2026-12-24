@@ -1,5 +1,6 @@
 //! Interactive human anatomy renderer (Rust, WebGPU with a WebGL2 fallback).
 pub mod atlas;
+pub mod body;
 pub mod camera;
 pub mod gpu;
 pub mod noise;
@@ -38,6 +39,10 @@ pub struct Look {
     pub dim: f32,
 }
 
+/// Sizes shared with the vertex shader
+const JOINTS: usize = 136;
+const PULLS: usize = 120;
+
 const HIDDEN: Look = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
 
 #[derive(Clone, Copy)]
@@ -74,6 +79,8 @@ pub struct Engine {
     /// skin of each part's centre, to follow it in any pose
     grip: Vec<([u8; 4], [f32; 4])>,
     context: Vec<f32>,
+    /// 1 in the rest pose, easing to 0 once the body moves
+    settled: f32,
     lists: Lists,
     studio: Studio,
     n: u32,
@@ -85,6 +92,13 @@ pub struct Engine {
     last: Option<Frame>,
     lo: Vec3,
     ext: Vec3,
+    /// muscles with a measured belly: part, resting length
+    pub muscles: Vec<(usize, f32)>,
+    /// which vessels and nerves carry the pulse overlay
+    lit: Vec<f32>,
+    pub vitals: body::Vitals,
+    heart_centre: Vec3,
+    asleep: bool,
 }
 
 impl Engine {
@@ -100,11 +114,26 @@ impl Engine {
             }
             gpu.alloc_system(s, mem[s].v0[3], mem[s].i0[3]);
         }
-        let rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone());
+        let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone());
+        rig.slot = vec![None; n];
+        // All left (and midline) pulls first, then their twins in the same order
+        for right in [false, true] {
+            for (i, d) in atlas.man.parts.iter().enumerate().filter(|(_, d)| d.u.len() == 2) {
+                let id = if right { atlas.parts[i].mirror } else { Some(i) };
+                if let Some(id) = id {
+                    rig.add_pull(id, &d.u, right);
+                }
+            }
+        }
         let name = |i: usize| atlas.man.parts[atlas.parts[i].src].n.as_str();
         let tint = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
-        Engine {
+        let mut e = Engine {
+            muscles: vec![],
+            lit: vec![1.0; n],
+            vitals: Default::default(),
+            heart_centre: Vec3::ZERO,
+            asleep: false,
             rig,
             cam: Camera::new(),
             gpu,
@@ -124,6 +153,7 @@ impl Engine {
             tint,
             grip: vec![([0; 4], [1.0, 0.0, 0.0, 0.0]); n],
             context: vec![1.0; sys],
+            settled: 1.0,
             lists: Lists::default(),
             studio: Studio::dark(),
             n: 0,
@@ -136,7 +166,15 @@ impl Engine {
             lo,
             ext: hi - lo,
             atlas,
+        };
+        e.muscles = (0..n).filter(|&i| e.atlas.man.parts[e.atlas.parts[i].src].q.len() > 3).map(|i| (i, 0.0)).collect();
+        for k in 0..e.muscles.len() {
+            e.muscles[k].1 = e.belly(e.muscles[k].0).max(1e-3);
         }
+        let valves: Vec<Vec3> = e.atlas.man.parts.iter().filter(|p| p.n.contains("leaflet")).map(|p| p.c.into()).collect();
+        e.heart_centre = valves.iter().sum::<Vec3>() / valves.len().max(1) as f32;
+        e.vitals = body::Vitals::new(&e);
+        e
     }
 
     // ---- Loading ----
@@ -168,7 +206,9 @@ impl Engine {
             for (p, k) in m.pos[..nv].iter().zip(&m.skin[..nv]) {
                 let a = acc.entry(p[3] as usize).or_insert_with(|| vec![0.0; nj]);
                 for c in 0..4 {
-                    a[k[c] as usize] += k[4 + c] as f32;
+                    if (k[c] as usize) < nj {
+                        a[k[c] as usize] += k[4 + c] as f32;
+                    }
                 }
             }
             for (i, a) in acc {
@@ -194,7 +234,8 @@ impl Engine {
     pub fn lines(&mut self, bytes: &[u8]) {
         let d = &self.atlas.man.lines;
         self.lines = Lines::decode(bytes, d, self.lo, self.ext);
-        let mesh = self.lines.mesh(self.lo, self.ext, d.tau_max, &|_| 1.0);
+        let nodes: Vec<f32> = self.lines.nodes.iter().map(|n| n.tau).collect();
+        let mesh = self.lines.mesh(self.lo, self.ext, d.tau_max, &|_| 1.0, &|k| nodes[k]);
         let s = self.atlas.keys.len() - 1;
         self.gpu.alloc_system(s, mesh.a.len(), mesh.idx.len());
         self.gpu.write_vertices(s, 0, [bytemuck::cast_slice(&mesh.a), bytemuck::cast_slice(&mesh.b), bytemuck::cast_slice(&mesh.c), bytemuck::cast_slice(&mesh.d)]);
@@ -253,6 +294,40 @@ impl Engine {
         self.parts_dirty = true;
     }
 
+    /// The view changed: redraw, but part and pose data stand
+    pub fn touch_view(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Start the overlay clock without discarding the finished picture
+    pub fn wake(&mut self) {
+        self.asleep = false;
+    }
+
+    /// Whether `tick` would draw anything
+    pub fn wants(&mut self, now: f64) -> bool {
+        let idle = self.n > self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.vitals.on && self.glow == self.glow_now && self.glow == [0.0; 2];
+        if idle && self.asleep {
+            self.time = now;
+            return false;
+        }
+        self.asleep = idle;
+        true
+    }
+
+    /// Activation 0..1 of each measured muscle
+    pub fn activate(&mut self, v: &[f32]) {
+        for (m, a) in self.muscles.iter().zip(v) {
+            if (self.drive[m.0][0] - a).abs() > 1e-3 {
+                self.drive[m.0][0] = *a;
+                self.parts_dirty = true;
+            }
+        }
+        if self.parts_dirty {
+            self.swell();
+        }
+    }
+
     pub fn set_theme(&mut self, light: bool) {
         self.light_theme = light;
         self.studio = if light { Studio::light() } else { Studio::dark() };
@@ -296,7 +371,9 @@ impl Engine {
             seen[p.sys] += v * l.solid;
         }
         for s in 0..sys {
-            self.context[s] = if all[s] > 0.0 { (seen[s] / all[s] * 1.15 - 0.15).clamp(0.0, 1.0) } else { 0.0 };
+            // Baked contact shade is only true at rest with the neighbours in place
+            let whole = if all[s] > 0.0 { (seen[s] / all[s] * 3.0 - 2.0).clamp(0.0, 1.0) } else { 0.0 };
+            self.context[s] = whole * self.settled;
         }
         for (i, p) in self.atlas.parts.iter().enumerate() {
             let (l, d, c, at) = (self.look[i], self.drive[i], self.tint[i], self.pivot[i]);
@@ -307,10 +384,11 @@ impl Engine {
             self.gpu.part_data[i] = [
                 c.extend(p.mat as f32),
                 Vec4::new(l.solid, l.ghost, l.light, d[0]),
-                Vec4::new(d[1], d[2], l.dim, if tube { 1.0 } else { self.context[p.sys] }),
-                own.extend(0.0).truncate().extend(0.0),
+                Vec4::new(d[1], d[2], l.dim, if tube { self.lit[i] } else { self.context[p.sys] }),
+                Vec4::ZERO,
             ];
-            self.gpu.part_data[i][3] = Vec4::new(twin as f32, own.x, own.y, own.z);
+            let slot = self.rig.slot[i].unwrap_or(0) % PULLS;
+            self.gpu.part_data[i][3] = Vec4::new((twin + slot * 4096) as f32, own.x, own.y, own.z);
         }
         self.gpu.write_parts();
     }
@@ -418,20 +496,36 @@ impl Engine {
         self.time = now;
         let mut moved = std::mem::take(&mut self.dirty);
         moved |= self.cam.update(dt);
-        let eased = self.ease(dt);
+        self.live(dt);
+        let mut eased = self.ease(dt);
+        let calm = if self.rig.pose.iter().all(|v| v.abs() < 1.5) { 1.0 } else { 0.0 };
+        if self.settled != calm {
+            self.settled += (calm - self.settled) * (1.0 - (-dt * 9.0).exp());
+            if (self.settled - calm).abs() < 0.02 {
+                self.settled = calm;
+            }
+            eased = true;
+        }
         if eased || std::mem::take(&mut self.parts_dirty) {
             self.write_parts();
             moved = true;
         }
         if std::mem::take(&mut self.pose_dirty) {
             self.rig.update();
-            let nj = self.rig.names.len();
-            let mut j = vec![Vec4::ZERO; 640];
-            for i in 0..nj {
-                let d = self.rig.world[i].dual();
+            self.swell();
+            self.write_parts();
+            let mut j = vec![Vec4::ZERO; 1024];
+            let mut put = |i: usize, r: &rig::Rigid| {
+                let d = r.dual();
                 (j[i * 2], j[i * 2 + 1]) = (d[0], d[1]);
-                let d = self.rig.world[self.rig.mirror[i]].dual();
-                (j[320 + i * 2], j[320 + i * 2 + 1]) = (d[0], d[1]);
+            };
+            for i in 0..self.rig.names.len() {
+                put(i, &self.rig.world[i]);
+                put(JOINTS + i, &self.rig.world[self.rig.mirror[i]]);
+            }
+            let half = self.rig.pulls.len() / 2;
+            for (k, r) in self.rig.pulled.iter().enumerate() {
+                put(JOINTS * 2 + if k < half { k } else { PULLS + k - half }, r);
             }
             self.gpu.write_joints(&j);
             moved = true;
@@ -521,7 +615,7 @@ impl Engine {
             proj: k,
             size: Vec4::new(self.cam.size.x, self.cam.size.y, 1.0 / self.cam.size.x, 1.0 / self.cam.size.y),
             lo: self.lo.extend(self.atlas.man.lines.tau_max),
-            ext: self.ext.extend(self.cam.near()),
+            ext: self.ext.extend(self.settled),
             mode: Vec4::new(count as f32, if sample { self.n as f32 } else { 0.0 }, self.n as f32, 2.0 * r / tile),
             opt: Vec4::new(self.light_theme as u32 as f32, self.exposure, self.cam.metres_per_pixel(), 0.0),
             bg0: bg0.extend(self.jitter.x),

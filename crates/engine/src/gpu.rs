@@ -53,7 +53,9 @@ struct Targets {
     now: TextureView,
     acc: [TextureView; 2],
     glow: Vec<(TextureView, (u32, u32))>,
-    light_bg: BindGroup,
+    /// with and without the occlusion texture (it cannot be read while being written)
+    light_bg: [BindGroup; 2],
+    ao: TextureView,
     scene_bg: BindGroup,
     acc_bg: [BindGroup; 2],
     /// final image from running mean 0 or 1
@@ -83,6 +85,7 @@ pub struct Gpu {
     ghost_z: [RenderPipeline; 2],
     ghost: [RenderPipeline; 2],
     pulse: [RenderPipeline; 2],
+    occlusion: RenderPipeline,
     moving: RenderPipeline,
     still: RenderPipeline,
     accumulate: RenderPipeline,
@@ -128,7 +131,7 @@ impl Gpu {
 
         let uniform = |label: &str, size: u64| device.create_buffer(&BufferDescriptor { label: Some(label), size, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, mapped_at_creation: false });
         let frame = uniform("frame", size_of::<Frame>() as u64);
-        let joints = uniform("joints", 640 * 16);
+        let joints = uniform("joints", 1024 * 16);
         let parts = device.create_texture(&TextureDescriptor {
             label: Some("parts"),
             size: Extent3d { width: 1024, height: 16, depth_or_array_layers: 1 },
@@ -193,7 +196,7 @@ impl Gpu {
         let scene_layout = layout("scene", &[tex(0, fs, raw, D2)]);
         let light_layout = layout(
             "light",
-            &[ubo(0, vf), tex(1, fs, raw, D2), tex(2, fs, raw, D2), tex(3, fs, raw, D2), tex(4, fs, TextureSampleType::Uint, D2), tex(5, fs, raw, D2), tex(6, fs, TextureSampleType::Depth, D2), smp(7, SamplerBindingType::Comparison)],
+            &[ubo(0, vf), tex(1, fs, raw, D2), tex(2, fs, raw, D2), tex(3, fs, raw, D2), tex(4, fs, TextureSampleType::Uint, D2), tex(5, fs, raw, D2), tex(6, fs, TextureSampleType::Depth, D2), smp(7, SamplerBindingType::Comparison), tex(8, fs, raw, D2)],
         );
         let post_layout = layout("post", &[ubo(0, vf), tex(1, fs, filt, D2), tex(2, fs, filt, D2), tex(3, fs, filt, D2), smp(4, SamplerBindingType::Filtering), tex(5, fs, filt, D2)]);
 
@@ -267,6 +270,7 @@ impl Gpu {
                 cache: None,
             })
         };
+        let occlusion = screen("occlusion", &light, &light_pl, "fs_ao", TextureFormat::R8Unorm, None);
         let moving = screen("moving", &light, &light_pl, "fs_moving", HDR, None);
         let still = screen("still", &light, &light_pl, "fs_still", HDR, None);
         let accumulate = screen("accumulate", &post, &post_pl, "fs_accumulate", HDR, None);
@@ -308,6 +312,7 @@ impl Gpu {
             ghost_z,
             ghost,
             pulse,
+            occlusion,
             moving,
             still,
             accumulate,
@@ -393,7 +398,8 @@ impl Gpu {
             let (x, y) = ((w >> k).max(2), (h >> k).max(2));
             glow.push((mk("glow mip", HDR, x, y), (x, y)));
         }
-        let light_bg = self.device.create_bind_group(&BindGroupDescriptor {
+        let ao = mk("occlusion", TextureFormat::R8Unorm, w.div_ceil(2), h.div_ceil(2));
+        let light_bg = [&gb[2], &ao].map(|ao| self.device.create_bind_group(&BindGroupDescriptor {
             label: Some("light"),
             layout: &self.light_layout,
             entries: &[
@@ -405,8 +411,9 @@ impl Gpu {
                 BindGroupEntry { binding: 5, resource: BindingResource::TextureView(&self.parts.create_view(&Default::default())) },
                 BindGroupEntry { binding: 6, resource: BindingResource::TextureView(&self.shadow_view) },
                 BindGroupEntry { binding: 7, resource: BindingResource::Sampler(&self.cmp) },
+                BindGroupEntry { binding: 8, resource: BindingResource::TextureView(ao) },
             ],
-        });
+        }));
         let scene_bg = self.device.create_bind_group(&BindGroupDescriptor { label: Some("scene"), layout: &self.scene_layout, entries: &[BindGroupEntry { binding: 0, resource: BindingResource::TextureView(&gb[2]) }] });
         let post = |a: &TextureView, b: &TextureView, g: &TextureView, core: &TextureView| {
             self.device.create_bind_group(&BindGroupDescriptor {
@@ -426,7 +433,7 @@ impl Gpu {
         let acc_bg = [post(&now, &acc[1], &hdr, &hdr), post(&now, &acc[0], &hdr, &hdr)];
         let out_bg = [post(&hdr, &acc[0], &glow[1].0, &glow[0].0), post(&hdr, &acc[1], &glow[1].0, &glow[0].0)];
         let down_bg = glow.iter().map(|g| post(&g.0, &hdr, &hdr, &hdr)).collect();
-        self.targets = Some(Targets { size: (w, h), gb, depth, ghost_depth, hdr, now, acc, glow, light_bg, scene_bg, acc_bg, out_bg, down_bg });
+        self.targets = Some(Targets { size: (w, h), gb, depth, ghost_depth, hdr, now, acc, glow, light_bg, ao, scene_bg, acc_bg, out_bg, down_bg });
     }
 
     fn draw(&self, p: &mut RenderPass, list: &[Draw]) {
@@ -492,10 +499,16 @@ impl Gpu {
                 }
             }
             let dst = if sample { &t.now } else { &t.hdr };
+            if !sample {
+                let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("occlusion"), color_attachments: &[col(&t.ao, clear)], ..Default::default() });
+                p.set_pipeline(&self.occlusion);
+                p.set_bind_group(0, &t.light_bg[0], &[]);
+                p.draw(0..3, 0..1);
+            }
             {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("light"), color_attachments: &[col(dst, clear)], ..Default::default() });
                 p.set_pipeline(if sample { &self.still } else { &self.moving });
-                p.set_bind_group(0, &t.light_bg, &[]);
+                p.set_bind_group(0, &t.light_bg[1], &[]);
                 p.draw(0..3, 0..1);
             }
             if has_ghost {

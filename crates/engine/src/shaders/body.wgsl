@@ -1,9 +1,10 @@
 // Every solid structure: skinning, muscle bulge, tissue materials, shadow, ghost and pulse passes.
 override MIRROR: f32 = 0.0;
-override JOINTS: u32 = 160u;
+const JOINTS = 136u;     // rig joints, then the same list mirrored, then line-of-pull frames
+const PULLS = 120u;
 
 @group(0) @binding(0) var<uniform> F: Frame;
-@group(0) @binding(1) var<uniform> J: array<vec4f, 640>;
+@group(0) @binding(1) var<uniform> J: array<vec4f, 1024>;
 @group(0) @binding(2) var parts: texture_2d<f32>;
 @group(0) @binding(3) var rep: sampler;
 @group(0) @binding(4) var fibre: texture_2d<f32>;
@@ -43,7 +44,8 @@ fn pose(v: In) -> Posed {
   let rest = p;
   var id = v.pos.w;
   let own = part(id, 3u);
-  if (MIRROR > 0.5) { id = u32(own.x); }
+  let slot = floor(own.x / 4096.0);
+  if (MIRROR > 0.5) { id = u32(own.x - slot * 4096.0); }
   let d = part(id, 2u);
   // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
   p += n * (d.x * v.aux.w * 0.05 * (1.0 - v.aux.z));
@@ -52,7 +54,8 @@ fn pose(v: In) -> Posed {
   if (MIRROR > 0.5) { p.x = -p.x; n.x = -n.x; }
 
   let o = select(0u, JOINTS, MIRROR > 0.5);
-  let j = (v.joints + o) * 2u;
+  let pull = 2u * JOINTS + u32(slot) + select(0u, PULLS, MIRROR > 0.5);
+  let j = select(v.joints + o, vec4u(pull), v.joints == vec4u(255u)) * 2u;
   let q0 = J[j.x];
   var q = q0 * v.weights.x;
   var t = J[j.x + 1u] * v.weights.x;
@@ -104,12 +107,18 @@ fn bump(n: vec3f, g: vec3f, k: f32) -> vec3f {
   return normalize(n - (d - n * dot(d, n)));
 }
 
+// Fibre relief; squeezed fibres must not turn the surface away from the light
+fn ridge(n: vec3f, g: vec3f) -> vec3f {
+  return normalize(n - g * min(1.0, 0.65 / max(length(g), 1e-5)));
+}
+
 fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   var s = Surf(base, 0.5, n0, 0.5);
   let mask = v.aux.z;
   let ca = textureSample(cloud, rep, v.rest * 21.0);
   let cb = textureSample(cloud, rep, v.rest * 83.0 + 0.31);
-  let ce = textureSample(cells, rep, v.rest * 57.0);
+  // One cell pattern, sized for what it stands for: pores of bone and skin, or lobules
+  let ce = textureSample(cells, rep, v.rest * select(select(57.0, 240.0, mat == 10u), 190.0, mat == 0u));
   let f = textureSample(fibre, rep, v.uv);
   let f2 = textureSample(fibre, rep, v.uv * vec2f(0.29, 0.45) + vec2f(0.37, 0.11));
   let gu = grad_u(v.wpos, v.uv.x, n0);
@@ -125,21 +134,20 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       let white = vec3f(0.74, 0.66, 0.54) * (0.80 + 0.30 * f.b) * (0.92 + 0.16 * cb.r);
       s.c = mix(red, white, t);
       let slope = ((f.g - 0.5) * 0.030 + (f2.g - 0.5) * 0.050) * mix(1.0, 0.45, t);
-      s.n = normalize(n0 - gu * slope);
+      s.n = ridge(n0, gu * slope);
       s.n = bump(s.n, cb.gba, 0.10);
       s.rough = mix(0.47 - 0.10 * film, 0.34, t) + 0.10 * (cb.r - 0.5);
       s.sss = mix(0.85, 0.55, t);
     }
     case 0u: {
       // Bone, with cartilage where the mask says so
-      let pore = textureSample(cells, rep, v.rest * 190.0 + 0.17);
       let tone = 0.70 + 0.46 * ca.r;
       var b = base * tone * mix(vec3f(1.06, 0.97, 0.86), vec3f(1.0), smoothstep(0.35, 0.65, cb.r));
-      b *= 1.0 - 0.10 * smoothstep(0.25, 0.0, pore.r) * smoothstep(0.42, 0.62, ca.r);
+      b *= 1.0 - 0.10 * smoothstep(0.25, 0.0, ce.r) * smoothstep(0.42, 0.62, ca.r);
       let cart = vec3f(0.58, 0.61, 0.58) * (0.94 + 0.1 * ca.r);
       let t = smoothstep(0.35, 0.65, mask);
       s.c = mix(b, cart, t);
-      s.n = bump(bump(n0, cb.gba, 0.20 * (1.0 - t)), pore.gba, 0.12 * (1.0 - t));
+      s.n = bump(bump(n0, cb.gba, 0.20 * (1.0 - t)), ce.gba, 0.12 * (1.0 - t));
       s.rough = mix(0.52 + 0.12 * (cb.r - 0.5), 0.24, t);
       s.sss = mix(0.35, 0.6, t);
     }
@@ -159,9 +167,8 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.rough = 0.30; s.sss = 0.65;
     }
     case 6u: {
-      let k = textureSample(fibre, rep, vec2f(v.uv.x * 0.25, v.uv.y));
-      s.c = base * (0.78 + 0.36 * k.b);
-      s.n = normalize(n0 - gu * (k.g - 0.5) * 0.004);
+      s.c = base * (0.78 + 0.36 * f2.b);
+      s.n = ridge(n0, gu * (f2.g - 0.5) * 0.004);
       s.rough = 0.42; s.sss = 0.7;
     }
     case 7u: {
@@ -176,15 +183,13 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.rough = 0.36; s.sss = 0.9;
     }
     case 10u: {
-      let pore = textureSample(cells, rep, v.rest * 240.0);
       s.c = base * mix(vec3f(1.05, 0.93, 0.90), vec3f(0.97, 1.02, 1.03), smoothstep(0.35, 0.65, ca.r));
-      s.n = bump(bump(n0, cb.gba, 0.08), pore.gba, 0.10);
+      s.n = bump(bump(n0, cb.gba, 0.08), ce.gba, 0.10);
       s.rough = 0.46; s.sss = 1.0;
     }
     case 12u: {
-      let fold = textureSample(cloud, rep, v.rest * vec3f(48.0, 48.0, 48.0) + 0.6);
-      s.c = base * (0.84 + 0.30 * ca.r) * mix(vec3f(1.1, 0.88, 0.86), vec3f(1.0), smoothstep(0.42, 0.56, fold.r));
-      s.n = bump(bump(n0, cb.gba, 0.20), fold.gba, 0.10);
+      s.c = base * (0.84 + 0.30 * ca.r) * mix(vec3f(1.1, 0.88, 0.86), vec3f(1.0), smoothstep(0.42, 0.56, cb.r));
+      s.n = bump(bump(n0, cb.gba, 0.20), ca.gba, 0.10);
       s.rough = 0.28; s.sss = 0.9;
     }
     case 17u: { s.rough = 0.16; s.sss = 0.5; s.c = base * (0.94 + 0.12 * ca.r); }
@@ -207,18 +212,20 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   }
   let c = part(v.id, 0u);
   let d = part(v.id, 2u);
-  let n0 = normalize(v.n) * select(-1.0, 1.0, ff);
+  let toward = normalize(F.eye.xyz - v.wpos);
+  var n0 = normalize(v.n) * select(-1.0, 1.0, ff);
+  // Where a thin sheet is strained inside out its visible side still faces the viewer
+  if (dot(n0, toward) < -0.18) { n0 = -n0; }
   var s = tissue(v, c.rgb, u32(c.a + 0.5), n0, st.w);
   // Dimmed context recedes: darker and greyer
   let g = dot(s.c, vec3f(0.3, 0.5, 0.2));
   s.c = mix(s.c, vec3f(g) * 0.42, d.z);
-  let toward = normalize(F.eye.xyz - v.wpos);
   // Keep detail normals from facing away at grazing angles
   let nv = dot(s.n, toward);
   if (nv < 0.02) { s.n = normalize(s.n + toward * (0.02 - nv)); }
   var o: G;
   o.albedo = vec4f(sqrt(clamp(s.c, vec3f(0.0), vec3f(1.0))), clamp(s.rough, 0.06, 1.0));
-  o.nrm = vec4f(oct_encode(s.n), mix(v.aux.y, v.aux.x, d.w), s.sss);
+  o.nrm = vec4f(oct_encode(s.n), mix(mix(1.0, v.aux.y, 0.35 + 0.65 * F.ext.w), v.aux.x, d.w), s.sss);
   o.z = dot(F.eye.xyz - v.wpos, vec3f(F.view[0].z, F.view[1].z, F.view[2].z));
   o.id = v.id + 1u;
   return o;

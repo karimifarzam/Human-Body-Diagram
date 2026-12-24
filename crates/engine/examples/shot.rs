@@ -47,7 +47,7 @@ fn main() {
     let lv = num("level", 0.0) as usize;
     for (s, d) in raw["systems"].as_array().unwrap().iter().enumerate() {
         let key = d["key"].as_str().unwrap();
-        if !show.iter().chain(&ghost).any(|x| x == key || x == "all") && only.is_empty() {
+        if !show.iter().chain(&ghost).chain(&list("load")).any(|x| x == key || x == "all") && only.is_empty() {
             continue;
         }
         for (l, f) in d["levels"].as_array().unwrap().iter().enumerate().take(3 - lv) {
@@ -137,6 +137,10 @@ fn main() {
     });
     let view = tex.create_view(&Default::default());
     let mut now = 1.0;
+    for _ in 0..num("warm", 0.0) as u32 {
+        e.tick(&view, now);
+        now += 0.1;
+    }
     let t1 = std::time::Instant::now();
     let mut k = 0;
     while e.tick(&view, now) && k < samples + 1 + num("extra", 0.0) as u32 {

@@ -58,7 +58,7 @@ impl Lines {
         Lines { nodes, lines }
     }
 
-    pub fn mesh(&self, lo: Vec3, ext: Vec3, tau_max: f32, active: &dyn Fn(usize) -> f32) -> Mesh {
+    pub fn mesh(&self, lo: Vec3, ext: Vec3, tau_max: f32, active: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32) -> Mesh {
         let mut m = Mesh { a: vec![], b: vec![], c: vec![], d: vec![], idx: vec![], ranges: vec![] };
         for l in &self.lines {
             let start = m.idx.len() as u32;
@@ -72,7 +72,7 @@ impl Lines {
             };
             let mut t = dir(0);
             let mut u = t.any_orthonormal_vector();
-            let ring = |m: &mut Mesh, at: Vec3, r: f32, t: Vec3, u: Vec3, q: &Node, flat: Vec3, live: f32| {
+            let ring = |m: &mut Mesh, at: Vec3, r: f32, t: Vec3, u: Vec3, q: &Node, flat: Vec3, live: f32, tau: f32| {
                 let v = t.cross(u);
                 for s in 0..=sides {
                     let a = s as f32 / sides as f32 * std::f32::consts::TAU;
@@ -83,7 +83,7 @@ impl Lines {
                     m.b.push([q.j[0], q.j[1], q.j[2], q.j[3], w[0], w[1], w[2], w[3]]);
                     let o = oct((n + flat).normalize());
                     let turns = (rmax * std::f32::consts::TAU / 0.004).ceil().max(1.0);
-                    m.c.push([o[0] as u16, o[1] as u16, (s as f32 / sides as f32 * turns * 1024.0) as u16, (q.tau / tau_max * 65535.0) as u16]);
+                    m.c.push([o[0] as u16, o[1] as u16, (s as f32 / sides as f32 * turns * 1024.0) as u16, (tau / tau_max * 65535.0) as u16]);
                     m.d.push([(live * 255.0) as u8, 235, 0, 60]);
                 }
             };
@@ -100,15 +100,15 @@ impl Lines {
                 t = nt;
                 u = (u - t * u.dot(t)).normalize();
                 // Mitre the ring where the path bends so the wall keeps its girth
-                let live = active(l.first + i);
+                let (live, tq) = (active(l.first + i), tau(l.first + i));
                 if i == 0 {
-                    ring(&mut m, p[0].p - t * p[0].r * 0.5, p[0].r * 0.15, t, u, &p[0], -t * 3.0, live);
+                    ring(&mut m, p[0].p - t * p[0].r * 0.5, p[0].r * 0.15, t, u, &p[0], -t * 3.0, live, tq);
                     rings += 1;
                 }
-                ring(&mut m, p[i].p, p[i].r, t, u, &p[i], Vec3::ZERO, live);
+                ring(&mut m, p[i].p, p[i].r, t, u, &p[i], Vec3::ZERO, live, tq);
                 rings += 1;
                 if i + 1 == p.len() {
-                    ring(&mut m, p[i].p + t * p[i].r * 0.5, p[i].r * 0.15, t, u, &p[i], t * 3.0, live);
+                    ring(&mut m, p[i].p + t * p[i].r * 0.5, p[i].r * 0.15, t, u, &p[i], t * 3.0, live, tq);
                     rings += 1;
                 }
             }

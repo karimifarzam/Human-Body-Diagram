@@ -70,6 +70,8 @@ pub struct Part {
     ends: [Vec<usize>; 2],
     centre: Vec<(Vec3, Skin)>,
     length: f32,
+    pull: bool,
+    anchor: [(Vec3, Skin); 2],
     cover: f32,
     over: Vec<(usize, f32)>,
     view: [f32; 3],
@@ -83,6 +85,8 @@ pub struct Skin {
     pub w: [f32; 4],
 }
 
+/// Joint index standing for the part's own line-of-pull frame
+const PULL: usize = 255;
 const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0013];
 
 fn main() {
@@ -708,17 +712,25 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
                 println!("  span without ends: {}", p.name);
                 p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect()
             } else {
+                // Fibres are pulled along by their insertion instead of swinging with it: the share
+                // of the moving bone goes to a helper frame that follows the line of pull.
+                p.pull = true;
+                let sm = |a: f32, b: f32, x: f32| { let x = ((x - a) / (b - a)).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
                 p.pos
                     .iter()
                     .zip(t)
                     .map(|(q, &t)| {
-                        let s = t * t * (3.0 - 2.0 * t);
                         let mut m: BTreeMap<usize, f32> = BTreeMap::new();
-                        for (js, f) in [(o, 1.0 - s), (e, s)] {
-                            for (j, x) in idw(&dist(*q, js), 3.0) {
+                        let near = sm(0.60, 1.0, t);
+                        for (js, f) in [(o, 1.0 - t), (e, t * near)] {
+                            let mut d = dist(*q, js);
+                            d.sort_by(|a, b| a.1.total_cmp(&b.1));
+                            d.truncate(2);
+                            for (j, x) in idw(&d, 3.0) {
                                 *m.entry(j).or_default() += x * f;
                             }
                         }
+                        m.insert(PULL, t * (1.0 - near));
                         m.into_iter().collect()
                     })
                     .collect()
@@ -810,6 +822,21 @@ fn centreline(p: &mut Part, t: &[f32]) {
         }
     }
     p.centre = acc.into_iter().filter(|a| a.1 > 1e-4).map(|(s, w, m)| (s / w, top4(m.into_iter().collect()))).collect();
+    if p.pull {
+        for (k, f) in [(0, 0.0), (1, 1.0)] {
+            let (mut c, mut n, mut m) = (Vec3::ZERO, 0f32, BTreeMap::<usize, f32>::new());
+            for i in (0..p.pos.len()).filter(|&i| (t[i] - f as f32).abs() < 0.05) {
+                c += p.pos[i];
+                n += 1.0;
+                for q in 0..4 {
+                    if p.skin[i].j[q] as usize != PULL {
+                        *m.entry(p.skin[i].j[q] as usize).or_default() += p.skin[i].w[q];
+                    }
+                }
+            }
+            p.anchor[k] = (c / n.max(1.0), top4(m.into_iter().collect()));
+        }
+    }
 }
 
 fn lods(p: &mut Part) {
@@ -1084,8 +1111,8 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     // ---- Manifest ----
     let mut groups: Vec<Vec<String>> = vec![];
     let mut gi: HashMap<Vec<String>, usize> = HashMap::new();
-    let r4 = |x: f32| (x * 1e4).round() / 1e4;
-    let r3 = |x: f32| (x * 1e3).round() / 1e3;
+    let r4 = |x: f32| (x as f64 * 1e4).round() / 1e4;
+    let r3 = |x: f32| (x as f64 * 1e3).round() / 1e3;
     let v3 = |v: Vec3| json!([r4(v.x), r4(v.y), r4(v.z)]);
     let ps: Vec<Value> = parts
         .iter()
@@ -1124,6 +1151,9 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
                 o["b"] = json!(p.bone);
             }
             if p.mat == mat::MUSCLE && !p.centre.is_empty() {
+                if p.pull {
+                    o["u"] = json!(p.anchor.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
+                }
                 o["e"] = json!(p.ends);
                 o["l"] = json!(r4(p.length));
                 o["q"] = json!(p.centre.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());

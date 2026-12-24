@@ -48,8 +48,13 @@ pub struct PartDesc {
     pub f: Option<i32>,
     /// belly centreline stations: x, y, z, joints, weights
     #[serde(default)]
-    pub q: Vec<(f32, f32, f32, [u8; 4], [f32; 4])>,
+    pub q: Vec<Station>,
+    /// origin and insertion anchors of muscles that follow their line of pull
+    #[serde(default)]
+    pub u: Vec<Station>,
 }
+
+pub type Station = (f32, f32, f32, [u8; 4], [f32; 4]);
 
 #[derive(Deserialize)]
 pub struct JointDesc {

@@ -1,6 +1,6 @@
 //! Joint angles in, dual quaternions out.
-use crate::atlas::{DofDesc, JointDesc};
-use glam::{Mat3, Quat, Vec3, Vec4};
+use crate::atlas::{DofDesc, JointDesc, Station};
+use glam::{Quat, Vec3, Vec4};
 
 #[derive(Clone, Copy)]
 pub struct Rigid {
@@ -13,9 +13,6 @@ impl Rigid {
     pub fn apply(&self, p: Vec3) -> Vec3 {
         self.r * p + self.t
     }
-    fn mul(&self, o: &Rigid) -> Rigid {
-        Rigid { r: self.r * o.r, t: self.r * o.t + self.t }
-    }
     /// (real, dual) as xyzw vectors
     pub fn dual(&self) -> [Vec4; 2] {
         let q = self.r;
@@ -24,7 +21,19 @@ impl Rigid {
     }
 }
 
+/// A muscle whose belly follows the line from origin to insertion
+pub struct Pull {
+    pub part: usize,
+    from: (Vec3, [u8; 4], [f32; 4]),
+    to: (Vec3, [u8; 4], [f32; 4]),
+}
+
 pub struct Rig {
+    pub pulls: Vec<Pull>,
+    /// solved frames, same order as `pulls`
+    pub pulled: Vec<Rigid>,
+    /// pull index by part
+    pub slot: Vec<Option<usize>>,
     pub names: Vec<String>,
     parent: Vec<i32>,
     pivot: Vec<Vec3>,
@@ -49,6 +58,9 @@ impl Rig {
             })
             .collect();
         Rig {
+            pulls: vec![],
+            pulled: vec![],
+            slot: vec![],
             parent: joints.iter().map(|j| j.parent).collect(),
             pivot: joints.iter().map(|j| j.pivot.into()).collect(),
             orient: joints.iter().map(|j| j.orient).collect(),
@@ -69,8 +81,38 @@ impl Rig {
         [self.dofs[i].min, self.dofs[i].max]
     }
 
+    pub fn add_pull(&mut self, part: usize, u: &[Station], mirror: bool) {
+        let f = |s: &Station| {
+            let j = if mirror { s.3.map(|j| self.mirror[j as usize] as u8) } else { s.3 };
+            (Vec3::new(if mirror { -s.0 } else { s.0 }, s.1, s.2), j, s.4)
+        };
+        let (from, to) = (f(&u[0]), f(&u[1]));
+        self.slot[part] = Some(self.pulls.len());
+        self.pulls.push(Pull { part, from, to });
+        self.pulled.push(Rigid::ID);
+    }
+
+    /// Frame at the insertion, turned with the line of pull rather than with the bone.
+    fn pull(&self, world: &[Rigid], p: &Pull) -> Rigid {
+        let mean = |j: &[u8; 4], w: &[f32; 4]| {
+            let mut q = Vec4::ZERO;
+            let q0 = Vec4::from(world[j[0] as usize].r);
+            for k in 0..4 {
+                let a = Vec4::from(world[j[k] as usize].r);
+                q += a * if a.dot(q0) < 0.0 { -w[k] } else { w[k] };
+            }
+            Quat::from_vec4(q.normalize())
+        };
+        let (a, b) = (blend(world, p.from.0, &p.from.1, &p.from.2), blend(world, p.to.0, &p.to.1, &p.to.2));
+        let r = mean(&p.from.1, &p.from.2).slerp(mean(&p.to.1, &p.to.2), 0.3);
+        let line = r * (p.to.0 - p.from.0);
+        let r = Quat::from_rotation_arc(line.normalize_or(Vec3::Y), (b - a).normalize_or(Vec3::Y)) * r;
+        Rigid { r, t: b - r * p.to.0 }
+    }
+
     pub fn update(&mut self) {
         self.world = self.solve(&self.pose);
+        self.pulled = self.pulls.iter().map(|p| self.pull(&self.world, p)).collect();
         self.at_rest = self.pose.iter().all(|v| v.abs() < 1e-5);
     }
 
@@ -125,18 +167,34 @@ impl Rig {
         }
         blend(&self.world, p, j, w)
     }
+
+    /// As `skin`, for a point that may belong to a pulled muscle.
+    pub fn skin_part(&self, part: usize, p: Vec3, j: &[u8; 4], w: &[f32; 4]) -> Vec3 {
+        if self.at_rest {
+            return p;
+        }
+        if !j.contains(&255) {
+            return blend(&self.world, p, j, w);
+        }
+        let h = self.slot[part].map_or(Rigid::ID, |s| self.pulled[s]);
+        mix(p, |k| if j[k] == 255 { h } else { self.world[j[k] as usize] }, w)
+    }
 }
 
 /// Dual-quaternion blend, matching the vertex shader.
 pub fn blend(world: &[Rigid], p: Vec3, j: &[u8; 4], w: &[f32; 4]) -> Vec3 {
+    mix(p, |k| world[j[k] as usize], w)
+}
+
+fn mix(p: Vec3, at: impl Fn(usize) -> Rigid, w: &[f32; 4]) -> Vec3 {
     let mut q = Vec4::ZERO;
     let mut d = Vec4::ZERO;
-    let q0 = Vec4::from(world[j[0] as usize].r);
+    let q0 = Vec4::from(at(0).r);
     for k in 0..4 {
         if w[k] <= 0.0 {
             continue;
         }
-        let [a, b] = world[j[k] as usize].dual();
+        let [a, b] = at(k).dual();
         let s = if a.dot(q0) < 0.0 { -w[k] } else { w[k] };
         q += a * s;
         d += b * s;
@@ -145,10 +203,4 @@ pub fn blend(world: &[Rigid], p: Vec3, j: &[u8; 4], w: &[f32; 4]) -> Vec3 {
     let (q, d) = (Quat::from_vec4(q * l), Quat::from_vec4(d * l));
     let t = d * q.conjugate();
     q * p + Vec3::new(t.x, t.y, t.z) * 2.0
-}
-
-#[allow(dead_code)]
-pub fn basis(z: Vec3) -> Mat3 {
-    let (x, y) = z.any_orthonormal_pair();
-    Mat3::from_cols(x, y, z)
 }
