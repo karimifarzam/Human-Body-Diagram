@@ -120,10 +120,11 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(atlas: Atlas, device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, gl: bool, shadow: u32, quality: Quality) -> Engine {
+    /// `step` is awaited after each slow part of starting up; see `gpu::STEPS`
+    pub async fn new(atlas: Atlas, device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, gl: bool, shadow: u32, quality: Quality, step: impl AsyncFn(bool)) -> Engine {
         let n = atlas.parts.len();
         let sys = atlas.keys.len();
-        let mut gpu = Gpu::new(device, queue, format, gl, shadow, sys);
+        let mut gpu = Gpu::new(device, queue, format, gl, shadow, sys, step).await;
         let mut mem: Vec<Mem> = (0..sys).map(|_| Mem::default()).collect();
         for (s, d) in atlas.man.systems.iter().enumerate() {
             for k in 0..3 {

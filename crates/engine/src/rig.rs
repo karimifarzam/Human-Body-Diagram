@@ -391,12 +391,27 @@ impl Rig {
         (w, lead)
     }
 
-    /// World axis and pivot of the first rotation a DOF drives.
-    pub fn axis(&self, i: usize) -> Option<(Vec3, Vec3)> {
-        let x = self.dofs[i].d.iter().find(|x| !x.t)?;
-        let k: Option<usize> = self.parent[x.j].try_into().ok();
-        let par = k.map_or(Rigid::ID, |k| self.world[k]);
-        Some((par.apply(self.pivot[x.j]), k.map_or(Quat::IDENTITY, |k| self.lead[k]) * Vec3::from(x.a)))
+    /// Every place a joint angle turns: the centre, the axis, and the share of the angle
+    pub fn axes(&self, i: usize) -> Vec<(Vec3, Vec3, f32)> {
+        let turns = |d: &DofDesc| if d.max <= 1.0 { 1.0 } else { 1f32.to_radians() };
+        self.dofs[i]
+            .d
+            .iter()
+            .filter(|x| !x.t)
+            .map(|x| {
+                let mut q = match self.orient[x.j] {
+                    Some(o) => self.world[o].r,
+                    None => self.parent[x.j].try_into().map_or(Quat::IDENTITY, |k: usize| self.lead[k]),
+                };
+                // Angles that come before this one at the same joint turn its axis with them
+                for (d, v) in self.dofs[..i].iter().zip(&self.pose) {
+                    for y in d.d.iter().filter(|y| y.j == x.j && !y.t) {
+                        q *= Quat::from_axis_angle(y.a.into(), v * y.k * turns(d));
+                    }
+                }
+                (self.pivot(x.j), (q * Vec3::from(x.a)).normalize(), x.k)
+            })
+            .collect()
     }
 
     /// Where a joint is in the rest pose

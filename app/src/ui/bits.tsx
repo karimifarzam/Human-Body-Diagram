@@ -36,12 +36,31 @@ export const SideChoice = ({ value, onChange }: { value: Side; onChange(s: Side)
   <Choice label="Side of the body" value={value} onChange={onChange} options={[{ value: 'l', name: 'Left' }, { value: 'r', name: 'Right' }]} />
 )
 
-export function Range({ label, value, min = 0, max = 100, step = 1, onChange, text, tone, vertical, tag }: { tag?: string; label: string; value: number; min?: number; max?: number; step?: number; onChange(v: number): void; text?: string; tone?: string; vertical?: boolean }) {
+interface RangeProps {
+  label: string
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  /** `free`: moved with a pointer rather than step by step */
+  onChange(v: number, free: boolean): void
+  text?: string
+  tone?: string
+  vertical?: boolean
+  tag?: string
+  /** value the filled stretch starts from, marked on the line; the lower end if not given */
+  from?: number
+}
+
+export function Range({ label, value, min = 0, max = 100, step = 1, onChange, text, tone, vertical, tag, from }: RangeProps) {
+  // The thumb keeps its edges inside the line
+  const at = (v: number) => `calc(10px + ${(v - min) / (max - min)} * (100% - 20px))`
+  const across = (a: number, b: number) => ({ left: at(Math.min(a, b)), width: `calc(${Math.abs(a - b) / (max - min)} * (100% - 20px))`, background: tone })
   return (
-    <Slider.Root className="range" value={value} min={min} max={max} step={step} orientation={vertical ? 'vertical' : 'horizontal'} onValueChange={(v) => onChange(v as number)} thumbAlignment="edge">
+    <Slider.Root className="range" value={value} min={min} max={max} step={step} orientation={vertical ? 'vertical' : 'horizontal'} onValueChange={(v, d) => onChange(v as number, d.reason === 'drag' || d.reason === 'track-press')} thumbAlignment="edge">
       <Slider.Control className="range-control">
         <Slider.Track className="range-track">
-          <Slider.Indicator className="range-fill" style={tone ? { background: tone } : undefined} />
+          {from === undefined ? <Slider.Indicator className="range-fill" style={tone ? { background: tone } : undefined} /> : <><i className="range-fill part" style={across(from, value)} /><i className="range-rest" style={{ left: at(from) }} /></>}
           <Slider.Thumb className="range-thumb" aria-label={label} getAriaValueText={text ? () => text : undefined}>{tag && <output className="range-tag">{tag}</output>}</Slider.Thumb>
         </Slider.Track>
       </Slider.Control>

@@ -8,27 +8,27 @@ import { addressOf, systemsIn } from './body/systems.ts'
 import { Director } from './director.ts'
 import { hasSignal } from './flow/signal.ts'
 import { MOVEMENTS } from './move/library.ts'
+import { early } from './start.ts'
 import { get, set, watch } from './store.ts'
 import { bringTexts } from './texts.ts'
 import { App } from './ui/app.tsx'
 
+early.mark('app', 1)
 createRoot(document.getElementById('root')!).render(<App />)
 
 let following = false
 
-/** What a lost picture leaves to the next one: the camera, and whether to do without WebGPU */
-type Left = { view: Float32Array; gl: boolean }
-
-async function boot(left?: Left) {
+/** `view`: where the camera was, when this takes over from a picture that was lost */
+async function boot(view?: Float32Array) {
   const tier = guessTier()
   let canvas = document.getElementById('stage') as HTMLCanvasElement
-  if (left) {
+  if (view) {
     // A canvas cannot be used again once its context is gone
     const fresh = canvas.cloneNode() as HTMLCanvasElement
     canvas.replaceWith(fresh)
     canvas = fresh
   }
-  const stage = await Stage.open(canvas, tier, left?.gl || undefined)
+  const stage = await Stage.open(canvas, tier)
   const director = new Director(stage)
   director.auto = tier
   stage.lost = () => void revive(director).catch(fail)
@@ -36,8 +36,8 @@ async function boot(left?: Left) {
   // Lets tests and the console reach the renderer
   Object.assign(window, { __stage: stage, __director: director })
   if (get().quality !== 'auto') stage.setTier(get().quality === 'fine' ? 2 : 0)
-  set({ loaded: 0.05 })
-  await director.open((share) => set({ loaded: Math.max(get().loaded, 0.05 + share * 0.9) }), left?.view)
+  set({ loaded: 1 })
+  await director.open(view)
   if (stage.gone || following) return
   following = true
   bringTexts().catch(() => {})
@@ -50,7 +50,7 @@ async function revive(old: Director) {
   const now = performance.now()
   losses.push(now)
   const lately = losses.filter((t) => now - t < 60_000).length
-  const left = { view: old.stage.body.view(true), gl: lately > 1 || old.stage.gpu === 'webgl' }
+  const view = old.stage.body.view(true)
   attach(null)
   set({ loaded: 0, hover: null })
   await new Promise((r) => setTimeout(r))
@@ -58,7 +58,9 @@ async function revive(old: Director) {
   // A page in the background may not get the chip back until it is in front again
   while (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }))
   if (lately > 3) throw new NoGraphics('The graphics chip keeps stopping')
-  await boot(left)
+  // Do without WebGPU if it was the one to give up twice
+  early.again(lately > 1 || old.stage.gpu === 'webgl' ? 'webgl' : old.stage.gpu)
+  await boot(view)
 }
 
 /** The address names what is on screen, so a view can be shared or returned to */
@@ -92,6 +94,7 @@ function followAddress(d: Director) {
 
 function fail(e: unknown) {
   console.error(e)
+  early.stop()
   set({
     failed: e instanceof NoGraphics
       ? losses.length ? 'The graphics chip stopped and would not start again. Close other heavy tabs, then try again.' : 'This browser has no working WebGPU or WebGL 2. Update it, or turn on hardware acceleration in its settings.'

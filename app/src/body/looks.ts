@@ -42,6 +42,8 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
   if (s.fascia && solid.has('muscle')) solid.add('fascia')
   const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
   const picked = focus.size + cast.size > 0
+  // A joint in hand is seen between its bones, not in thin air
+  const bones = picked && s.around === 'solid' && s.shown.every((k) => k === 'joint')
   out.fill(0)
   for (let i = 0; i < atlas.man.count; i++) {
     const sys = kindOf(atlas, i)
@@ -64,7 +66,10 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
     let on = solid.has(sys)
     if (muscle && (atlas.layer[i] < s.peel || atlas.layers - 1 - atlas.layer[i] >= s.reveal)) on = false
     if (!on) {
-      if (ghost.has(sys)) out[at + 1] = 1
+      if (bones && sys === 'bone') {
+        out[at] = 1
+        out[at + 3] = 0.28
+      } else if (ghost.has(sys)) out[at + 1] = 1
       continue
     }
     if (!picked || s.around === 'solid' || firm.has(sys)) {

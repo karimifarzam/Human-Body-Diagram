@@ -104,6 +104,9 @@ export function between(from: Pose, to: Pose, k: number): Pose {
   return Object.assign(out, inputs)
 }
 
+/** A pose with its synergies written out as angles */
+export const spelled = (p: Pose): Pose => between(p, p, 1)
+
 /** Angles that load is judged by, in degrees from hanging straight down or standing upright */
 export function angle(p: Pose, name: string): number {
   switch (name) {

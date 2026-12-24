@@ -1,8 +1,10 @@
 // The stage: owns the renderer and its canvas, brings in geometry as it is needed, keeps the
 // picture as sharp as the device can afford, and turns gestures into camera moves.
 import type { Body } from '../engine/webgpu/engine.js'
+import type { Kind } from '../early.ts'
+import { early } from '../start.ts'
 import { Atlas, type Content, type Manifest } from './atlas.ts'
-import { read } from './files.ts'
+import { address, read } from './files.ts'
 import { Loader } from './loader.ts'
 
 export interface Insets { l: number; t: number; r: number; b: number }
@@ -34,7 +36,7 @@ export class NoGraphics extends Error {}
 
 // Packs carry a content hash in their names; these few files do not, so ask whether they changed
 async function readIndex<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
-  const bytes = await read(BASE + name, undefined, { cache: 'no-cache' })
+  const bytes = await read(BASE + name, await early.take(address(BASE + name))?.catch(() => undefined), { cache: 'no-cache' })
   return [JSON.parse(new TextDecoder().decode(bytes)) as T, bytes]
 }
 
@@ -46,7 +48,7 @@ export class Stage {
   readonly atlas: Atlas
   /** joint name to slot */
   readonly dofs = new Map<string, number>()
-  readonly gpu: 'webgpu' | 'webgl'
+  readonly gpu: Kind
   tier: Tier
   gestures: Gestures = {}
   /** called on every frame before drawing; return true to keep the clock running */
@@ -57,7 +59,7 @@ export class Stage {
   lost: (() => void) | null = null
   gone = false
 
-  private loader = new Loader()
+  private loader: Loader
   private level: number[]
   private wanted: string[] = []
   private inset: Insets = { l: 0, t: 0, r: 0, b: 0 }
@@ -78,21 +80,22 @@ export class Stage {
   private rested = 0
   private lighter = 0
 
-  static async open(canvas: HTMLCanvasElement, tier: Tier, gl = new URLSearchParams(location.search).has('gl')): Promise<Stage> {
-    const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
-    const has = !gl && gpu && (await gpu.requestAdapter().catch(() => null))
+  static async open(canvas: HTMLCanvasElement, tier: Tier): Promise<Stage> {
+    const loader = new Loader()
     const files = Promise.all([readIndex<Manifest>('atlas.bin'), readIndex<Content>('content.bin')])
-    const start = async (kind: 'webgpu' | 'webgl') => {
+    files.catch(() => {})
+    const start = async (kind: Kind) => {
       const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
-      await mod.default()
+      const got = await early.take(kind)?.catch(() => undefined)
+      await mod.default(got && { module_or_path: got })
       const [[, bytes]] = await files
       try {
-        return (await mod.Body.create(canvas, bytes, tier)) as Body
+        return (await mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share))) as Body
       } catch (e) {
         throw new NoGraphics(String(e))
       }
     }
-    let kind: 'webgpu' | 'webgl' = has ? 'webgpu' : 'webgl'
+    let kind = await early.kind
     let body: Body
     try {
       body = await start(kind)
@@ -103,18 +106,20 @@ export class Stage {
       canvas.replaceWith(fresh)
       canvas = fresh
       kind = 'webgl'
+      early.engine(kind)
       body = await start(kind)
     }
     const [[man], [content]] = await files
-    return new Stage(canvas, body, new Atlas(man, content), kind, tier)
+    return new Stage(canvas, body, new Atlas(man, content), kind, tier, loader)
   }
 
-  private constructor(canvas: HTMLCanvasElement, body: Body, atlas: Atlas, gpu: 'webgpu' | 'webgl', tier: Tier) {
+  private constructor(canvas: HTMLCanvasElement, body: Body, atlas: Atlas, gpu: Kind, tier: Tier, loader: Loader) {
     this.canvas = canvas
     this.body = body
     this.atlas = atlas
     this.gpu = gpu
     this.tier = tier
+    this.loader = loader
     this.level = atlas.man.systems.map(() => -1)
     atlas.man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
     this.size = new ResizeObserver(() => this.measure())
@@ -150,12 +155,12 @@ export class Stage {
   // ---- Loading ----
 
   /** Bring in one system at a level of detail: 0 coarse, 1 good, 2 fine */
-  async fetch(system: string, level: number, onBytes?: (n: number) => void): Promise<void> {
+  async fetch(system: string, level: number): Promise<void> {
     const { man } = this.atlas
     const i = man.systems.findIndex((s) => s.key === system)
     if (i < 0) return
     const d = man.systems[i].levels[level]
-    const bytes = await this.loader.load({ url: BASE + d.file, bytes: d.bytes, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] }, onBytes)
+    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] })
     if (this.gone) return
     this.body.chunk(i, level, bytes)
     this.level[i] = Math.max(this.level[i], level)
@@ -170,8 +175,10 @@ export class Stage {
     this.wake()
   }
 
-  bytes(system: string, level: number): number {
-    return this.atlas.man.systems.find((s) => s.key === system)?.levels[level].bytes ?? 0
+  /** Settles when what has been brought in so far is on the screen */
+  async drawn(): Promise<void> {
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r))
+    await this.body.drawn()
   }
 
   private busy = false

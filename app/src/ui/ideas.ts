@@ -31,7 +31,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   },
   bone: {
     title: 'The frame',
-    say: 'Pick a bone to see what is attached to it, or tap any bone.',
+    say: 'Pick a bone to move it at its joint and see what is attached to it, or tap any bone.',
     list: [
       ['Atlas (C1)', 'The ring that carries the skull'],
       ['Hyoid bone', 'Hangs in the throat and touches no other bone'],
@@ -45,16 +45,16 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   },
   joint: {
     title: 'What holds it together',
-    say: 'Pick a ligament, disc or cartilage, or tap one on the body.',
+    say: 'Pick a joint to bend it about its pivot, or a ligament or disc to see it from within.',
     list: [
+      ['Knee joint', 'A hinge that can also turn once it is bent'],
+      ['Glenohumeral joint', 'The shoulder: the widest range of any joint'],
       ['Anterior cruciate ligament', 'Stops the shin sliding forward'],
       ['Medial meniscus', 'A crescent that cushions the knee'],
       ['Glenoid labrum', 'Deepens the shallow shoulder socket'],
       ['Intervertebral disc L4-L5', 'Carries the most weight in the spine'],
       ['Articular disc of temporomandibular joint', 'Lets the jaw glide as it opens'],
       ['Anterior talofibular ligament', 'The one a twisted ankle tears'],
-      ['Interosseous membrane of forearm', 'A sheet that ties two bones side by side'],
-      ['Plantar calcaneonavicular ligament', 'The spring under the arch of the foot'],
     ],
   },
   vessel: {

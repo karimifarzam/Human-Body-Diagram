@@ -3,11 +3,13 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_body_free: (a: number, b: number) => void;
 export const body_activate: (a: number, b: number, c: number) => void;
+export const body_axes: (a: number, b: number) => [number, number];
 export const body_beat: (a: number, b: number) => void;
 export const body_bounds: (a: number, b: number) => [number, number];
 export const body_centre: (a: number, b: number) => [number, number];
 export const body_chunk: (a: number, b: number, c: number, d: number, e: number) => void;
-export const body_create: (a: any, b: number, c: number, d: number) => any;
+export const body_create: (a: any, b: number, c: number, d: number, e: any) => any;
+export const body_drawn: (a: number) => any;
 export const body_effort: (a: number, b: number, c: number, d: number) => void;
 export const body_extent: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const body_fit: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

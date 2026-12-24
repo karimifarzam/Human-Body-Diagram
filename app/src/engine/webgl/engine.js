@@ -27,6 +27,17 @@ export class Body {
         wasm.body_activate(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * Where a joint angle turns the body. Seven numbers per place: centre, axis, share of the angle
+     * @param {number} angle
+     * @returns {Float32Array}
+     */
+    axes(angle) {
+        const ret = wasm.body_axes(this.__wbg_ptr, angle);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
      * @param {number} share
      */
@@ -66,17 +77,26 @@ export class Body {
         wasm.body_chunk(this.__wbg_ptr, val2, val3, ptr0, len0);
     }
     /**
-     * `quality`: 0 phone, 1 laptop, 2 desktop
+     * `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done
      * @param {HTMLCanvasElement} canvas
      * @param {Uint8Array | number[]} atlas
      * @param {number} quality
+     * @param {Function} progress
      * @returns {Promise<Body>}
      */
-    static create(canvas, atlas, quality) {
+    static create(canvas, atlas, quality, progress) {
         const val2 = +quality;
         const ptr0 = passArray8ToWasm0(atlas, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.body_create(canvas, ptr0, len0, val2);
+        const ret = wasm.body_create(canvas, ptr0, len0, val2, progress);
+        return ret;
+    }
+    /**
+     * Settles once everything asked for so far has been drawn
+     * @returns {Promise<any>}
+     */
+    drawn() {
+        const ret = wasm.body_drawn(this.__wbg_ptr);
         return ret;
     }
     /**
@@ -1095,6 +1115,24 @@ function __wbg_get_imports() {
             const ret = new Array();
             return ret;
         },
+        __wbg_new_ba40181b3f24ac80: function(arg0, arg1) {
+            try {
+                var state0 = {a: arg0, b: arg1};
+                var cb0 = (arg0, arg1) => {
+                    const a = state0.a;
+                    state0.a = 0;
+                    try {
+                        return wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_(a, state0.b, arg0, arg1);
+                    } finally {
+                        state0.a = a;
+                    }
+                };
+                const ret = new Promise(cb0);
+                return ret;
+            } finally {
+                state0.a = 0;
+            }
+        },
         __wbg_new_bb74001155cb8ca8: function() {
             const ret = new Error();
             return ret;
@@ -1124,6 +1162,10 @@ function __wbg_get_imports() {
             } finally {
                 state0.a = 0;
             }
+        },
+        __wbg_now_463ac581d2fc7ea3: function() {
+            const ret = Date.now();
+            return ret;
         },
         __wbg_of_027eb15371aac932: function(arg0) {
             const ret = Array.of(arg0);
@@ -1196,6 +1238,10 @@ function __wbg_get_imports() {
         __wbg_scissor_bb7201f050f220ac: function(arg0, arg1, arg2, arg3, arg4) {
             arg0.scissor(arg1, arg2, arg3, arg4);
         },
+        __wbg_setTimeout_01207b745d9585ca: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.setTimeout(arg1);
+            return ret;
+        }, arguments); },
         __wbg_set_2793479888329cb6: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = Reflect.set(arg0, arg1, arg2);
             return ret;
@@ -1343,6 +1389,10 @@ function __wbg_get_imports() {
         __wbg_texSubImage3D_ed8982daddcccd1e: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11) {
             arg0.texSubImage3D(arg1 >>> 0, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 >>> 0, arg10 >>> 0, arg11);
         }, arguments); },
+        __wbg_then_656f253a5dd7d8ea: function(arg0, arg1, arg2) {
+            const ret = arg0.then(arg1, arg2);
+            return ret;
+        },
         __wbg_then_e3f7f2d365708be8: function(arg0, arg1) {
             const ret = arg0.then(arg1);
             return ret;
@@ -1484,7 +1534,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1730, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1754, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_);
             return ret;
         },

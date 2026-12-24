@@ -153,6 +153,11 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .contraction-read b { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2 }
 .contraction-read small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--t3) }
 .contraction .quiet { padding-left: 58px }
+.ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px }
+.ways .choice { margin-bottom: 4px }
+.contraction-row:has(.ends) { align-items: center }
+.ends { display: flex; justify-content: space-between; gap: 12px; margin-top: -2px; font-size: 13px; line-height: 1.35; color: var(--t3); font-variant-numeric: tabular-nums }
+.ends span:last-child { text-align: right }
 .play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--t1); color: rgb(var(--paper)); transition: transform 0.2s var(--ease) }
 .play:active { transform: scale(0.93) }
 
@@ -162,6 +167,8 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .range-control[data-dragging] { cursor: grabbing }
 .range-track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: var(--fill-2) }
 .range-fill { border-radius: 2px; background: var(--t1) }
+.range-fill.part { position: absolute; top: 0; height: 100% }
+.range-rest { position: absolute; top: -4px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--t3) }
 .range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 2px 7px rgb(0 0 0 / 0.35); transition: scale 0.18s var(--ease) }
 .range-thumb[data-dragging] { scale: 1.16 }
 .range-thumb:focus-within { outline: 2px solid var(--t1); outline-offset: 3px }
@@ -286,6 +293,16 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .pin[data-side='right'] span { left: 47px }
 .pin[data-side='left']::after { right: 7px }
 .pin[data-side='left'] span { right: 47px }
+.pivot { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; fill: none; stroke: var(--t1); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.2s }
+.pivot[data-on] { opacity: 1 }
+.pivot [hidden] { display: none }
+.pivot [data-p='sweep'] { fill: var(--joint); fill-opacity: 0.4; stroke: none }
+.pivot [data-p='range'] { stroke: var(--t3); stroke-width: 1.25 }
+.pivot [data-p='edge'] { stroke-width: 2 }
+.pivot [data-p='axis'] { stroke-dasharray: 1 5; stroke-width: 2 }
+.pivot [data-p='small'] { stroke-width: 5 }
+.pivot [data-p='centre'] { fill: var(--t1); stroke: rgb(var(--paper) / 0.7); stroke-width: 2 }
+.pivot text { fill: var(--t1); stroke: rgb(var(--paper) / 0.8); stroke-width: 4; paint-order: stroke; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums }
 .hover { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.12s }
 .hover[data-on] { opacity: 1 }
 .hover span { position: absolute; left: 16px; top: 14px; padding: 4px 10px; border-radius: 8px; background: var(--float); font-size: 13px; font-weight: 500; white-space: nowrap }
@@ -327,9 +344,7 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .credits { display: grid; gap: 12px; margin-top: 14px; color: var(--t2); font-size: 14px }
 .credits h2 { color: var(--t1); margin-top: 8px }
 
-/* ---- Loading and failure ---- */
-.loading { position: absolute; left: 50%; bottom: 42%; width: 160px; height: 2px; margin-left: -80px; border-radius: 1px; overflow: hidden; background: var(--fill-2) }
-.loading i { position: absolute; inset: 0; background: var(--t1); transform-origin: 0 50%; transition: transform 0.25s }
+/* ---- Failure ---- */
 .failed { position: absolute; inset: 0; margin: auto; width: min(380px, calc(100% - 48px)); height: fit-content; display: grid; gap: 14px; justify-items: start; pointer-events: auto }
 .failed p { color: var(--t2) }
 .solid-button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--t1); color: rgb(var(--paper)); font-weight: 500 }

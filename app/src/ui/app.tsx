@@ -1,13 +1,14 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { openMode, showSystem, theDirector } from '../actions.ts'
+import { clear, openMode, pump, showSystem, theDirector } from '../actions.ts'
 import { SYSTEMS } from '../body/systems.ts'
 import { HOME } from '../home.ts'
+import { jointOf } from '../move/joints.ts'
 import { get, set, use, type Mode } from '../store.ts'
 import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
 import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SignalTab, WholeIcon } from './icons.tsx'
-import { Contraction, Details, Heading, Inspector, Suggestions, useSelected } from './inspector.tsx'
+import { Control, Details, Heading, Inspector, Suggestions, useSelected } from './inspector.tsx'
 import { Labels } from './labels.tsx'
 import { Depth, Lineup } from './lineup.tsx'
 import { MoveHeading, MovementList, Score, Transport, useMovement } from './moves.tsx'
@@ -114,7 +115,6 @@ export function App() {
         </div>
       </header>
       {ready && (wide ? <Wide key={round} mode={mode} low={layout === 'low'} /> : <Narrow key={round} mode={mode} />)}
-      {loaded < 2 && !failed && <Loading share={loaded} />}
       {failed && <Failed why={failed} />}
       <SearchDialog />
       <div id="sheets" />
@@ -153,7 +153,8 @@ function Narrow({ mode }: { mode: Mode }) {
   const e = useSelected()
   const m = useMovement()
   const target = useTarget()
-  const peek = mode === 'explore' ? (e?.muscle ? 186 : 108) : mode === 'signals' && !target ? 176 : 164
+  const joint = e && jointOf(theDirector()!.stage.atlas, e)
+  const peek = mode === 'explore' ? (e?.muscle ? 186 : joint ? (joint.ways.length > 1 ? 216 : 202) : 108) : mode === 'signals' && !target ? 176 : 164
   return (
     <>
       {mode === 'explore' && !e && <aside className="left"><Depth /></aside>}
@@ -161,7 +162,7 @@ function Narrow({ mode }: { mode: Mode }) {
         {mode === 'explore' && !e && <Lineup />}
       </footer>
       <Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
-        {mode === 'explore' && e && <article className="inspector"><Heading e={e} />{e.muscle && <Contraction e={e} />}<Details e={e} /></article>}
+        {mode === 'explore' && e && <article className="inspector"><Heading e={e} /><Control e={e} /><Details e={e} /></article>}
         {mode === 'move' && m && (
           <>
             <PickMovement />
@@ -197,10 +198,6 @@ function PickMovement() {
   )
 }
 
-const Loading = ({ share }: { share: number }) => (
-  <div className="loading" role="progressbar" aria-label="Loading the body" aria-valuenow={Math.round(share * 100)}><i style={{ transform: `scaleX(${0.04 + share * 0.96})` }} /></div>
-)
-
 const Failed = ({ why }: { why: string }) => (
   <div className="failed" role="alert">
     <h1>The body could not be drawn</h1>
@@ -232,11 +229,11 @@ function useKeys() {
       } else if (e.key === '+' || e.key === '=') d.stage.zoomBy(0.86)
       else if (e.key === '-') d.stage.zoomBy(1.16)
       else if (e.key === '0') s.mode === 'move' ? d.frameMovement() : d.stage.home()
-      else if (e.key === 'Escape' && s.mode === 'explore') set({ selected: null, contract: null, pumping: false })
+      else if (e.key === 'Escape' && s.mode === 'explore') clear()
       else if (e.key === ' ' && !t.closest('button, a')) {
         e.preventDefault()
         if (s.mode === 'move') set({ playing: !s.playing })
-        else if (s.mode === 'explore' && s.selected !== null) set(s.pumping ? { pumping: false } : { pumping: true, contract: s.contract ?? 0 })
+        else if (s.mode === 'explore') pump()
       } else if (/^[1-8]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
     }
     addEventListener('keydown', on)

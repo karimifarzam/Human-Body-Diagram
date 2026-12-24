@@ -4,16 +4,15 @@ import { readPack } from './files.ts'
 
 export interface PackSpec {
   url: string
-  /** length of the file, where its arrival is being counted */
-  bytes?: number
   /** compressed stream lengths, in order */
   sizes: number[]
   /** element count and byte stride of each stream; stride 0 marks an index stream */
   streams: [count: number, stride: number][]
 }
 
-export async function unpack(spec: PackSpec, onBytes?: (n: number) => void): Promise<Uint8Array<ArrayBuffer>> {
-  const raw = await readPack(spec.url, spec.sizes.reduce((n, size) => n + size, 0), spec.bytes ?? 0, onBytes)
+/** `got` is the file itself, when it has arrived already */
+export async function unpack(spec: PackSpec, got?: ArrayBuffer): Promise<Uint8Array<ArrayBuffer>> {
+  const raw = await readPack(spec.url, got && new Response(got))
   await MeshoptDecoder.ready
   const total = spec.streams.reduce((n, [count, stride]) => n + count * (stride || 4), 0)
   const out = new Uint8Array(total)

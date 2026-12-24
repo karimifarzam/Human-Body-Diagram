@@ -10,11 +10,18 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none }
       html[data-look='light'], html[data-look='light'] body { background: #f2f2f2 }
+      .loading { position: fixed; z-index: 1; left: 50%; bottom: 42%; width: 200px; height: 3px; margin-left: -100px; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / 0.17); transition: opacity 0.3s 0.25s }
+      .loading i { position: absolute; inset: 0; border-radius: 2px; background: #f2f2f2; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.4, 1) }
+      .loading[data-done] { opacity: 0 }
+      html[data-look='light'] .loading { background: rgb(0 0 0 / 0.13) }
+      html[data-look='light'] .loading i { background: #1b1b1b }
       #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
     </style>
   </head>
   <body>
     <canvas id="stage" role="img" aria-label="The human body in three dimensions. Drag to turn, pinch or scroll to zoom, tap a part to name it."></canvas>
+    <div class="loading" role="progressbar" aria-label="Loading the body" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <!-- src/early.ts -->
     <div id="root"></div>
     <noscript><p style="position:relative;margin:0;padding:32px 24px;color:#fff;font:17px/1.5 system-ui,sans-serif">The body is drawn with JavaScript, which is switched off in this browser.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>

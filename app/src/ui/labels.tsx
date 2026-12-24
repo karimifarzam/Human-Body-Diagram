@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { theDirector } from '../actions.ts'
 import { use } from '../store.ts'
+import { Pivot } from './pivot.tsx'
 
 export function Labels() {
   const selected = use((s) => s.selected)
@@ -38,6 +39,7 @@ export function Labels() {
   }, [d, e, side, show])
   return (
     <div className="labels" aria-hidden="true">
+      <Pivot />
       {show && <><div ref={a} className="pin" style={{ '--tone': 'var(--origin)' } as React.CSSProperties}><span>Starts</span></div><div ref={b} className="pin" style={{ '--tone': 'var(--insertion)' } as React.CSSProperties}><span>Ends</span></div></>}
       <Hover />
     </div>

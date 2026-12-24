@@ -1,9 +1,11 @@
-// Everything about the structure in hand, and the control that makes a muscle contract.
+// Everything about the structure in hand, and the control that makes a muscle contract or a joint turn.
 import { useRef, useState } from 'react'
-import { clear, focusVessel, select, sendSignal, theDirector, watchRole } from '../actions.ts'
+import { chooseWay, clear, focusVessel, openMovement, pump, select, sendSignal, theDirector, turnJoint, watchRole } from '../actions.ts'
 import type { Entity, Kind } from '../body/atlas.ts'
 import { hasSignal } from '../flow/signal.ts'
 import { IDEAS } from './ideas.ts'
+import { jointOf, least, movers, sideAt, turnAt, type Joint, type Way } from '../move/joints.ts'
+import { MOVEMENTS } from '../move/library.ts'
 import { roles } from '../move/roles.ts'
 import { set, use, type Around } from '../store.ts'
 import { texts } from '../texts.ts'
@@ -38,8 +40,14 @@ export function Heading({ e, close = true }: { e: Entity; close?: boolean }) {
   )
 }
 
+/** What makes the structure in hand work: a slider for the pull of a muscle or the turn of a joint */
+export function Control({ e }: { e: Entity }) {
+  const joint = jointOf(theDirector()!.stage.atlas, e)
+  return e.muscle ? <Contraction e={e} /> : joint ? <Turning joint={joint} /> : null
+}
+
 /** Drag to contract the muscle; the body follows */
-export function Contraction({ e }: { e: Entity }) {
+function Contraction({ e }: { e: Entity }) {
   const level = use((s) => s.contract)
   const pumping = use((s) => s.pumping)
   const change = useRef<HTMLSpanElement>(null)
@@ -61,7 +69,7 @@ export function Contraction({ e }: { e: Entity }) {
   return (
     <section className="contraction" aria-label="Contraction">
       <div className="contraction-row">
-        <button className="play" onClick={() => set(pumping ? { pumping: false } : { pumping: true, contract: level ?? 0 })} aria-label={pumping ? 'Pause' : `Contract ${e.title} again and again`}>
+        <button className="play" onClick={pump} aria-label={pumping ? 'Pause' : `Contract ${e.title} again and again`}>
           {pumping ? <PauseIcon /> : <PlayIcon />}
         </button>
         <div className="contraction-body">
@@ -76,13 +84,72 @@ export function Contraction({ e }: { e: Entity }) {
 
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1)
 
+const useWay = (joint: Joint) => joint.ways[use((s) => Math.min(s.way, joint.ways.length - 1))]
+const far = (w: Way, v: number) => (w.share ? `${Math.round(v * 100)}%` : `${Math.round(Math.abs(v))}°`)
+
+/** Drag to turn the joint about its pivot, to the end of its range either way */
+function Turning({ joint }: { joint: Joint }) {
+  const way = useWay(joint)
+  const v = use((s) => s.turn)
+  const pumping = use((s) => s.pumping)
+  const lo = least(way), hi = way.up.to, k = way.share ? 100 : 1
+  const now = v ?? 0
+  const { turn } = turnAt(way, now)
+  return (
+    <section className="contraction" aria-label="Movement">
+      <div className="ways">
+        <h2>At {joint.name}</h2>
+        {joint.ways.length > 1 && <Choice small label="Way it moves" value={way.name} onChange={(n) => chooseWay(joint.ways.findIndex((w) => w.name === n))} options={joint.ways.map((w) => ({ value: w.name, name: w.name }))} />}
+      </div>
+      <div className="contraction-row">
+        <button className="play" onClick={pump} aria-label={pumping ? 'Pause' : `${turn.name}, again and again`}>
+          {pumping ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        <div className="contraction-body">
+          <div className="contraction-read"><span>{turn.name}</span><b>{far(way, now)}</b></div>
+          <Range
+            label={`${way.name} at ${joint.name}`} value={Math.round(now * k)} min={lo * k} max={hi * k} from={0} tone="var(--joint)" text={`${turn.name}, ${far(way, now)}`}
+            onChange={(x, free) => turnJoint(free && lo < 0 && Math.abs(x) < (hi - lo) * 0.022 ? 0 : x / k)}
+          />
+          {!way.share && <p className="ends"><span>{way.down?.name} {far(way, lo)}</span><span>{way.up.name} {far(way, hi)}</span></p>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** The muscles that turn the joint the way the slider points, and movements to watch it in */
+function JointLinks({ joint }: { joint: Joint }) {
+  const way = useWay(joint)
+  const back = use((s) => (s.turn ?? 0) < 0)
+  const side = use((s) => s.side)
+  const { player, stage: { atlas } } = theDirector()!
+  const { turn } = turnAt(way, back ? -1 : 1)
+  const base = sideAt(way, back ? -1 : 1, side)
+  const all = movers(way, turn, base)
+  // A muscle that works on both sides at once is listed once
+  const crew = all.filter((p) => p.side === base || !all.some((q) => q.unit === p.unit && q.side === base))
+  const seen = [...new Set(joint.ways.flatMap((w) => [w.up.by, w.down?.by]))].flatMap((id) => MOVEMENTS.find((m) => m.id === id) ?? [])
+  return (
+    <>
+      <Links title={`Muscles for ${lower(turn.name)}`}>
+        {crew.flatMap((p) => {
+          const [i] = player.crew(p)
+          return i === undefined ? [] : [<Go key={`${p.unit}${p.side}`} onClick={() => select(atlas.of(i)!, { side: p.side })} note={<Share value={p.weight} />}>{p.unit}{p.side !== base && ` (${p.side === 'l' ? 'left' : 'right'})`}</Go>]
+        })}
+      </Links>
+      <Links title="Watch it move">{seen.map((m) => <Go key={m.id} onClick={() => openMovement(m, side)}>{m.name}</Go>)}</Links>
+    </>
+  )
+}
+
 export function Inspector({ peek }: { peek?: boolean }) {
   const e = useSelected()
   if (!e) return null
   return (
     <article className="inspector" key={e.index}>
       <Heading e={e} />
-      {e.muscle && <Contraction e={e} />}
+      <Control e={e} />
       {!peek && <Details e={e} />}
     </article>
   )
@@ -94,6 +161,7 @@ export function Details({ e }: { e: Entity }) {
   use((s) => s.texts)
   const { atlas } = theDirector()!.stage
   const m = e.muscle
+  const joint = jointOf(atlas, e)
   const about = texts.get(e.name) ?? texts.get(e.title)
   const say = m?.d ?? about?.t
   const work = m ? roles(e.title) : []
@@ -117,6 +185,7 @@ export function Details({ e }: { e: Entity }) {
         </dl>
       )}
       {work.length > 0 && <Links title="Watch it move">{work.slice(0, 6).map((r) => <Go key={r.movement.id} onClick={() => watchRole(r, e, side)} note={<Share value={r.weight} />}>{r.movement.name}</Go>)}</Links>}
+      {joint && <JointLinks joint={joint} />}
       {(e.kind === 'Artery' || e.kind === 'Vein') && <Go onClick={() => focusVessel(e, side)}>{e.kind === 'Vein' ? 'Follow the blood back to the heart' : 'Follow the blood from the heart'}</Go>}
       {driven.length > 0 && <Links title="Muscles it drives">{driven.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {attached.length > 0 && <Links title="Muscles attached">{attached.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}

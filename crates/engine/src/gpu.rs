@@ -100,6 +100,9 @@ pub struct Gpu {
     pub part_data: Vec<[Vec4; 4]>,
 }
 
+/// How often `Gpu::new` calls `step`: quick ones, then slow ones that draw something
+pub const STEPS: [u32; 2] = [26, 6];
+
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
 const GB: [TextureFormat; 4] = [TextureFormat::Rgba8Unorm, TextureFormat::Rgba16Float, TextureFormat::R32Float, TextureFormat::R32Uint];
@@ -125,7 +128,9 @@ fn source(gl: bool, body: &str) -> String {
 }
 
 impl Gpu {
-    pub fn new(device: Device, queue: Queue, out_format: TextureFormat, gl: bool, shadow_size: u32, systems: usize) -> Gpu {
+    /// Textures and pipelines take a moment, most of all on a phone. `step` is awaited after each, so a
+    /// page can show how far it has come. It hears whether the chip was given something to draw.
+    pub async fn new(device: Device, queue: Queue, out_format: TextureFormat, gl: bool, shadow_size: u32, systems: usize, step: impl AsyncFn(bool)) -> Gpu {
         let module = |label: &str, src: &str| device.create_shader_module(ShaderModuleDescriptor { label: Some(label), source: ShaderSource::Wgsl(source(gl, src).into()) });
         let body = module("body", include_str!("shaders/body.wgsl"));
         let light = module("light", include_str!("shaders/light.wgsl"));
@@ -171,8 +176,11 @@ impl Gpu {
             tex.create_view(&Default::default())
         };
         let fibre = upload("fibre", noise::fibre());
+        step(false).await;
         let cloud = upload("cloud", noise::cloud());
+        step(false).await;
         let cells = upload("cells", noise::cells());
+        step(false).await;
         let rep = device.create_sampler(&SamplerDescriptor {
             address_mode_u: AddressMode::Repeat,
             address_mode_v: AddressMode::Repeat,
@@ -256,11 +264,26 @@ impl Gpu {
         let premul = [Some(ColorTargetState { format: HDR, blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: ColorWrites::COLOR })];
         let one = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
         let add = [Some(ColorTargetState { format: HDR, blend: Some(BlendState { color: one, alpha: one }), write_mask: ColorWrites::ALL })];
-        let solid = [0, 1].map(|m| [true, false].map(|c| [0, 1].map(|f| body_pipe("solid", &body_pl, "vs", Some(("fs", &gbt)), m, c, f, ds(true, CompareFunction::GreaterEqual)))));
-        let shadow = [0, 1].map(|m| body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, 0, ds(true, CompareFunction::Less)));
-        let ghost_z = [0, 1].map(|m| body_pipe("ghost depth", &body_pl, "vs", None, m, false, 0, ds(true, CompareFunction::Greater)));
-        let ghost = [0, 1].map(|m| body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, 0, ds(false, CompareFunction::Equal)));
-        let pulse = [0, 1].map(|m| body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, 0, ds(false, CompareFunction::GreaterEqual)));
+        let mut made = vec![];
+        for i in 0..8 {
+            // Left or right half, culled or not, fading or not
+            made.push(body_pipe("solid", &body_pl, "vs", Some(("fs", &gbt)), i >> 2, i & 2 == 0, i & 1, ds(true, CompareFunction::GreaterEqual)));
+            step(false).await;
+        }
+        for i in 0..8 {
+            let m = i & 1;
+            made.push(match i >> 1 {
+                0 => body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, 0, ds(true, CompareFunction::Less)),
+                1 => body_pipe("ghost depth", &body_pl, "vs", None, m, false, 0, ds(true, CompareFunction::Greater)),
+                2 => body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, 0, ds(false, CompareFunction::Equal)),
+                _ => body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, 0, ds(false, CompareFunction::GreaterEqual)),
+            });
+            step(false).await;
+        }
+        let mut made = made.into_iter();
+        let mut two = || [0, 1].map(|_| made.next().unwrap());
+        let solid = [0, 1].map(|_| [0, 1].map(|_| two()));
+        let [shadow, ghost_z, ghost, pulse] = [0; 4].map(|_| two());
         let screen = |label: &str, m: &ShaderModule, layout: &PipelineLayout, e: &str, format: TextureFormat, blend: Option<BlendState>| {
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(label),
@@ -275,12 +298,19 @@ impl Gpu {
             })
         };
         let occlusion = screen("occlusion", &light, &light_pl, "fs_ao", TextureFormat::R8Unorm, None);
+        step(false).await;
         let moving = screen("moving", &light, &light_pl, "fs_moving", HDR, None);
+        step(false).await;
         let still = screen("still", &light, &light_pl, "fs_still", HDR, None);
+        step(false).await;
         let accumulate = screen("accumulate", &post, &post_pl, "fs_accumulate", HDR, None);
+        step(false).await;
         let down = screen("down", &post, &post_pl, "fs_down", HDR, None);
+        step(false).await;
         let up = screen("up", &post, &post_pl, "fs_down", HDR, Some(BlendState { color: one, alpha: one }));
+        step(false).await;
         let fin = screen("final", &post, &post_pl, "fs_final", out_format, None);
+        step(false).await;
 
         let shadow_view = device
             .create_texture(&TextureDescriptor {
@@ -296,7 +326,7 @@ impl Gpu {
             })
             .create_view(&Default::default());
 
-        Gpu {
+        let mut gpu = Gpu {
             gl,
             out_format,
             frame,
@@ -329,7 +359,44 @@ impl Gpu {
             part_data: vec![[Vec4::ZERO; 4]; 4096],
             device,
             queue,
+        };
+        gpu.warm_up(step).await;
+        gpu
+    }
+
+    /// Drivers put off much of the work on a pipeline until it is first used, which would hold up the
+    /// first picture without a word. So use each that it needs once, on next to nothing.
+    async fn warm_up(&mut self, step: impl AsyncFn(bool)) {
+        let out = self
+            .device
+            .create_texture(&TextureDescriptor {
+                label: Some("warm up"),
+                size: Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format: self.out_format,
+                usage: TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+            .create_view(&Default::default());
+        let frame = Frame { size: Vec4::new(16.0, 16.0, 1.0 / 16.0, 1.0 / 16.0), ..Zeroable::zeroed() };
+        // One triangle without any extent, in place of a system that has not arrived yet
+        self.alloc_system(0, 3, 3);
+        let one: Vec<Draw> = vec![(0, 0..3)];
+        for i in 0..6 {
+            let mut l = Lists::default();
+            match i {
+                0 => {}
+                1 => l.shadow[0] = [one.clone(), one.clone()],
+                _ => l.solid.iter_mut().for_each(|m| m[(i - 2) >> 1][i & 1] = one.clone()),
+            }
+            self.render(&out, &frame, &l, false, true, 1, false);
+            step(true).await;
         }
+        self.sys[0] = None;
+        self.targets = None;
     }
 
     pub fn out_format(&self) -> TextureFormat {

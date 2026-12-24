@@ -5,9 +5,12 @@ import type { Stage, Touch } from './body/stage.ts'
 import { PACK, systemInfo } from './body/systems.ts'
 import { breathsFor, phases } from './flow/heart.ts'
 import { Signal } from './flow/signal.ts'
+import { bent, jointOf, least, midline, movers, sideAt, swingAt, swingOf, swingTime, turnAt, wayOf, type Joint, type Way } from './move/joints.ts'
 import { MOVEMENTS } from './move/library.ts'
 import { Player } from './move/player.ts'
 import { roles, sideFor } from './move/roles.ts'
+import { moment, pose } from './move/run.ts'
+import { early } from './start.ts'
 import { BLANK, get, set, watch, type State } from './store.ts'
 import { clear, focusVessel, select, sendSignal } from './actions.ts'
 
@@ -65,17 +68,18 @@ export class Director {
   // ---- Opening ----
 
   /** `view`: where the camera was, when this takes over from a picture that was lost */
-  async open(progress: (share: number) => void, view?: Float32Array) {
+  async open(view?: Float32Array) {
     const s = this.stage
     if (view) this.look(view)
     else this.stage.home(0, 0.5, 0.04)
     this.draw(true)
-    const first: [string, number][] = [['bone', 0], ['joint', 0], ['muscle', 0]]
-    const total = first.reduce((n, [k, l]) => n + s.bytes(k, l), 0)
-    let got = 0
-    const count = (n: number) => progress(Math.min(1, (got += n) / total))
-    await Promise.all(first.slice(0, 2).map(([k, l]) => s.fetch(k, l, count)))
-    await s.fetch('muscle', 0, count)
+    await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
+    await s.fetch('muscle', 0)
+    // The graphics driver gets ready for the first picture, and does not say how long it will be
+    early.mark('picture', 0.4)
+    early.mark('picture', 0.9, 2500)
+    if (!document.hidden) await s.drawn()
+    if (s.gone) return
     // Muscles wrap the skeleton from the deepest layer outward
     const calm = !!view || matchMedia('(prefers-reduced-motion: reduce)').matches
     const layers = s.atlas.layers
@@ -85,6 +89,7 @@ export class Director {
       this.draw()
     }, i * 170)
     this.draw()
+    early.end()
     set({ loaded: 2 })
     await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'lymph', 'patch', 'fascia', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
     if (s.gone) return
@@ -131,7 +136,7 @@ export class Director {
       this.player.speed = now.speed
       if (changed('playing')) this.player.pause(!now.playing)
     }
-    if (changed('mode', 'contract', 'selected', 'side', 'pumping')) this.applyContraction(now, was)
+    if (changed('mode', 'contract', 'way', 'turn', 'selected', 'side', 'pumping')) this.applyHand(now, was)
     if (changed('mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
     if (changed('mode', 'target', 'side')) this.applySignal(now, was)
     if (changed('mode', 'shown', 'peel', 'fascia', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target')) this.draw()
@@ -149,8 +154,11 @@ export class Director {
       scene.focus = atlas.ids(e, s.side)
       const deep = e.kind === 'Bone' || e.kind === 'Joint'
       if (!deep) scene.firm = ['bone', 'joint']
+      // A whole joint shows best between the bones it joins
+      if (e.kind === 'Joint' && e.group) scene.firm = ['bone']
       if (e.kind === 'Organ' || e.kind === 'Heart' || e.kind === 'Brain and senses') scene.firm = []
       if (e.muscle && s.around !== 'solid') scene.patches = this.patchesOf(e, s.side)
+      if (s.shown.includes('muscle')) scene.cast = this.crew
     }
     if (s.mode === 'move') {
       scene.shown = ['muscle']
@@ -250,16 +258,68 @@ export class Director {
     return r ? { role: r, side: sideFor(r, s.side) } : null
   }
 
-  private applyContraction(now: State, was: State) {
-    const on = now.mode === 'explore' && now.contract !== null && now.selected !== null
-    const before = was.mode === 'explore' && was.contract !== null
-    if (!on) {
-      if (before && now.mode !== 'move') this.player.rest()
-      return
+  /** The joint the selected structure moves at, and the way that is under the slider */
+  joint(s = get()): { joint: Joint; way: Way } | null {
+    const joint = s.mode === 'explore' && s.selected !== null ? jointOf(this.stage.atlas, this.entity(s.selected)) : null
+    return joint && { joint, way: joint.ways[Math.min(s.way, joint.ways.length - 1)] }
+  }
+
+  /** Muscles that turn the joint in the person's hands */
+  private crew: number[] = []
+
+  /** A muscle or a joint in the person's hands: the slider sets how far it goes, and the body follows */
+  private applyHand(now: State, was: State) {
+    const j = this.joint(now)
+    const id = now.selected
+    const crew = this.crew
+    this.crew = []
+    if (now.mode !== 'explore' || id === null || (j ? now.turn : now.contract) === null) {
+      if (was.mode === 'explore' && (was.contract !== null || was.turn !== null) && now.mode !== 'move') this.player.rest()
+    } else if (j) {
+      const v = now.turn!
+      const { turn, share } = turnAt(j.way, v)
+      const level = Math.sqrt(share)
+      const work = movers(j.way, turn, sideAt(j.way, v, now.side)).flatMap((p) => this.player.crew(p).map((i): [number, number] => [i, p.weight * level]))
+      this.crew = work.map(([i]) => i)
+      this.player.hold(`${j.joint.id} ${now.way} ${midline(j.way) || now.side}`, bent(j.way, v, now.side), work)
+      if (now.pumping && (!was.pumping || now.way !== was.way)) this.pump = swingOf(j.way, v)
+    } else {
+      const b = this.best()
+      const m = b?.role.movement
+      const k = now.contract!
+      this.player.hold(`${id} ${now.side}`, m ? pose(m, moment(m, k), b.side) : {}, this.stage.atlas.ids(this.entity(id), now.side).map((i) => [i, k]), m?.feet)
+      if (now.pumping && !was.pumping) this.pump = Math.acos(1 - 2 * k) / Math.PI
     }
-    const b = this.best()
-    this.player.hold(b?.role.movement ?? null, b?.side ?? now.side, now.contract!, this.stage.atlas.ids(this.entity(now.selected!), now.side))
-    if (now.pumping && !was.pumping) this.pump = Math.acos(1 - 2 * now.contract!) / Math.PI
+    if (crew.length !== this.crew.length || crew.some((i, k) => i !== this.crew[k])) this.draw()
+  }
+
+  /** The joint that is moving or about to: the way it turns, the side, and how far it has gone */
+  turning(): { way: Way; side: Side; v: number } | null {
+    const s = get()
+    let way = this.joint()?.way, side = s.side
+    if (s.mode === 'move' && this.player.movement) [way, side] = [wayOf(this.player.movement.id), this.player.side]
+    else if (!way && s.mode === 'explore' && s.contract !== null) {
+      const b = this.best()
+      if (b) [way, side] = [wayOf(b.role.movement.id), b.side]
+    }
+    if (!way) return null
+    const at = (angle: string) => this.player.angle(midline(way) ? angle : `${angle}.${side}`)
+    return { way, side, v: way.read ? way.read(at) : at(way.angle) }
+  }
+
+  /** Show the whole of what a joint does. A ligament or disc stays in close-up. */
+  frameJoint() {
+    const j = this.joint()
+    if (!j) return
+    const { side, selected } = get(), { atlas } = this.stage
+    const both = midline(j.way)
+    const [yaw, pitch] = [(j.way.view[0] * Math.PI * (side === 'r' && !both ? -1 : 1)) / 180, (j.way.view[1] * Math.PI) / 180]
+    const e = this.entity(selected!)
+    const near = e.kind === 'Joint' && !e.group && e.size < 0.12
+    const parts = near ? atlas.ids(e, side) : atlas.man.parts.flatMap((p, i) => (p.s !== 'bone' || !j.way.frame.includes(p.n) ? [] : both && atlas.twin[i] >= 0 ? [i, atlas.twin[i]] : [side === 'r' && atlas.twin[i] >= 0 ? atlas.twin[i] : i]))
+    const [lo, hi] = [least(j.way), j.way.up.to]
+    const box = this.player.sweep([lo, lo / 2, 0, hi / 3, (hi * 2) / 3, hi].map((v) => bent(j.way, v, side)), parts, yaw, pitch)
+    this.stage.goTo(box, yaw, pitch, near ? { margin: 2.4, least: 0.035 } : { margin: 1.1 })
   }
 
   // ---- Blood ----
@@ -381,6 +441,12 @@ export class Director {
 
   private tick(dt: number): boolean {
     const s = get()
+    const j = s.pumping && s.turn !== null ? this.joint(s) : null
+    if (j) {
+      this.pump = (this.pump + dt / swingTime(j.way)) % 1
+      set({ turn: swingAt(j.way, this.pump) })
+      return true
+    }
     if (s.mode === 'explore' && s.pumping && s.contract !== null) {
       this.pump = (this.pump + dt / 1.9) % 2
       set({ contract: (1 - Math.cos(this.pump * Math.PI)) / 2 })

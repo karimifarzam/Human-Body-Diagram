@@ -1,27 +1,21 @@
 // The body's files, as the build ships them: gzip packs, or JSON for hosts that only serve web
 // file types (`npm run build:text`). The rest of the app sees the same bytes either way.
-export const TEXT = import.meta.env.MODE === 'text'
+const TEXT = import.meta.env.MODE === 'text'
 
-export async function read(url: string, onBytes?: (n: number) => void, init?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
-  const res = await fetch(TEXT ? url.replace(/bin$/, 'json') : url, init)
+/** Where the build keeps a file */
+export const address = (url: string) => (TEXT ? url.replace(/bin$/, 'json') : url)
+
+/** The bytes of a file. `got` is the answer when it was already asked for. */
+export async function read(url: string, got?: Response, init?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
+  const res = got ?? await fetch(address(url), init)
   if (!res.ok || !res.body) throw new Error(`Could not load ${url} (${res.status})`)
-  const counted = res.body.pipeThrough(
-    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-      transform(chunk, out) {
-        onBytes?.(chunk.byteLength)
-        out.enqueue(chunk)
-      },
-    }),
-  )
-  return new Uint8Array(await new Response(TEXT ? counted : counted.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return new Uint8Array(await (TEXT ? res : new Response(res.body.pipeThrough(new DecompressionStream('gzip')))).arrayBuffer())
 }
 
-/** A pack of geometry. `size` is its length as a gzip pack, which `onBytes` counts in. */
-export async function readPack(url: string, raw: number, size: number, onBytes?: (n: number) => void): Promise<Uint8Array<ArrayBuffer>> {
-  if (!TEXT) return read(url, onBytes)
-  const share = size / ((raw * 4) / 3)
-  const text = new TextDecoder().decode(await read(url, onBytes && ((n) => onBytes(n * share))))
-  return fromBase64((JSON.parse(text) as { data: string }).data)
+/** A pack of geometry */
+export async function readPack(url: string, got?: Response): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes = await read(url, got)
+  return TEXT ? fromBase64((JSON.parse(new TextDecoder().decode(bytes)) as { data: string }).data) : bytes
 }
 
 function fromBase64(text: string): Uint8Array<ArrayBuffer> {

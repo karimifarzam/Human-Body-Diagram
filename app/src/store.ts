@@ -9,8 +9,8 @@ export type Around = 'solid' | 'clear' | 'hidden'
 export type Theme = 'dark' | 'light'
 
 export interface State {
-  /** 0 to 1 while the first picture loads, then 2 */
-  loaded: number
+  /** 0 before the renderer runs, 1 while the first picture is on its way, then 2. early.ts draws the bar. */
+  loaded: 0 | 1 | 2
   failed: string | null
   /** goes up each time a lost picture has been drawn again */
   round: number
@@ -27,7 +27,10 @@ export interface State {
   around: Around
   /** contraction of the selected muscle, or null while the body rests */
   contract: number | null
-  /** the contraction control is playing by itself */
+  /** which way of the selected joint is under the slider, and how far it has been taken in degrees; null at rest */
+  way: number
+  turn: number | null
+  /** the contraction or joint control is playing by itself */
   pumping: boolean
   hover: number | null
   movement: string | null
@@ -63,9 +66,12 @@ const saved = (): Partial<State> => {
 
 let state: State = {
   loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
-  contract: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
+  contract: null, way: 0, turn: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
   target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }
+
+/** No muscle or joint is being worked by hand */
+export const STILL = { contract: null, way: 0, turn: null, pumping: false } satisfies Partial<State>
 
 /** Nothing chosen yet */
 export const BLANK: State = state

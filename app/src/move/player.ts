@@ -2,7 +2,8 @@
 import type { Entity, Side } from '../body/atlas.ts'
 import type { Stage } from '../body/stage.ts'
 import type { Movement } from './library.ts'
-import { cast, effort, moment, pose, progress, type Load, type Part } from './run.ts'
+import type { Pose } from './pose.ts'
+import { cast, effort, pose, progress, type Load, type Part } from './run.ts'
 import { UNITS } from './units.ts'
 
 export const STEPS = 48
@@ -40,8 +41,8 @@ export class Player {
   rows: Row[] = []
   /** box around the moving parts over the whole cycle, for the camera */
   extent: Float32Array | null = null
-  /** effort of the muscles that are being driven by hand */
-  private byHand: { ids: number[]; level: number } | null = null
+  /** a pose and the effort of some muscles, driven by hand. `what` changes when another control takes over. */
+  private byHand: { what: string; pose: Pose; work: [part: number, level: number][]; feet: number } | null = null
 
   private stage: Stage
   private index = new Map<number, number>()
@@ -100,15 +101,13 @@ export class Player {
     this.stage.wake()
   }
 
-  /** Take the body to a share of a movement with one muscle contracting that much */
-  hold(m: Movement | null, side: Side, k: number, ids: number[]) {
-    if (!this.byHand || this.movement !== m || this.side !== side) this.ease()
-    this.movement = m
-    this.side = side
+  /** Take the body to a pose, with joint angles by engine name, while some muscles pull */
+  hold(what: string, pose: Pose, work: [part: number, level: number][], feet = 0) {
+    if (this.byHand?.what !== what) this.ease()
+    this.movement = null
     this.playing = false
     this.rows = []
-    this.t = m ? moment(m, k) : 0
-    this.byHand = { ids, level: k }
+    this.byHand = { what, pose, work, feet }
     this.dirty = true
     this.stage.wake()
   }
@@ -142,6 +141,24 @@ export class Player {
     return n ? { ratio: now / rest, rest: rest / n } : null
   }
 
+  /** A joint angle in the present pose, by its name in the rig */
+  angle(name: string): number {
+    const i = this.stage.dofs.get(name)
+    return i === undefined ? 0 : this.angles[i]
+  }
+
+  /** Muscle parts that carry out a job in a movement */
+  crew(p: Part): number[] {
+    const { atlas } = this.stage
+    const names = UNITS[p.unit]
+    if (!names) {
+      const e = atlas.named(p.unit)
+      return e ? atlas.ids(e, p.side) : []
+    }
+    const e = atlas.of(atlas.man.parts.findIndex((x) => x.s === 'muscle' && x.n === names[0]))
+    return e ? atlas.ids(e, p.side).filter((i) => names.includes(atlas.raw(i).n)) : []
+  }
+
   effortOf(r: Row): number {
     return this.movement ? effort(this.movement, r.part, this.t, this.load) : 0
   }
@@ -161,10 +178,8 @@ export class Player {
     this.blend = 0
   }
 
-  private target(m: Movement | null, t: number, out: Float32Array) {
+  private target(p: Pose, out: Float32Array) {
     out.fill(0)
-    if (!m) return out
-    const p = pose(m, t, this.side)
     for (const name in p) {
       const i = this.stage.dofs.get(name)
       if (i !== undefined) out[i] = p[name]
@@ -178,17 +193,9 @@ export class Player {
     const { atlas, body } = this.stage
     this.rows = []
     for (const part of cast(m, this.side)) {
-      const e = atlas.named(part.unit) ?? atlas.named(UNITS[part.unit]?.[0] ?? '')
-      const names = UNITS[part.unit]
-      let ids: number[]
-      let entity = e
-      if (names) {
-        const first = atlas.man.parts.findIndex((p) => p.s === 'muscle' && p.n === names[0])
-        entity = atlas.of(first)
-        const wanted = new Set(names)
-        ids = entity ? atlas.ids(entity, part.side).filter((i) => wanted.has(atlas.raw(i).n)) : []
-      } else ids = entity ? atlas.ids(entity, part.side) : []
-      if (!entity || !ids.length) continue
+      const ids = this.crew(part)
+      const entity = ids.length ? atlas.of(ids[0]) : undefined
+      if (!entity) continue
       const across = part.side !== this.side && (m.sides === 'one' || !!m.across?.[part.unit])
       const midline = !atlas.paired(entity)
       if (midline && part.side !== this.side) continue
@@ -205,7 +212,7 @@ export class Player {
     const box = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]
     const angles = new Float32Array(this.angles.length)
     for (let i = 0; i <= STEPS; i++) {
-      this.target(m, i / STEPS, angles)
+      this.target(pose(m, i / STEPS, this.side), angles)
       body.pose(angles, m.feet ?? 0)
       const all = body.stretch()
       for (const r of this.rows) {
@@ -247,6 +254,19 @@ export class Player {
     }
   }
 
+  /** Box around some parts over a series of poses, unseen, for the camera */
+  sweep(poses: Pose[], parts: number[], yaw: number, pitch: number): Float32Array {
+    const { body } = this.stage
+    const box = Float32Array.of(1e9, -1e9, 1e9, -1e9, 1e9, -1e9)
+    const angles = new Float32Array(this.angles.length), ids = Uint32Array.from(parts)
+    for (const p of poses) {
+      body.pose(this.target(p, angles), 0)
+      body.extent(ids, yaw, pitch).forEach((v, k) => (box[k] = k % 2 ? Math.max(box[k], v) : Math.min(box[k], v)))
+    }
+    body.pose(this.angles, this.feet)
+    return box
+  }
+
   /** Direction to watch the current movement from, mirrored for the right side */
   view(): [number, number] {
     const m = this.movement!
@@ -268,9 +288,9 @@ export class Player {
     const easing = this.blend < 1
     if (!this.dirty && !easing) return false
     this.dirty = false
-    const goal = this.target(m, this.t, new Float32Array(this.angles.length))
+    const goal = this.target(this.byHand?.pose ?? (m ? pose(m, this.t, this.side) : {}), new Float32Array(this.angles.length))
     const active = new Float32Array(this.active.length)
-    if (this.byHand) for (const i of this.byHand.ids) this.drive(active, i, this.byHand.level)
+    if (this.byHand) for (const [i, level] of this.byHand.work) this.drive(active, i, level)
     else for (const r of this.rows) {
       const e = this.effortOf(r)
       for (const i of r.ids) this.drive(active, i, e)
@@ -284,7 +304,7 @@ export class Player {
     this.angles = goal
     this.active = active
     // The feet stay down until the body has come back to rest
-    if (m) this.feet = m.feet ?? 0
+    if (m || this.byHand) this.feet = this.byHand?.feet ?? m?.feet ?? 0
     else if (this.blend >= 1) this.feet = 0
     this.stage.body.pose(goal, this.feet)
     this.stage.body.activate(active)

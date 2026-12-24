@@ -1,6 +1,8 @@
 //! The browser-facing API.
 use crate::{Engine, Look, Quality, atlas::Atlas, camera::View};
 use glam::{Vec2, Vec3, Vec4};
+use std::cell::Cell;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -15,10 +17,40 @@ fn js(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
+/// Give the page a turn
+async fn pause() {
+    let p = js_sys::Promise::new(&mut |done, _| {
+        let _ = web_sys::window().unwrap().set_timeout_with_callback(&done);
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+}
+
+/// Wait until the graphics chip has done all it was given
+async fn caught_up(device: &wgpu::Device, queue: &wgpu::Queue) {
+    if cfg!(feature = "webgl") {
+        let done = Arc::new(AtomicBool::new(false));
+        let set = done.clone();
+        queue.on_submitted_work_done(move || set.store(true, Relaxed));
+        // A chip that is lost meanwhile never answers
+        let from = js_sys::Date::now();
+        while !done.load(Relaxed) && js_sys::Date::now() - from < 2e4 {
+            pause().await;
+            let _ = device.poll(wgpu::PollType::Poll);
+        }
+        return;
+    }
+    let p = js_sys::Promise::new(&mut |done, _| {
+        queue.on_submitted_work_done(move || {
+            let _ = done.call0(&JsValue::NULL);
+        });
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+}
+
 #[wasm_bindgen]
 impl Body {
-    /// `quality`: 0 phone, 1 laptop, 2 desktop
-    pub async fn create(canvas: HtmlCanvasElement, atlas: Vec<u8>, quality: u32) -> Result<Body, JsValue> {
+    /// `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done
+    pub async fn create(canvas: HtmlCanvasElement, atlas: Vec<u8>, quality: u32, progress: js_sys::Function) -> Result<Body, JsValue> {
         console_error_panic_hook::set_once();
         let gl = cfg!(feature = "webgl");
         let atlas = Atlas::new(&atlas).map_err(js)?;
@@ -53,7 +85,19 @@ impl Body {
             _ => Quality { error_px: 0.6, samples: 160, lights: 4 },
         };
         let shadow = [1536, 2048, 3072][quality.min(2) as usize];
-        let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q);
+        let (done, rested) = (Cell::new(0), Cell::new(js_sys::Date::now()));
+        let (d, q0) = (device.clone(), queue.clone());
+        let step = async |drew: bool| {
+            let [quick, slow] = crate::gpu::STEPS;
+            done.set(done.get() + if drew { 5 } else { 1 });
+            let _ = progress.call1(&JsValue::NULL, &(done.get() as f64 / (quick + slow * 5) as f64).into());
+            // WebGL has done its pipelines by the time it returns, so there it is enough to let the page draw now and then
+            if !gl || drew || js_sys::Date::now() - rested.get() > 24.0 {
+                caught_up(&d, &q0).await;
+                rested.set(js_sys::Date::now());
+            }
+        };
+        let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q, step).await;
         e.cam.size = Vec2::new(w as f32, h as f32);
         Ok(Body { e, surface, config })
     }
@@ -202,6 +246,10 @@ impl Body {
     pub fn joint(&self, name: &str) -> Vec<f32> {
         self.e.joint_at(name).map_or(vec![], |p| p.to_array().to_vec())
     }
+    /// Where a joint angle turns the body. Seven numbers per place: centre, axis, share of the angle
+    pub fn axes(&self, angle: usize) -> Vec<f32> {
+        self.e.rig.axes(angle).iter().flat_map(|(p, a, k)| [p.x, p.y, p.z, a.x, a.y, a.z, *k]).collect()
+    }
     /// Activation 0..1 for every measured muscle, in the order of `muscles`
     pub fn activate(&mut self, v: &[f32]) {
         self.e.activate(v);
@@ -264,5 +312,13 @@ impl Body {
 
     pub fn samples(&self) -> u32 {
         self.e.samples()
+    }
+    /// Settles once everything asked for so far has been drawn
+    pub fn drawn(&self) -> js_sys::Promise {
+        let (device, queue) = (self.e.gpu.device.clone(), self.e.gpu.queue.clone());
+        wasm_bindgen_futures::future_to_promise(async move {
+            caught_up(&device, &queue).await;
+            Ok(JsValue::UNDEFINED)
+        })
     }
 }
