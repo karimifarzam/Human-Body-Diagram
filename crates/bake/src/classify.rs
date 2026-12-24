@@ -33,6 +33,8 @@ pub mod mat {
 }
 
 const VEINY: [&str; 6] = ["vein", "vena", "sinus", "venous", "veins", "Vein"];
+/// One sheet over the whole palm and the band across it: they would hide every small muscle of the hand
+const PALM: [&str; 2] = ["Palmar aponeurosis", "Superficial transverse metacarpal"];
 
 pub fn classify(key: &str, name: &str, path: &[String], curve: bool) -> (usize, u8) {
     let has = |l: &[&str]| l.iter().any(|w| name.contains(w));
@@ -66,6 +68,8 @@ pub fn classify(key: &str, name: &str, path: &[String], curve: bool) -> (usize, 
                 (sys("fascia"), mat::BURSA)
             } else if has(&["ascia", "septum", "arch of"]) && !has(&["fasciae latae", "Posterior layer of thoracolumbar"]) {
                 (sys("fascia"), mat::FASCIA)
+            } else if has(&PALM) {
+                (sys("fascia"), mat::LIGAMENT)
             } else if has(&["poneurosis", "igament", "etinaculum", "Linea", "tract", "endon", "tarsus", "ring", "Trochlea", "Posterior layer"]) {
                 (sys("muscle"), mat::LIGAMENT)
             } else {
@@ -354,10 +358,6 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
             if has(&["Infraspinatus", "Supraspinatus", "Subscapularis", "Teres minor", "Gluteus"]) && !has(&["ursa"]) {
                 return Bind::Hug(if has(&["Gluteus maximus"]) { 0.8 } else { 1.0 });
             }
-            // It covers the palm and ends in the fingers, clear of the thumb
-            if name == "Palmar aponeurosis" {
-                return Bind::Near(["carpus", "mc2", "mc3", "mc4", "mc5", "pp2", "pp3", "pp4", "pp5"].iter().map(|b| j(&format!("{b}.{side}"))).collect());
-            }
             // They pass the kneecap and go on to the shin
             if has(&["Vastus"]) {
                 return Bind::Near(["femur", "patella", "tibia"].iter().map(|b| j(&format!("{b}.{side}"))).collect());
@@ -407,6 +407,10 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
             let near = |b: &[&str]| Bind::Near(own(b));
             let on = |b: &str| Bind::Rigid(own(&[b])[0]);
             let strap = |a: &str, b: &str, round: Round| Bind::Strap(Track { round, ..Default::default() }, own(&[a])[0], own(&[b])[0]);
+            // Clear of the thumb
+            if has(&PALM) {
+                return near(&["carpus", "mc2", "mc3", "mc4", "mc5", "pp2", "pp3", "pp4", "pp5"]);
+            }
             if has(&["tibial collateral", "Fibular collateral", "cruciate", "Oblique popliteal"]) {
                 strap("femur", "tibia", Round::Nothing)
             } else if has(&["iliofemoral", "Pubofemoral", "Ischiofemoral"]) {
