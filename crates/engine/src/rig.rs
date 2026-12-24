@@ -157,6 +157,11 @@ impl Rig {
         Some((par.apply(self.pivot[x.j]), par.r * Vec3::from(x.a)))
     }
 
+    /// Where a joint is in the rest pose
+    pub fn rest(&self, j: usize) -> Vec3 {
+        self.pivot[j]
+    }
+
     pub fn pivot(&self, j: usize) -> Vec3 {
         self.world[j].apply(self.pivot[j])
     }

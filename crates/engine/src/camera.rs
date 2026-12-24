@@ -142,7 +142,23 @@ impl Camera {
     }
 
     fn free(&self) -> Vec2 {
-        (self.size - Vec2::new(self.inset.x + self.inset.z, self.inset.y + self.inset.w)).max(Vec2::splat(80.0))
+        self.room(self.inset)
+    }
+
+    fn room(&self, i: Vec4) -> Vec2 {
+        (self.size - Vec2::new(i.x + i.z, i.y + i.w)).max(Vec2::splat(80.0))
+    }
+
+    /// Target and span that show the box `e` (right, up and depth, each min then max) in the area
+    /// left free by the interface once it has settled.
+    pub fn fit(&self, e: [f32; 6], yaw: f32, pitch: f32, margin: f32) -> [f32; 4] {
+        let (r, u, b) = Camera::axes_at(yaw, pitch);
+        let f = self.room(self.inset_goal);
+        let m = f.min_element();
+        let half = |k: usize| (e[k + 1] - e[k]) * 0.5;
+        let span = (half(0) * m / f.x).max(half(2) * m / f.y) * margin + half(4) * TAN * 0.5;
+        let t = r * (e[0] + e[1]) * 0.5 + u * (e[2] + e[3]) * 0.5 + b * (e[4] + e[5]) * 0.5;
+        [t.x, t.y, t.z, span.clamp(0.012, 1.6)]
     }
 
     /// Centre of the free area in pixels
@@ -162,8 +178,12 @@ impl Camera {
 
     /// right, up, toward the viewer
     pub fn axes(&self) -> (Vec3, Vec3, Vec3) {
-        let (sy, cy) = self.now.yaw.sin_cos();
-        let (sp, cp) = self.now.pitch.sin_cos();
+        Camera::axes_at(self.now.yaw, self.now.pitch)
+    }
+
+    pub fn axes_at(yaw: f32, pitch: f32) -> (Vec3, Vec3, Vec3) {
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
         let b = Vec3::new(sy * cp, sp, cy * cp);
         let r = Vec3::new(cy, 0.0, -sy);
         (r, b.cross(r), b)

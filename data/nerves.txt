@@ -1,0 +1,47 @@
+# key: parts the route may use, nearest the muscle first | how many of them may give off the last branch (0: the first one ends in the muscle) | plexus | place on the motor map
+# plexus: arm-front, arm-back, arm, none
+levator: Muscular branches of cervical plexus | 0 | none | 1
+accessory: Accessory nerve (XI) | 1 | none | 1
+phrenic: Phrenic nerve | 0 | none | 1
+dorsal-scapular: Dorsal scapular nerve | 1 | arm | 1
+long-thoracic: Long thoracic nerve | 1 | arm | 1
+suprascapular: Suprascapular nerve | 1 | arm | 1
+subclavian: Subclavian nerve | 1 | arm | 1
+lateral-pectoral: Lateral pectoral nerve | 1 | arm-front | 1
+medial-pectoral: Medial pectoral nerve | 1 | arm-front | 1
+thoracodorsal: Thoracodorsal nerve | 1 | arm-back | 1
+subscapular: Inferior subscapular nerve; Superior subscapular nerve | 2 | arm-back | 1
+axillary: Muscular branches of axillary nerve; Axillary nerve | 2 | arm-back | 1
+radial: Muscular branches of radial nerve; Radial nerve | 2 | arm-back | 1
+deep-radial: Posterior interosseous nerve of forearm; Deep branch of radial nerve; Radial nerve | 2 | arm-back | 1
+musculocutaneous: Musculocutaneous nerve; Median nerve | 1 | arm-front | 1
+median: Muscular branches of median nerve; Median nerve | 2 | arm-front | 1
+median-hand: Median nerve | 1 | arm-front | 1
+anterior-interosseous: Anterior interosseous nerve of forearm; Median nerve | 1 | arm-front | 1
+ulnar: Muscular branches of ulnar nerve; Ulnar nerve | 2 | arm-front | 1
+deep-ulnar: Deep branch of ulnar nerve; Ulnar nerve | 1 | arm-front | 1
+intercostal: Intercostal nerves | 1 | none | 0
+spinal: | 1 | none | 0
+femoral: Femoral nerve | 1 | none | 0
+obturator: Anterior branch of obturator nerve; Posterior branch of obturator nerve; Obturator nerve | 3 | none | 0
+superior-gluteal: Superior gluteal nerve | 1 | none | 0
+inferior-gluteal: Inferior gluteal nerve; Sciatic nerve | 0 | none | 0
+piriformis: Nerve to piriformis muscle | 1 | none | 0
+quadratus-femoris: Nerve to quadratus femoris muscle | 1 | none | 0
+sacral: Sciatic nerve | 1 | none | 0
+sciatic: Sciatic nerve | 1 | none | 0
+tibial: Tibial nerve; Sciatic nerve | 1 | none | 0
+deep-fibular: Muscular branches of deep fibular nerve; Deep fibular nerve; Common fibular nerve; Sciatic nerve | 2 | none | 0
+superficial-fibular: Superficial fibular nerve; Common fibular nerve; Sciatic nerve | 1 | none | 0
+medial-plantar: Medial plantar nerve; Tibial nerve; Sciatic nerve | 1 | none | 0
+lateral-plantar: Lateral plantar nerve; Tibial nerve; Sciatic nerve | 1 | none | 0
+pudendal: Pudendal nerve | 1 | none | 0
+facial: Facial nerve (VII) | 1 | none | 2
+trigeminal: Anterior division of mandibular nerve; Posterior division of mandibular nerve; Trigeminal nerve (V) | 2 | none | 2
+mylohyoid: Nerve to mylohyoid muscle; Inferior alveolar nerve; Posterior division of mandibular nerve; Trigeminal nerve (V) | 1 | none | 2
+hypoglossal: Hypoglossal nerve (XII) | 1 | none | 2
+vagus: Vagus nerve (X) | 1 | none | 2
+glossopharyngeal: Glossopharyngeal nerve (IX) | 1 | none | 2
+oculomotor: Oculomotor nerve (III) | 1 | none | 2
+trochlear: Trochlear nerve (IV) | 1 | none | 2
+abducens: Abducens nerve (VI) | 1 | none | 2

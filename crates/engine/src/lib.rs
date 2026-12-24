@@ -63,6 +63,8 @@ pub struct Engine {
     pub quality: Quality,
     pub light_theme: bool,
     pub exposure: f32,
+    /// Replaces the studio backdrop (centre, edge), for cut-outs
+    pub backdrop: Option<[Vec3; 2]>,
     /// pulse overlay: blood glow, nerve glow
     pub glow: [f32; 2],
     glow_now: [f32; 2],
@@ -138,6 +140,7 @@ impl Engine {
             quality,
             light_theme: false,
             exposure: 1.0,
+            backdrop: None,
             glow: [0.0; 2],
             glow_now: [0.0; 2],
             phase: [0.0; 2],
@@ -600,6 +603,7 @@ impl Engine {
         }
         let tile = self.gpu.shadow_size() as f32 / if count > 1 { 2.0 } else { 1.0 };
         let (bg0, bg1) = if self.light_theme { (palette::srgb(0xF4F4F2) * 1.9, palette::srgb(0xDADAD8) * 1.4) } else { (Vec3::splat(0.0125), Vec3::splat(0.0010)) };
+        let (bg0, bg1) = self.backdrop.map_or((bg0, bg1), |b| (b[0], b[1]));
         Frame {
             vp: proj * view,
             view,

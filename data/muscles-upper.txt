@@ -1,0 +1,455 @@
+# One muscle per block. `parts` are structure names in the atlas; `sig` is a nerve route from nerves.txt and cord segments.
+= Trapezius
+parts: Ascending part of trapezius muscle; Transverse part of trapezius muscle; Descending part of trapezius muscle
+also: traps
+o: Back of the skull, nuchal ligament, and spines of C7–T12
+i: Outer third of the clavicle, acromion, and spine of the scapula
+n: Accessory nerve (XI), with sensation from C3–C4
+sig: accessory
+a: Transverse cervical artery; Dorsal scapular artery
+d: Moves and steadies the shoulder blade. The upper fibres lift it, the middle fibres pull it back, the lower fibres draw it down, and all three together tip the socket upward when you raise your arm.
+
+= Levator scapulae
+parts: Levator scapulae
+o: Transverse processes of C1–C4
+i: Medial border of the scapula, from its top corner to the spine
+n: Branches of C3–C4 and the dorsal scapular nerve (C5)
+sig: levator C3 C4
+a: Dorsal scapular artery
+d: Lifts the shoulder blade when you shrug and tips its socket downward. With the blade held still, it bends the neck to the same side. Often the sore strip in a stiff neck.
+
+= Rhomboid major
+parts: Rhomboid major muscle
+also: rhomboids
+o: Spines of T2–T5
+i: Medial border of the scapula, below the spine
+n: Dorsal scapular nerve (C4–C5)
+sig: dorsal-scapular C5
+a: Dorsal scapular artery
+d: Pulls the shoulder blade back and up toward the spine, and holds it against the ribs.
+
+= Rhomboid minor
+parts: Rhomboid minor muscle
+also: rhomboids
+o: Nuchal ligament and spines of C7–T1
+i: Medial border of the scapula, level with the spine
+n: Dorsal scapular nerve (C4–C5)
+sig: dorsal-scapular C5
+a: Dorsal scapular artery
+d: Works with rhomboid major to pull the shoulder blade back toward the spine.
+
+= Latissimus dorsi
+parts: Latissimus dorsi muscle
+also: lats
+o: Spines of T7–L5, sacrum, iliac crest, and the lowest ribs
+i: Floor of the intertubercular groove of the humerus
+n: Thoracodorsal nerve (C6–C8)
+sig: thoracodorsal C6 C7 C8
+a: Thoracodorsal artery
+d: The broadest muscle of the back. It pulls the raised arm down and behind you and turns it inward, as in a pull-up, a rowing stroke or a front crawl.
+
+= Serratus anterior
+parts: Serratus anterior muscle
+also: boxer's muscle
+o: Outer surfaces of ribs 1–8 or 9
+i: Front of the medial border of the scapula
+n: Long thoracic nerve (C5–C7)
+sig: long-thoracic C5 C6 C7
+a: Lateral thoracic artery; Thoracodorsal artery
+d: Slides the shoulder blade forward around the ribs, as in a punch, and turns its socket upward so the arm can rise above the shoulder. When it fails, the blade wings off the back.
+
+= Pectoralis minor
+parts: Pectoralis minor muscle
+o: Ribs 3–5 near their cartilages
+i: Coracoid process of the scapula
+n: Medial pectoral nerve (C8–T1)
+sig: medial-pectoral C8 T1
+a: Thoraco-acromial artery; Lateral thoracic artery
+d: Lies beneath pectoralis major. It tips the shoulder blade forward and down, and lifts the ribs in a hard breath when the shoulder is fixed.
+
+= Pectoralis major
+parts: Clavicular head of pectoralis major muscle; Sternocostal head of pectoralis major muscle; (Abdominal part of pectoralis major muscle)
+also: pecs, chest
+o: Inner half of the clavicle, sternum, upper six costal cartilages, and rectus sheath
+i: Lateral lip of the intertubercular groove of the humerus
+n: Lateral and medial pectoral nerves (C5–T1)
+sig: lateral-pectoral C5 C6 C7
+a: Thoraco-acromial artery; Internal thoracic artery
+d: Swings the arm across the chest and turns it inward. The upper fibres also raise the arm forward; the lower fibres pull it down from overhead.
+
+= Subclavius
+parts: Subclavius muscle
+o: First rib and its cartilage
+i: Underside of the clavicle
+n: Nerve to subclavius (C5–C6)
+sig: subclavian C5 C6
+a: Thoraco-acromial artery
+d: A small strut that steadies the clavicle and draws it down, cushioning the vessels beneath it.
+
+= Deltoid
+parts: Clavicular part of deltoid muscle; Acromial part of deltoid muscle; Scapular spinal part of deltoid muscle
+also: delts, shoulder
+o: Outer third of the clavicle, acromion, and spine of the scapula
+i: Deltoid tuberosity of the humerus
+n: Axillary nerve (C5–C6)
+sig: axillary C5 C6
+a: Posterior circumflex humeral artery; Thoraco-acromial artery
+d: The cap of the shoulder and its main lifter. The front fibres raise the arm forward, the middle fibres raise it to the side, and the back fibres draw it behind you.
+
+= Supraspinatus
+parts: Supraspinatus muscle
+also: rotator cuff
+o: Supraspinous fossa of the scapula
+i: Top of the greater tubercle of the humerus
+n: Suprascapular nerve (C5–C6)
+sig: suprascapular C5 C6
+a: Suprascapular artery
+d: Starts lifting the arm to the side and keeps the head of the humerus centred in its shallow socket. It is the rotator cuff tendon most often torn.
+
+= Infraspinatus
+parts: Infraspinatus muscle
+also: rotator cuff
+o: Infraspinous fossa of the scapula
+i: Middle of the greater tubercle of the humerus
+n: Suprascapular nerve (C5–C6)
+sig: suprascapular C5 C6
+a: Suprascapular artery; Circumflex scapular artery
+d: The strongest outward rotator of the arm. It also holds the humeral head down and in as the arm lifts.
+
+= Teres minor
+parts: Teres minor muscle
+also: rotator cuff
+o: Upper two thirds of the lateral border of the scapula
+i: Lowest facet of the greater tubercle of the humerus
+n: Axillary nerve (C5–C6)
+sig: axillary C5 C6
+a: Circumflex scapular artery
+d: Helps infraspinatus turn the arm outward and keeps the joint snug.
+
+= Subscapularis
+parts: Subscapularis muscle
+also: rotator cuff
+o: Subscapular fossa, on the front of the scapula
+i: Lesser tubercle of the humerus
+n: Upper and lower subscapular nerves (C5–C6)
+sig: subscapular C5 C6
+a: Subscapular artery
+d: The largest rotator cuff muscle, hidden between the shoulder blade and the ribs. It turns the arm inward and guards the front of the joint.
+
+= Teres major
+parts: Teres major muscle
+o: Back of the lower corner of the scapula
+i: Medial lip of the intertubercular groove of the humerus
+n: Lower subscapular nerve (C5–C7)
+sig: subscapular C5 C6
+a: Circumflex scapular artery; Thoracodorsal artery
+d: Works with latissimus dorsi to pull the arm down and back and turn it inward.
+
+= Coracobrachialis
+parts: Coracobrachialis muscle
+o: Coracoid process of the scapula
+i: Middle of the medial side of the humerus
+n: Musculocutaneous nerve (C5–C7)
+sig: musculocutaneous C5 C6 C7
+a: Brachial artery
+d: Draws the arm forward and in toward the body.
+
+= Biceps brachii
+parts: Long head of biceps brachii; Short head of biceps brachii
+also: biceps
+o: Supraglenoid tubercle (long head) and coracoid process (short head) of the scapula
+i: Radial tuberosity and the fascia of the forearm
+n: Musculocutaneous nerve (C5–C6)
+sig: musculocutaneous C5 C6
+a: Brachial artery
+d: Turns the palm up and bends the elbow. It is strongest with the elbow at a right angle and the palm facing you, like driving a corkscrew and then pulling the cork.
+
+= Brachialis
+parts: Brachialis muscle
+o: Lower half of the front of the humerus
+i: Coronoid process and tuberosity of the ulna
+n: Musculocutaneous nerve (C5–C6), with a twig from the radial nerve
+sig: musculocutaneous C5 C6
+a: Brachial artery
+d: The workhorse that bends the elbow, whatever way the palm faces. It lies under the biceps and pushes it up.
+
+= Triceps brachii
+parts: Long head of triceps brachii; Lateral head of triceps brachii; Medial head of triceps brachii
+also: triceps
+o: Infraglenoid tubercle of the scapula (long head) and back of the humerus (lateral and medial heads)
+i: Olecranon of the ulna
+n: Radial nerve (C6–C8)
+sig: radial C6 C7 C8
+a: Deep brachial artery
+d: Straightens the elbow. The long head crosses the shoulder too, so it also helps draw the arm back.
+
+= Anconeus
+parts: Anconeus muscle
+o: Back of the lateral epicondyle of the humerus
+i: Side of the olecranon and upper ulna
+n: Radial nerve (C7–C8)
+sig: radial C7 C8
+a: Deep brachial artery
+d: A small helper that finishes straightening the elbow and steadies it as the forearm turns.
+
+= Pronator teres
+parts: Superficial head of pronator teres; Deep head of pronator teres
+o: Medial epicondyle of the humerus and coronoid process of the ulna
+i: Middle of the outer side of the radius
+n: Median nerve (C6–C7)
+sig: median C6 C7
+a: Ulnar artery; Radial artery
+d: Turns the palm down, and helps bend the elbow.
+
+= Flexor carpi radialis
+parts: Flexor carpi radialis
+o: Medial epicondyle of the humerus
+i: Base of the second metacarpal
+n: Median nerve (C6–C7)
+sig: median C6 C7
+a: Radial artery
+d: Bends the wrist and tilts the hand toward the thumb.
+
+= Palmaris longus
+parts: Palmaris longus muscle
+o: Medial epicondyle of the humerus
+i: Palmar aponeurosis
+n: Median nerve (C7–C8)
+sig: median C7 C8
+a: Ulnar artery
+d: A slim wrist bender that tightens the skin of the palm. About one person in seven has none.
+
+= Flexor carpi ulnaris
+parts: Humeral head of flexor carpi ulnaris; Ulnar head of flexor carpi ulnaris
+o: Medial epicondyle of the humerus, olecranon, and back of the ulna
+i: Pisiform, hamate, and fifth metacarpal
+n: Ulnar nerve (C7–T1)
+sig: ulnar C8 T1
+a: Ulnar artery
+d: Bends the wrist and tilts the hand toward the little finger.
+
+= Flexor digitorum superficialis
+parts: Humero-ulnar head of flexor digitorum superficialis; Radial head of flexor digitorum superficialis
+o: Medial epicondyle, coronoid process, and front of the radius
+i: Sides of the middle phalanges of fingers 2–5
+n: Median nerve (C8–T1)
+sig: median C8 T1
+a: Ulnar artery
+d: Bends the middle joints of the fingers, and helps bend the knuckles and wrist.
+
+= Flexor digitorum profundus
+parts: Flexor digitorum profundus
+o: Front and inner side of the ulna and the interosseous membrane
+i: Bases of the distal phalanges of fingers 2–5
+n: Anterior interosseous nerve and ulnar nerve (C8–T1)
+sig: anterior-interosseous C8 T1
+a: Anterior interosseous artery
+d: The only muscle that bends the fingertips. Its tendons pass through slits in the superficial flexor to reach them.
+
+= Flexor pollicis longus
+parts: Flexor pollicis longus
+o: Front of the radius and interosseous membrane
+i: Base of the distal phalanx of the thumb
+n: Anterior interosseous nerve (C8–T1)
+sig: anterior-interosseous C8 T1
+a: Anterior interosseous artery
+d: Bends the tip of the thumb, which makes a firm pinch possible.
+
+= Pronator quadratus
+parts: Pronator quadratus
+o: Lower front of the ulna
+i: Lower front of the radius
+n: Anterior interosseous nerve (C8–T1)
+sig: anterior-interosseous C8 T1
+a: Anterior interosseous artery
+d: A square sheet just above the wrist that turns the palm down and holds the two forearm bones together.
+
+= Brachioradialis
+parts: Brachioradialis muscle
+o: Lateral supracondylar ridge of the humerus
+i: Styloid process of the radius
+n: Radial nerve (C5–C6)
+sig: radial C5 C6
+a: Radial recurrent artery
+d: Bends the elbow, best with the thumb up as when lifting a mug or swinging a hammer.
+
+= Extensor carpi radialis longus
+parts: Extensor carpi radialis longus
+o: Lateral supracondylar ridge of the humerus
+i: Back of the base of the second metacarpal
+n: Radial nerve (C6–C7)
+sig: radial C6 C7
+a: Radial recurrent artery
+d: Bends the wrist back and toward the thumb. It braces the wrist whenever you grip.
+
+= Extensor carpi radialis brevis
+parts: Extensor carpi radialis brevis
+also: tennis elbow
+o: Lateral epicondyle of the humerus
+i: Back of the base of the third metacarpal
+n: Deep branch of the radial nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Radial recurrent artery
+d: Bends the wrist straight back and holds it firm in a grip. Its origin is the usual sore spot in tennis elbow.
+
+= Extensor carpi ulnaris
+parts: Humeral head of extensor carpi ulnaris; Ulnar head of extensor carpi ulnaris
+o: Lateral epicondyle of the humerus and back of the ulna
+i: Base of the fifth metacarpal
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Bends the wrist back and tilts the hand toward the little finger.
+
+= Extensor digitorum
+parts: Extensor digitorum
+o: Lateral epicondyle of the humerus
+i: Extensor expansions of fingers 2–5
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Opens the hand by straightening the fingers. You can watch its tendons on the back of your hand.
+
+= Extensor digiti minimi
+parts: Extensor digiti minimi
+o: Lateral epicondyle of the humerus
+i: Extensor expansion of the little finger
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Straightens the little finger on its own.
+
+= Extensor indicis
+parts: Extensor indicis
+o: Lower back of the ulna and interosseous membrane
+i: Extensor expansion of the index finger
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Lets you point: it straightens the index finger while the others stay curled.
+
+= Extensor pollicis longus
+parts: Extensor pollicis longus
+o: Middle of the back of the ulna
+i: Base of the distal phalanx of the thumb
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Straightens the thumb, as in a thumbs-up.
+
+= Extensor pollicis brevis
+parts: Extensor pollicis brevis
+o: Back of the radius and interosseous membrane
+i: Base of the proximal phalanx of the thumb
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Straightens the thumb at its knuckle and swings it out from the hand.
+
+= Abductor pollicis longus
+parts: Abductor pollicis longus
+o: Back of the ulna and radius
+i: Base of the first metacarpal
+n: Posterior interosseous nerve (C7–C8)
+sig: deep-radial C7 C8
+a: Posterior interosseous artery
+d: Carries the thumb away from the palm and helps tilt the wrist.
+
+= Supinator
+parts: Supinator
+o: Lateral epicondyle of the humerus and upper ulna
+i: Upper third of the radius
+n: Deep branch of the radial nerve (C6–C7)
+sig: deep-radial C6 C7
+a: Radial recurrent artery
+d: Wraps around the radius and unwinds it to turn the palm up. The biceps joins in when you need force.
+
+= Abductor pollicis brevis
+parts: Abductor pollicis brevis
+o: Flexor retinaculum, scaphoid, and trapezium
+i: Base of the proximal phalanx of the thumb
+n: Recurrent branch of the median nerve (C8–T1)
+sig: median-hand C8 T1
+a: Radial artery
+d: Lifts the thumb straight out in front of the palm.
+
+= Flexor pollicis brevis
+parts: Superficial head of flexor pollicis brevis; Deep head of flexor pollicis brevis
+o: Flexor retinaculum and carpal bones
+i: Base of the proximal phalanx of the thumb
+n: Recurrent branch of the median nerve and deep ulnar nerve (C8–T1)
+sig: median-hand C8 T1
+a: Radial artery
+d: Bends the thumb at its knuckle.
+
+= Opponens pollicis
+parts: Opponens pollicis muscle
+o: Flexor retinaculum and trapezium
+i: Outer border of the first metacarpal
+n: Recurrent branch of the median nerve (C8–T1)
+sig: median-hand C8 T1
+a: Radial artery
+d: Rolls the thumb across the palm to meet the fingertips, the movement behind every precise grip.
+
+= Adductor pollicis
+parts: Oblique head of adductor pollicis; Transverse head of adductor pollicis
+o: Capitate, and second and third metacarpals
+i: Base of the proximal phalanx of the thumb
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Deep palmar arch
+d: Pulls the thumb against the hand, as when holding a key.
+
+= Abductor digiti minimi of the hand
+parts: Abductor digiti minimi of hand
+o: Pisiform
+i: Base of the proximal phalanx of the little finger
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Ulnar artery
+d: Spreads the little finger away from the others.
+
+= Flexor digiti minimi of the hand
+parts: Flexor digiti minimi of hand
+o: Hook of the hamate and flexor retinaculum
+i: Base of the proximal phalanx of the little finger
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Ulnar artery
+d: Bends the little finger at its knuckle.
+
+= Opponens digiti minimi of the hand
+parts: Opponens digiti minimi muscle of hand
+o: Hook of the hamate and flexor retinaculum
+i: Inner border of the fifth metacarpal
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Ulnar artery
+d: Cups the little-finger side of the palm so it can meet the thumb.
+
+= Lumbricals of the hand
+parts: Lumbrical muscles of hand
+o: Tendons of flexor digitorum profundus
+i: Thumb side of the extensor expansions of fingers 2–5
+n: Median nerve (first two) and deep ulnar nerve (last two) (C8–T1)
+sig: deep-ulnar C8 T1
+a: Superficial palmar arch; Deep palmar arch
+d: Bend the knuckles while keeping the fingers straight, as when holding a sheet of paper. They have no bony attachment at all.
+
+= Dorsal interossei of the hand
+parts: Dorsal interossei muscles of hand
+o: Facing sides of neighbouring metacarpals
+i: Extensor expansions and proximal phalanges of fingers 2–4
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Deep palmar arch
+d: Spread the fingers apart.
+
+= Palmar interossei
+parts: Palmar interossei muscles
+o: Palmar sides of metacarpals 2, 4 and 5
+i: Extensor expansions of fingers 2, 4 and 5
+n: Deep branch of the ulnar nerve (C8–T1)
+sig: deep-ulnar C8 T1
+a: Deep palmar arch
+d: Draw the fingers together.

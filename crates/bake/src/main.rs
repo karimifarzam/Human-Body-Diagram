@@ -162,11 +162,14 @@ fn main() {
         };
         if r.kind == "mesh" {
             p.pos = (0..r.v[1]).map(|k| vat(r.v[0] + k)).collect();
-            p.tri = (r.t[0]..r.t[0] + r.t[1]).map(|k| [tris[k * 3], tris[k * 3 + 1], tris[k * 3 + 2]]).collect();
+            // Skin was modelled with an underside, which nobody sees and light should not hit
+            let under: Vec<bool> = r.mats.iter().map(|m| s == sys("skin") && m == "Skin-in").collect();
+            let keep: Vec<usize> = (r.t[0]..r.t[0] + r.t[1]).filter(|&k| !under.get(tmat[k] as usize).copied().unwrap_or(false)).collect();
+            p.tri = keep.iter().map(|&k| [tris[k * 3], tris[k * 3 + 1], tris[k * 3 + 2]]).collect();
             let second: Vec<bool> = r.mats.iter().map(|m| matches!(m.as_str(), "Tendon" | "Cartilage" | "Ligament" | "Teeth-roots")).collect();
             let mut acc = vec![[0f32; 2]; p.pos.len()];
             for (k, t) in p.tri.iter().enumerate() {
-                let is = second.get(tmat[r.t[0] + k] as usize).copied().unwrap_or(false) && m != mat::LIGAMENT && m != mat::CARTILAGE;
+                let is = second.get(tmat[keep[k]] as usize).copied().unwrap_or(false) && m != mat::LIGAMENT && m != mat::CARTILAGE;
                 for &i in t {
                     acc[i as usize][0] += is as u8 as f32;
                     acc[i as usize][1] += 1.0;

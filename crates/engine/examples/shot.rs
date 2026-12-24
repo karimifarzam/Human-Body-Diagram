@@ -111,18 +111,36 @@ fn main() {
         let i = e.rig.dof(n).unwrap_or_else(|| panic!("no dof {n}"));
         e.set_dof(i, v.parse().unwrap());
     }
+    if num("plant", 0.0) > 0.0 {
+        e.plant(num("plant", 0.0) as u32);
+    }
     if num("light", 0.0) > 0.0 {
         e.set_theme(true);
+    }
+    if get("bg").is_some() {
+        e.backdrop = Some([Vec3::splat(num("bg", 0.0)); 2]);
     }
     e.exposure = num("ev", 1.0);
     e.cam.size = glam::Vec2::new(w as f32, h as f32);
     let (c, r) = if lo.x < hi.x { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) } else { (Vec3::new(0.0, 0.875, -0.01), 0.9) };
+    let fit = list("fit");
+    if !fit.is_empty() {
+        let ids: Vec<usize> = (0..e.atlas.parts.len()).filter(|&i| { let d = &parts[e.atlas.parts[i].src]; fit.iter().any(|f| d["n"] == **f || d["s"] == **f) }).collect();
+        let (yaw, pitch) = (num("yaw", 20.0).to_radians(), num("pitch", 4.0).to_radians());
+        e.settle();
+        let v = e.cam.fit(e.extent(&ids, yaw, pitch), yaw, pitch, num("margin", 1.06));
+        e.cam.set(View { target: Vec3::new(v[0], v[1], v[2]), yaw, pitch, span: v[3] });
+    } else {
     e.cam.set(View {
         target: Vec3::new(num("x", c.x), num("y", c.y), num("z", c.z)),
         yaw: num("yaw", 20.0).to_radians(),
         pitch: num("pitch", 4.0).to_radians(),
         span: num("span", r * 1.05),
     });
+    }
+    for j in list("joint") {
+        println!("{j} {:?}", e.joint_at(&j));
+    }
     e.glow = [num("blood", 0.0), num("nerve", 0.0)];
     let named = |e: &Engine, x: &str| {
         let (n, side) = x.rsplit_once('.').unwrap_or((x, ""));

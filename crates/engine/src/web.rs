@@ -143,6 +143,19 @@ impl Body {
         p.chunks_exact(3).flat_map(|c| self.e.cam.project(Vec3::new(c[0], c[1], c[2])).to_array()).collect()
     }
 
+    /// Box around parts as seen from a direction; see `Engine::extent`
+    pub fn extent(&self, parts: &[u32], yaw: f32, pitch: f32) -> Vec<f32> {
+        self.e.extent(&parts.iter().map(|x| *x as usize).collect::<Vec<_>>(), yaw, pitch).to_vec()
+    }
+    /// Target x, y, z and span that show such a box beside the interface
+    pub fn fit(&self, e: &[f32], yaw: f32, pitch: f32, margin: f32) -> Vec<f32> {
+        self.e.cam.fit(std::array::from_fn(|i| e[i]), yaw, pitch, margin).to_vec()
+    }
+    /// Vessels from the heart to a part. Five numbers per point: x, y, z, distance, part
+    pub fn route(&self, part: usize) -> Vec<f32> {
+        self.e.route(part).into_iter().flatten().collect()
+    }
+
     // ---- Asking about the body ----
     /// Part under a point, or -1, followed by the world position touched
     pub fn pick(&self, x: f32, y: f32, tolerance: f32) -> Vec<f32> {
@@ -160,10 +173,16 @@ impl Body {
     }
 
     // ---- Movement ----
-    pub fn pose(&mut self, v: &[f32]) {
+    /// Every joint angle at once. See `Engine::plant` for what `feet` does.
+    pub fn pose(&mut self, v: &[f32], feet: u32) {
         for (i, x) in v.iter().enumerate() {
             self.e.set_dof(i, *x);
         }
+        if feet > 0 { self.e.plant(feet) } else { self.e.settle() }
+    }
+    /// World position of a joint, or nothing
+    pub fn joint(&self, name: &str) -> Vec<f32> {
+        self.e.joint_at(name).map_or(vec![], |p| p.to_array().to_vec())
     }
     /// Activation 0..1 for every measured muscle, in the order of `muscles`
     pub fn activate(&mut self, v: &[f32]) {

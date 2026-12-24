@@ -109,6 +109,109 @@ impl Engine {
         was
     }
 
+    /// Bring the skeleton up to date with the joint angles now rather than at the next frame.
+    pub fn settle(&mut self) {
+        self.rig.update();
+    }
+
+    /// Shift the body so the feet stay on the floor: 1 keeps the ankles where they stand, 2 the
+    /// balls of the feet, 3 rests the lowest point of either foot on the ground.
+    pub fn plant(&mut self, how: u32) {
+        let Some(at) = ["pelvis.left", "pelvis.up", "pelvis.forward"].iter().map(|n| self.rig.dof(n)).collect::<Option<Vec<_>>>() else { return };
+        if how == 0 {
+            return;
+        }
+        let side = [self.rig.pose[at[0]], 0.0, 0.0];
+        for (k, &i) in at.iter().enumerate() {
+            self.set_dof(i, side[k]);
+        }
+        self.settle();
+        let joint = |n: &str| self.rig.names.iter().position(|x| x == n);
+        let mut gap = Vec3::ZERO;
+        match how {
+            1 | 2 => {
+                let names = if how == 1 { ["talus.l", "talus.r"] } else { ["tp2.l", "tp2.r"] };
+                for j in names.iter().filter_map(|n| joint(n)) {
+                    gap += (self.rig.rest(j) - self.rig.pivot(j)) * 0.5;
+                }
+                gap.x = 0.0;
+            }
+            _ => {
+                let mut low = f32::MAX;
+                for (part, end, j) in [("Calcaneus", -0.8, "foot"), ("Distal phalanx of great toe", 0.9, "td1"), ("Fifth metatarsal bone", 0.9, "foot"), ("First metatarsal bone", 0.9, "foot"), ("Distal phalanx of third toe", 0.9, "td3")] {
+                    let Some(i) = self.atlas.man.parts.iter().position(|p| p.n == part && p.s == "bone") else { continue };
+                    let (c, h) = (self.atlas.parts[i].centre, self.atlas.parts[i].half);
+                    let q = Vec3::new(c.x, c.y - h.y, c.z + h.z * end);
+                    for (s, m) in [("l", 1.0), ("r", -1.0)] {
+                        if let Some(j) = joint(&format!("{j}.{s}")) {
+                            low = low.min(self.rig.world[j].apply(q * Vec3::new(m, 1.0, 1.0)).y - 0.001);
+                        }
+                    }
+                }
+                if low < f32::MAX {
+                    gap.y = -low;
+                }
+            }
+        }
+        for (k, &i) in at.iter().enumerate() {
+            self.set_dof(i, side[k] + gap[k]);
+        }
+        self.settle();
+    }
+
+    /// Where a joint is now
+    pub fn joint_at(&self, name: &str) -> Option<Vec3> {
+        self.rig.names.iter().position(|x| x == name).map(|j| self.rig.pivot(j))
+    }
+
+    /// Box around some parts in the present pose, along the axes of a view: right, up and depth,
+    /// each as min then max.
+    pub fn extent(&self, parts: &[usize], yaw: f32, pitch: f32) -> [f32; 6] {
+        let (r, u, b) = crate::camera::Camera::axes_at(yaw, pitch);
+        let mut e = [f32::MAX, f32::MIN, f32::MAX, f32::MIN, f32::MAX, f32::MIN];
+        for &i in parts {
+            let p = &self.atlas.parts[i];
+            let (j, w) = &self.grip[i];
+            for k in 0..8 {
+                let s = Vec3::new(if k & 1 > 0 { 1.0 } else { -1.0 }, if k & 2 > 0 { 1.0 } else { -1.0 }, if k & 4 > 0 { 1.0 } else { -1.0 });
+                let q = self.rig.skin(p.centre + p.half * s, j, w);
+                for (a, d) in [r, u, b].iter().enumerate() {
+                    let x = q.dot(*d);
+                    e[a * 2] = e[a * 2].min(x);
+                    e[a * 2 + 1] = e[a * 2 + 1].max(x);
+                }
+            }
+        }
+        e
+    }
+
+    /// The vessels between the heart and the middle of this one, heart first: x, y, z, distance, part
+    pub fn route(&self, part: usize) -> Vec<[f32; 5]> {
+        let flip = self.atlas.parts[part].src != part;
+        let src = self.atlas.parts[part].src;
+        let far = |k: &usize| self.lines.nodes[*k].tau;
+        let Some(mut k) = self.lines.lines.iter().filter(|l| l.part == src).flat_map(|l| [l.first, l.first + l.len - 1]).max_by(|a, b| far(a).total_cmp(&far(b))) else { return vec![] };
+        let mut path = vec![];
+        while k != usize::MAX && path.len() < 6000 {
+            path.push(k);
+            k = self.lines.nodes[k].up;
+        }
+        path.reverse();
+        let mut out: Vec<[f32; 5]> = vec![];
+        let mut s = 0.0;
+        for k in path {
+            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
+            let twin = self.atlas.parts[l.part].mirror;
+            let id = if flip { twin.unwrap_or(l.part) } else { l.part };
+            let p = self.node(k, flip && twin.is_some());
+            if let Some(o) = out.last() {
+                s += p.distance(Vec3::new(o[0], o[1], o[2]));
+            }
+            out.push([p.x, p.y, p.z, s, id as f32]);
+        }
+        out
+    }
+
     /// Length of each measured muscle relative to rest, in the order of `muscles`.
     pub fn stretch(&self) -> Vec<f32> {
         self.muscles.iter().map(|m| self.belly(m.0) / m.1).collect()

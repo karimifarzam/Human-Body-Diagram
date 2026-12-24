@@ -1,0 +1,849 @@
+= Frontalis
+parts: Frontalis muscle
+also: forehead
+o: Epicranial aponeurosis
+i: Skin above the eyebrows
+n: Facial nerve (VII), temporal branches
+sig: facial
+a: Supra-orbital artery
+d: Raises the eyebrows and wrinkles the forehead.
+
+= Occipitalis
+parts: Occipitalis muscle
+o: Highest nuchal line of the skull
+i: Epicranial aponeurosis
+n: Facial nerve (VII), posterior auricular branch
+sig: facial
+a: Occipital artery
+d: Pulls the scalp back and anchors it for the frontalis.
+
+= Temporoparietalis
+parts: Temporoparietalis muscle
+o: Fascia above the ear
+i: Epicranial aponeurosis
+n: Facial nerve (VII), temporal branches
+sig: facial
+a: Superficial temporal artery
+d: Tightens the scalp at the temples. It varies greatly from person to person.
+
+= Orbicularis oculi
+parts: Orbital part of orbicularis oculi; Palpebral part of orbicularis oculi
+o: Inner rim of the orbit and medial palpebral ligament
+i: Skin around the eye, circling back to its start
+n: Facial nerve (VII), temporal and zygomatic branches
+sig: facial
+a: Superficial temporal artery; Facial artery
+d: Closes the eye: gently in a blink with the lid fibres, tightly in a squeeze with the outer ring.
+
+= Corrugator supercilii
+parts: Corrugator supercilii
+o: Inner end of the brow ridge
+i: Skin above the middle of the eyebrow
+n: Facial nerve (VII), temporal branches
+sig: facial
+a: Supra-orbital artery
+d: Draws the eyebrows together into a frown.
+
+= Procerus
+parts: Procerus muscle
+o: Nasal bone
+i: Skin between the eyebrows
+n: Facial nerve (VII)
+sig: facial
+a: Facial artery
+d: Pulls the inner eyebrows down and creases the bridge of the nose.
+
+= Nasalis
+parts: Nasalis muscle
+o: Maxilla beside the nose
+i: Bridge and side of the nose
+n: Facial nerve (VII), buccal branches
+sig: facial
+a: Facial artery
+d: Narrows and flares the nostrils.
+
+= Depressor septi nasi
+parts: Depressor septi nasi
+o: Maxilla above the front teeth
+i: Nasal septum
+n: Facial nerve (VII), buccal branches
+sig: facial
+a: Superior labial artery
+d: Pulls the tip of the nose down.
+
+= Levator labii superioris alaeque nasi
+parts: Levator nasolabialis
+o: Maxilla beside the bridge of the nose
+i: Wing of the nose and upper lip
+n: Facial nerve (VII), zygomatic and buccal branches
+sig: facial
+a: Facial artery
+d: Lifts the upper lip and flares the nostril, as in a snarl.
+
+= Levator labii superioris
+parts: Levator labii superioris
+o: Maxilla just below the orbit
+i: Upper lip
+n: Facial nerve (VII), zygomatic and buccal branches
+sig: facial
+a: Facial artery
+d: Raises the upper lip.
+
+= Levator anguli oris
+parts: Levator anguli oris
+o: Canine fossa of the maxilla
+i: Corner of the mouth
+n: Facial nerve (VII), zygomatic and buccal branches
+sig: facial
+a: Facial artery
+d: Lifts the corner of the mouth.
+
+= Zygomaticus major
+parts: Zygomaticus major muscle
+also: smile
+o: Cheekbone
+i: Corner of the mouth
+n: Facial nerve (VII), zygomatic and buccal branches
+sig: facial
+a: Facial artery
+d: Pulls the corner of the mouth up and out. This is the main smiling muscle.
+
+= Zygomaticus minor
+parts: Zygomaticus minor muscle
+o: Cheekbone, nearer the nose
+i: Upper lip
+n: Facial nerve (VII), zygomatic and buccal branches
+sig: facial
+a: Facial artery
+d: Helps raise the upper lip.
+
+= Risorius
+parts: Risorius muscle
+o: Fascia over the masseter
+i: Corner of the mouth
+n: Facial nerve (VII), buccal branches
+sig: facial
+a: Facial artery
+d: Draws the corner of the mouth straight back.
+
+= Orbicularis oris
+parts: Orbicularis oris muscle
+also: lips
+o: Muscles and skin around the mouth
+i: Lips
+n: Facial nerve (VII), buccal and marginal mandibular branches
+sig: facial
+a: Superior labial artery; Inferior labial artery
+d: Closes and purses the lips for a kiss, a whistle or a straw.
+
+= Buccinator
+parts: Bucinator
+also: cheek
+o: Maxilla and mandible beside the molars, and pterygomandibular raphe
+i: Corner of the mouth, blending with orbicularis oris
+n: Facial nerve (VII), buccal branches
+sig: facial
+a: Facial artery; Maxillary artery
+d: Presses the cheek against the teeth. It keeps food between them as you chew and drives air out when you blow.
+
+= Depressor anguli oris
+parts: Depressor anguli oris
+o: Lower border of the mandible
+i: Corner of the mouth
+n: Facial nerve (VII), marginal mandibular branch
+sig: facial
+a: Facial artery
+d: Pulls the corner of the mouth down.
+
+= Depressor labii inferioris
+parts: Depressor labii inferioris
+o: Mandible, in front of the mental foramen
+i: Lower lip
+n: Facial nerve (VII), marginal mandibular branch
+sig: facial
+a: Inferior labial artery
+d: Draws the lower lip down.
+
+= Mentalis
+parts: Mentalis muscle
+o: Front of the mandible
+i: Skin of the chin
+n: Facial nerve (VII), marginal mandibular branch
+sig: facial
+a: Inferior labial artery
+d: Pushes up the lower lip and dimples the chin in a pout.
+
+= Platysma
+parts: Platysma
+o: Skin and fascia over the upper chest
+i: Lower border of the mandible and lower face
+n: Facial nerve (VII), cervical branch
+sig: facial
+a: Facial artery
+d: A paper-thin sheet just under the skin of the neck. It tightens the neck and pulls the mouth down.
+
+= Temporalis
+parts: Temporalis muscle
+o: Side of the skull, in the temporal fossa
+i: Coronoid process of the mandible
+n: Deep temporal branches of the mandibular nerve (V3)
+sig: trigeminal
+a: Maxillary artery; Superficial temporal artery
+d: Closes the jaw and draws it back. Feel it at your temples as you clench.
+
+= Masseter
+parts: Superficial part of masseter; Deep part of masseter
+also: jaw
+o: Zygomatic arch
+i: Outer side of the ramus and angle of the mandible
+n: Masseteric branch of the mandibular nerve (V3)
+sig: trigeminal
+a: Maxillary artery
+d: Closes the jaw with great force for biting and chewing.
+
+= Medial pterygoid
+parts: Medial pterygoid muscle
+o: Inner side of the lateral pterygoid plate
+i: Inner side of the angle of the mandible
+n: Branch of the mandibular nerve (V3)
+sig: trigeminal
+a: Maxillary artery
+d: Mirrors the masseter on the inside of the jaw. It closes the mouth and slides the jaw sideways to grind.
+
+= Lateral pterygoid
+parts: Superior head of lateral pterygoid muscle; Inferior head of lateral pterygoid muscle
+o: Greater wing of the sphenoid and lateral pterygoid plate
+i: Neck of the mandible and the disc of the jaw joint
+n: Branch of the mandibular nerve (V3)
+sig: trigeminal
+a: Maxillary artery
+d: Pulls the jaw forward, which is how the mouth begins to open wide.
+
+= Lateral rectus
+parts: Lateral rectus muscle
+o: Common tendinous ring at the back of the orbit
+i: Outer side of the eyeball
+n: Abducens nerve (VI)
+sig: abducens
+a: Ophthalmic artery
+d: Turns the eye outward, away from the nose.
+
+= Medial rectus
+parts: Medial rectus muscle
+o: Common tendinous ring at the back of the orbit
+i: Inner side of the eyeball
+n: Oculomotor nerve (III)
+sig: oculomotor
+a: Ophthalmic artery
+d: Turns the eye inward. Both work together when you look at something close.
+
+= Superior rectus
+parts: Superior rectus muscle
+o: Common tendinous ring at the back of the orbit
+i: Top of the eyeball
+n: Oculomotor nerve (III)
+sig: oculomotor
+a: Ophthalmic artery
+d: Turns the eye upward.
+
+= Inferior rectus
+parts: Inferior rectus muscle
+o: Common tendinous ring at the back of the orbit
+i: Underside of the eyeball
+n: Oculomotor nerve (III)
+sig: oculomotor
+a: Ophthalmic artery
+d: Turns the eye downward.
+
+= Superior oblique
+parts: Superior oblique muscle
+o: Body of the sphenoid, above the optic canal
+i: Top of the eyeball, after looping through its pulley
+n: Trochlear nerve (IV)
+sig: trochlear
+a: Ophthalmic artery
+d: Turns the eye down and out, and rolls it inward. Its tendon runs through a small cartilage pulley.
+
+= Inferior oblique
+parts: Inferior oblique muscle
+o: Floor of the orbit near the nose
+i: Outer back part of the eyeball
+n: Oculomotor nerve (III)
+sig: oculomotor
+a: Ophthalmic artery
+d: Turns the eye up and out, and rolls it outward.
+
+= Levator palpebrae superioris
+parts: Levator palpebrae superioris
+also: eyelid
+o: Roof of the orbit, above the optic canal
+i: Upper eyelid
+n: Oculomotor nerve (III)
+sig: oculomotor
+a: Ophthalmic artery
+d: Lifts the upper eyelid.
+
+= Sternocleidomastoid
+parts: Sternocleidomastoid muscle
+also: SCM
+o: Top of the sternum and inner third of the clavicle
+i: Mastoid process behind the ear
+n: Accessory nerve (XI), with C2–C3
+sig: accessory
+a: Occipital artery; Superior thyroid artery
+d: The cord that stands out when you look over your shoulder. One side turns the face the other way and tilts the head; both together bend the neck forward.
+
+= Scalenus anterior
+parts: Scalenus anterior muscle
+also: scalenes
+o: Transverse processes of C3–C6
+i: First rib
+n: Branches of C4–C6
+sig: spinal C4 C5 C6
+a: Inferior thyroid artery
+d: Lifts the first rib in a deep breath and bends the neck. The subclavian artery and the brachial plexus pass just behind it.
+
+= Scalenus medius
+parts: Scalenus medius muscle
+also: scalenes
+o: Transverse processes of C2–C7
+i: First rib, behind the groove for the subclavian artery
+n: Branches of C3–C8
+sig: spinal C5 C6 C7
+a: Ascending cervical artery
+d: Bends the neck sideways and lifts the first rib.
+
+= Scalenus posterior
+parts: Scalenus posterior muscle
+also: scalenes
+o: Transverse processes of C4–C6
+i: Second rib
+n: Branches of C6–C8
+sig: spinal C6 C7 C8
+a: Ascending cervical artery
+d: Bends the neck sideways and lifts the second rib.
+
+= Longus colli
+parts: Longus colli muscle
+o: Front of the vertebrae C5–T3
+i: Front of the vertebrae C1–C6
+n: Branches of C2–C6
+sig: spinal C3 C4 C5
+a: Inferior thyroid artery
+d: Lies right against the front of the spine. It bends the neck forward and keeps it from sagging into an arch.
+
+= Longus capitis
+parts: Longus capitis muscle
+o: Transverse processes of C3–C6
+i: Base of the skull
+n: Branches of C1–C3
+sig: spinal C2 C3
+a: Ascending pharyngeal artery
+d: Nods the head forward and steadies it.
+
+= Rectus capitis anterior
+parts: Rectus anterior capitis muscle
+o: Front of the atlas
+i: Base of the skull
+n: Branches of C1–C2
+sig: spinal C2
+a: Vertebral artery
+d: Helps nod the head and steadies the joint under the skull.
+
+= Rectus capitis lateralis
+parts: Rectus lateralis capitis muscle
+o: Transverse process of the atlas
+i: Jugular process of the skull
+n: Branches of C1–C2
+sig: spinal C2
+a: Vertebral artery
+d: Tilts the head to the side and steadies it.
+
+= Digastric
+parts: Anterior belly of digastric muscle; Posterior belly of digastric muscle; Intermediate tendon of digastric muscle
+o: Notch behind the ear (posterior belly) and inside of the chin (anterior belly)
+i: Hyoid bone, through a sling around its middle tendon
+n: Facial nerve (VII) behind, nerve to mylohyoid (V3) in front
+sig: mylohyoid
+a: Facial artery; Occipital artery
+d: Opens the jaw, and lifts the hyoid when you swallow.
+
+= Mylohyoid
+parts: Mylohyoid muscle
+o: Inner line of the mandible
+i: Hyoid bone and a seam in the midline
+n: Nerve to mylohyoid (V3)
+sig: mylohyoid
+a: Inferior alveolar artery
+d: The floor of the mouth. It lifts the tongue and hyoid when you swallow.
+
+= Geniohyoid
+parts: Geniohyoid muscle
+o: Inside of the chin
+i: Hyoid bone
+n: C1 fibres carried by the hypoglossal nerve
+sig: hypoglossal
+a: Lingual artery
+d: Draws the hyoid forward and up to widen the throat in a swallow.
+
+= Stylohyoid
+parts: Stylohyoid muscle
+o: Styloid process of the skull
+i: Hyoid bone
+n: Facial nerve (VII)
+sig: facial
+a: Occipital artery
+d: Pulls the hyoid up and back during a swallow.
+
+= Sternohyoid
+parts: Sternohyoid muscle
+o: Back of the manubrium and inner end of the clavicle
+i: Hyoid bone
+n: Ansa cervicalis (C1–C3)
+sig: spinal C2 C3
+a: Superior thyroid artery
+d: Draws the hyoid back down after a swallow.
+
+= Sternothyroid
+parts: Sternothyroid muscle
+o: Back of the manubrium
+i: Thyroid cartilage
+n: Ansa cervicalis (C1–C3)
+sig: spinal C2 C3
+a: Superior thyroid artery
+d: Draws the larynx down.
+
+= Thyrohyoid
+parts: Thyrohyoid muscle
+o: Thyroid cartilage
+i: Hyoid bone
+n: C1 fibres carried by the hypoglossal nerve
+sig: hypoglossal
+a: Superior thyroid artery
+d: Lifts the larynx toward the hyoid, closing the airway as you swallow.
+
+= Omohyoid
+parts: Omohyoid muscle
+o: Upper border of the scapula
+i: Hyoid bone
+n: Ansa cervicalis (C1–C3)
+sig: spinal C2 C3
+a: Superior thyroid artery; Inferior thyroid artery
+d: Runs from shoulder blade to hyoid by way of a middle tendon. It lowers the hyoid and holds the big neck veins open.
+
+= Genioglossus
+parts: Genioglossus muscle
+also: tongue
+o: Inside of the chin
+i: Whole length of the tongue, and the hyoid bone
+n: Hypoglossal nerve (XII)
+sig: hypoglossal
+a: Lingual artery
+d: Sticks the tongue out and keeps it from falling back over the airway in sleep.
+
+= Hyoglossus
+parts: Hyoglossus muscle
+also: tongue
+o: Hyoid bone
+i: Side of the tongue
+n: Hypoglossal nerve (XII)
+sig: hypoglossal
+a: Lingual artery
+d: Pulls the tongue down and back.
+
+= Palatopharyngeus
+parts: Palatopharyngeus muscle
+o: Hard palate and soft palate
+i: Thyroid cartilage and wall of the throat
+n: Vagus nerve (X)
+sig: vagus
+a: Ascending palatine artery
+d: Lifts the throat and larynx and closes off the nose as you swallow.
+
+= Stylopharyngeus
+parts: Stylopharyngeus muscle
+o: Styloid process of the skull
+i: Wall of the throat and thyroid cartilage
+n: Glossopharyngeal nerve (IX)
+sig: glossopharyngeal
+a: Ascending pharyngeal artery
+d: Lifts and widens the throat to receive a swallow.
+
+= Superior pharyngeal constrictor
+parts: Superior pharyngeal constrictor
+also: throat
+o: Pterygoid process, and mandible behind the last molar
+i: Seam down the back of the throat
+n: Vagus nerve (X)
+sig: vagus
+a: Ascending pharyngeal artery
+d: Squeezes the top of the throat to start a swallow on its way.
+
+= Middle pharyngeal constrictor
+parts: Middle pharyngeal constrictor
+also: throat
+o: Hyoid bone and stylohyoid ligament
+i: Seam down the back of the throat
+n: Vagus nerve (X)
+sig: vagus
+a: Ascending pharyngeal artery
+d: Carries on the squeeze that moves food down.
+
+= Inferior pharyngeal constrictor
+parts: Inferior pharyngeal constrictor
+also: throat
+o: Thyroid and cricoid cartilages
+i: Seam down the back of the throat
+n: Vagus nerve (X)
+sig: vagus
+a: Inferior thyroid artery
+d: Finishes the squeeze. Its lowest fibres guard the entrance to the oesophagus.
+
+= Cricothyroid
+parts: Straight part of cricothyroid muscle; Oblique part of cricothyroid muscle
+also: voice, larynx
+o: Front of the cricoid cartilage
+i: Thyroid cartilage
+n: External branch of the superior laryngeal nerve (X)
+sig: vagus
+a: Superior thyroid artery
+d: Tips the thyroid cartilage forward to stretch the vocal cords, raising the pitch of your voice.
+
+= Thyro-arytenoid
+parts: External part of thyro-arytenoid muscle; Thyro-epiglottic part of thyro-arytenoid muscle
+also: voice, larynx
+o: Inside of the thyroid cartilage
+i: Arytenoid cartilage and epiglottis
+n: Recurrent laryngeal nerve (X)
+sig: vagus
+a: Superior thyroid artery
+d: Slackens and thickens the vocal cords, lowering the pitch of your voice.
+
+= Lateral crico-arytenoid
+parts: Lateral crico-arytenoid muscle
+also: voice, larynx
+o: Upper border of the cricoid cartilage
+i: Arytenoid cartilage
+n: Recurrent laryngeal nerve (X)
+sig: vagus
+a: Superior thyroid artery
+d: Brings the vocal cords together so they can sound.
+
+= Posterior crico-arytenoid
+parts: Posterior crico-arytenoid muscle
+also: voice, larynx
+o: Back of the cricoid cartilage
+i: Arytenoid cartilage
+n: Recurrent laryngeal nerve (X)
+sig: vagus
+a: Inferior thyroid artery
+d: The only muscle that opens the vocal cords. Every breath depends on it.
+
+= Arytenoid muscles
+parts: Transverse arytenoid muscle; Ary-epiglottic part of oblique arytenoid muscle
+also: voice, larynx
+o: Arytenoid cartilage
+i: Opposite arytenoid cartilage and epiglottis
+n: Recurrent laryngeal nerve (X)
+sig: vagus
+a: Superior thyroid artery
+d: Close the back of the gap between the vocal cords, and help seal the larynx in a swallow.
+
+= Rectus capitis posterior major
+parts: Rectus posterior major capitis muscle
+also: suboccipital
+o: Spine of the axis (C2)
+i: Inferior nuchal line of the skull
+n: Suboccipital nerve (C1)
+sig: spinal C2
+a: Vertebral artery; Occipital artery
+d: Tips the head back and turns it to the same side. It is packed with position sensors.
+
+= Rectus capitis posterior minor
+parts: Rectus posterior minor capitis muscle
+also: suboccipital
+o: Back of the atlas (C1)
+i: Inferior nuchal line of the skull
+n: Suboccipital nerve (C1)
+sig: spinal C2
+a: Vertebral artery; Occipital artery
+d: Tips the head back and senses its position.
+
+= Obliquus capitis superior
+parts: Obliquus superior capitis muscle
+also: suboccipital
+o: Transverse process of the atlas (C1)
+i: Back of the skull, between the nuchal lines
+n: Suboccipital nerve (C1)
+sig: spinal C2
+a: Vertebral artery; Occipital artery
+d: Tips the head back and to the side.
+
+= Obliquus capitis inferior
+parts: Obliquus inferior capitis muscle
+also: suboccipital
+o: Spine of the axis (C2)
+i: Transverse process of the atlas (C1)
+n: Suboccipital nerve (C1)
+sig: spinal C2
+a: Vertebral artery; Occipital artery
+d: Turns the atlas, and the head with it, to the same side.
+
+= Splenius capitis
+parts: Splenius capitis muscle
+o: Nuchal ligament and spines of C7–T3
+i: Mastoid process and back of the skull
+n: Posterior branches of C3–C4
+sig: spinal C3 C4
+a: Occipital artery
+d: Draws the head back, and turns the face to the same side.
+
+= Splenius cervicis
+parts: Splenius colli muscle
+o: Spines of T3–T6
+i: Transverse processes of C1–C3
+n: Posterior branches of the lower cervical nerves
+sig: spinal C5 C6
+a: Occipital artery; Deep cervical artery
+d: Draws the neck back and turns it to the same side.
+
+= Spinalis
+parts: Spinalis capitis muscle; Spinalis colli muscle; Spinalis thoracis muscle
+also: erector spinae
+o: Spines of the lower thoracic and upper lumbar vertebrae
+i: Spines of the upper thoracic and cervical vertebrae
+n: Posterior branches of the spinal nerves
+sig: spinal T6 T7
+a: Posterior intercostal arteries
+d: The innermost column of the erector spinae. It straightens the spine.
+
+= Longissimus
+parts: Longissimus thoracis muscle; Longissimus colli muscle; Longissimus capitis muscle
+also: erector spinae
+o: Sacrum, iliac crest, and lumbar and thoracic vertebrae
+i: Transverse processes and ribs, up to the mastoid process
+n: Posterior branches of the spinal nerves
+sig: spinal T9 T10
+a: Posterior intercostal arteries; Lumbar arteries
+d: The long middle column of the erector spinae. It holds you upright and straightens the back.
+
+= Iliocostalis
+parts: Iliocostalis lumborum muscle; Iliocostalis thoracis muscle; Iliocostalis colli muscle
+also: erector spinae
+o: Sacrum, iliac crest, and the ribs
+i: Angles of the ribs, and transverse processes of C4–C6
+n: Posterior branches of the spinal nerves
+sig: spinal T10 T11
+a: Posterior intercostal arteries; Lumbar arteries
+d: The outer column of the erector spinae. It straightens the back and bends it to the side.
+
+= Semispinalis
+parts: Semispinalis thoracis muscle; Semispinalis colli muscle
+o: Transverse processes of the thoracic vertebrae
+i: Spines of vertebrae four to six levels higher
+n: Posterior branches of the spinal nerves
+sig: spinal T3 T4
+a: Posterior intercostal arteries; Deep cervical artery
+d: Straightens the upper back and neck and turns them to the opposite side.
+
+= Multifidus
+parts: Multifidus lumborum muscle; Multifidus thoracis muscle; Multifidus colli muscle
+also: core
+o: Sacrum, and transverse processes up to C4
+i: Spines of vertebrae two to four levels higher
+n: Posterior branches of the spinal nerves
+sig: spinal L1 L2
+a: Lumbar arteries; Posterior intercostal arteries
+d: Short, deep bundles that lock each vertebra to the next. They switch on just before you move and keep the low back steady.
+
+= Rotatores
+parts: Rotatores
+o: Transverse process of each vertebra
+i: Spine of the vertebra one or two levels higher
+n: Posterior branches of the spinal nerves
+sig: spinal T6 T7
+a: Posterior intercostal arteries
+d: Tiny muscles that fine-tune the turning of each vertebra and sense its position.
+
+= Interspinales
+parts: Interspinales colli muscles; Interspinales thoracis muscles; Interspinales lumborum muscles
+o: Spine of each vertebra
+i: Spine of the next vertebra
+n: Posterior branches of the spinal nerves
+sig: spinal L1
+a: Lumbar arteries
+d: Link neighbouring spines and help straighten the back.
+
+= Intertransversarii
+parts: Dorsal parts of lateral intertransversarii lumborum muscles; Ventral parts of lateral intertransversarii lumborum muscles
+o: Transverse process of each lumbar vertebra
+i: Transverse process of the next vertebra
+n: Branches of the lumbar nerves
+sig: spinal L1 L2
+a: Lumbar arteries
+d: Link neighbouring transverse processes and steady the spine from the side.
+
+= Serratus posterior superior
+parts: Serratus posterior superior muscle
+o: Nuchal ligament and spines of C7–T3
+i: Ribs 2–5
+n: Intercostal nerves T2–T5
+sig: intercostal T2 T3
+a: Posterior intercostal arteries
+d: Lies under the rhomboids and is thought to help lift the upper ribs.
+
+= Serratus posterior inferior
+parts: Serratus posterior inferior muscle
+o: Spines of T11–L2
+i: Ribs 9–12
+n: Intercostal nerves T9–T11 and the subcostal nerve
+sig: intercostal T9 T10 T11
+a: Posterior intercostal arteries
+d: Draws the lowest ribs down and back.
+
+= Levatores costarum
+parts: Levatores longi costarum; Levatores breves costarum
+o: Transverse processes of C7–T11
+i: The rib below
+n: Posterior branches of the thoracic nerves
+sig: spinal T5 T6
+a: Posterior intercostal arteries
+d: Help lift the ribs as you breathe in.
+
+= Diaphragm
+parts: Diaphragm
+also: breathing
+o: Xiphoid process, lower six ribs, and lumbar vertebrae
+i: Its own central tendon
+n: Phrenic nerve (C3–C5)
+sig: phrenic C3 C4 C5
+a: Superior phrenic arteries; Inferior phrenic artery
+d: The main muscle of breathing. As it contracts, its dome flattens, the chest widens, and air flows in.
+
+= External intercostals
+parts: External intercostal muscles
+also: ribs, breathing
+o: Lower border of each rib
+i: Upper border of the rib below
+n: Intercostal nerves (T1–T11)
+sig: intercostal T5 T6
+a: Posterior intercostal arteries
+d: Swing the ribs up and out as you breathe in.
+
+= Internal intercostals
+parts: Internal intercostal muscles
+also: ribs, breathing
+o: Upper border of each rib
+i: Lower border of the rib above
+n: Intercostal nerves (T1–T11)
+sig: intercostal T5 T6
+a: Posterior intercostal arteries; Internal thoracic artery
+d: Pull the ribs down when you breathe out hard.
+
+= Innermost intercostals
+parts: Innermost intercostal muscles
+also: ribs, breathing
+o: Inner upper border of each rib
+i: Inner lower border of the rib above
+n: Intercostal nerves (T1–T11)
+sig: intercostal T5 T6
+a: Posterior intercostal arteries
+d: The deepest layer between the ribs. It works with the internal intercostals.
+
+= Transversus thoracis
+parts: Transversus thoracis muscle
+o: Back of the lower sternum
+i: Costal cartilages 2–6
+n: Intercostal nerves (T2–T6)
+sig: intercostal T3 T4
+a: Internal thoracic artery
+d: Draws the rib cartilages down as you breathe out.
+
+= Rectus abdominis
+parts: Rectus abdominis muscle
+also: abs, six-pack
+o: Pubic symphysis and crest
+i: Xiphoid process and costal cartilages 5–7
+n: Intercostal nerves T7–T11 and the subcostal nerve
+sig: intercostal T8 T9 T10
+a: Superior epigastric artery; Inferior epigastric artery
+d: Curls the trunk forward and braces the front of the belly.
+
+= External oblique
+parts: External abdominal oblique muscle
+also: abs, obliques
+o: Outer surfaces of ribs 5–12
+i: Linea alba, pubic tubercle, and front of the iliac crest
+n: Intercostal nerves T7–T11 and the subcostal nerve
+sig: intercostal T8 T9 T10
+a: Posterior intercostal arteries; Lumbar arteries
+d: Turns the trunk to the opposite side, bends it to its own side, and helps curl it forward.
+
+= Internal oblique
+parts: Internal abdominal oblique muscle
+also: abs, obliques
+o: Thoracolumbar fascia, iliac crest, and inguinal ligament
+i: Ribs 10–12 and linea alba
+n: Intercostal nerves T7–T11, subcostal and iliohypogastric nerves
+sig: intercostal T9 T10 T11
+a: Inferior epigastric artery; Lumbar arteries
+d: Turns the trunk to its own side, working with the external oblique of the other side.
+
+= Transversus abdominis
+parts: Transversus abdominis muscle
+also: core, abs
+o: Lower six costal cartilages, thoracolumbar fascia, and iliac crest
+i: Linea alba and pubic crest
+n: Intercostal nerves T7–T11, iliohypogastric and ilio-inguinal nerves
+sig: intercostal T9 T10 T11
+a: Inferior epigastric artery; Lumbar arteries
+d: The deepest belly muscle, wrapped around you like a belt. It draws the belly in and stiffens the trunk before you lift.
+
+= Quadratus lumborum
+parts: Quadratus lumborum muscle
+also: QL
+o: Iliac crest and iliolumbar ligament
+i: Twelfth rib and transverse processes of L1–L4
+n: Branches of T12–L4
+sig: spinal T12 L1 L2
+a: Lumbar arteries
+d: Bends the trunk sideways or hikes the hip. It also anchors the last rib for the diaphragm.
+
+= Pyramidalis
+parts: Pyramidalis muscle
+o: Front of the pubis
+i: Linea alba
+n: Subcostal nerve (T12)
+sig: spinal T12
+a: Inferior epigastric artery
+d: Tightens the lower linea alba. About one person in five has none.
+
+= Levator ani
+parts: Pubococcygeus muscle; Iliococcygeus muscle; Pubo-analis muscle
+also: pelvic floor, kegel
+o: Pubis, obturator fascia, and ischial spine
+i: Coccyx and the organs that pass through the pelvic floor
+n: Nerve to levator ani and pudendal nerve (S3–S4)
+sig: pudendal S2 S3 S4
+a: Internal pudendal artery
+d: The sling of the pelvic floor. It holds up the bladder and bowel and helps keep them closed.
+
+= Coccygeus
+parts: Coccygeus muscle
+also: pelvic floor
+o: Ischial spine
+i: Coccyx and lower sacrum
+n: Branches of S4–S5
+sig: pudendal S3 S4
+a: Internal pudendal artery
+d: Completes the back of the pelvic floor.
+
+= External anal sphincter
+parts: External anal sphincter
+also: pelvic floor
+o: Coccyx and anococcygeal ligament
+i: Around the anal canal to the perineal body
+n: Pudendal nerve (S2–S4)
+sig: pudendal S2 S3 S4
+a: Internal pudendal artery
+d: Keeps the anal canal closed under voluntary control.

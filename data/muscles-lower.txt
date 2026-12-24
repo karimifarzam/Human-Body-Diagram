@@ -1,0 +1,483 @@
+= Iliacus
+parts: Iliacus muscle
+also: hip flexor, iliopsoas
+o: Iliac fossa, on the inner face of the pelvis
+i: Lesser trochanter of the femur
+n: Femoral nerve (L2–L3)
+sig: femoral L2 L3
+a: Iliolumbar artery
+d: Joins psoas major to lift the thigh or bend the trunk toward it.
+
+= Psoas major
+parts: Psoas major
+also: hip flexor, iliopsoas
+o: Sides of the vertebrae T12–L5
+i: Lesser trochanter of the femur
+n: Branches of L1–L3
+sig: spinal L1 L2
+a: Lumbar arteries; Iliolumbar artery
+d: Runs from the lower spine, through the pelvis, to the thigh bone. It is the strongest hip flexor and lifts the knee with every step.
+
+= Gluteus maximus
+parts: Gluteus maximus muscle
+also: glutes, buttock
+o: Back of the ilium, sacrum, and coccyx
+i: Iliotibial tract and gluteal tuberosity of the femur
+n: Inferior gluteal nerve (L5–S2)
+sig: inferior-gluteal L5 S1 S2
+a: Superior gluteal artery; Inferior gluteal artery
+d: The body's largest muscle. It drives the hip straight when you stand up, climb or run, and turns the thigh outward.
+
+= Gluteus medius
+parts: Gluteus medius muscle
+also: glutes
+o: Outer face of the ilium
+i: Outer side of the greater trochanter
+n: Superior gluteal nerve (L4–S1)
+sig: superior-gluteal L4 L5 S1
+a: Superior gluteal artery
+d: Swings the leg out to the side. When you stand on one leg, it keeps the pelvis level.
+
+= Gluteus minimus
+parts: Gluteus minimus muscle
+also: glutes
+o: Outer face of the ilium, beneath gluteus medius
+i: Front of the greater trochanter
+n: Superior gluteal nerve (L4–S1)
+sig: superior-gluteal L4 L5 S1
+a: Superior gluteal artery
+d: Works with gluteus medius to move the leg out and turn it inward.
+
+= Tensor fasciae latae
+parts: Tensor fasciae latae
+also: TFL, IT band
+o: Front of the iliac crest
+i: Iliotibial tract
+n: Superior gluteal nerve (L4–S1)
+sig: superior-gluteal L4 L5 S1
+a: Lateral circumflex femoral artery
+d: Tightens the iliotibial tract to steady the knee, and helps lift the thigh and turn it inward.
+
+= Piriformis
+parts: Piriformis muscle
+o: Front of the sacrum
+i: Top of the greater trochanter
+n: Nerve to piriformis (S1–S2)
+sig: piriformis S1 S2
+a: Superior gluteal artery; Inferior gluteal artery
+d: Turns the thigh outward. The sciatic nerve leaves the pelvis just beneath it and can be pinched there.
+
+= Superior gemellus
+parts: Superior gemellus muscle
+o: Ischial spine
+i: Inner side of the greater trochanter
+n: Nerve to obturator internus (L5–S2)
+sig: sacral L5 S1 S2
+a: Inferior gluteal artery
+d: Helps turn the thigh outward and steadies the hip.
+
+= Inferior gemellus
+parts: Inferior gemellus muscle
+o: Ischial tuberosity
+i: Inner side of the greater trochanter
+n: Nerve to quadratus femoris (L4–S1)
+sig: quadratus-femoris L4 L5 S1
+a: Inferior gluteal artery
+d: Helps turn the thigh outward and steadies the hip.
+
+= Obturator internus
+parts: Obturator internus
+o: Inner face of the obturator membrane
+i: Inner side of the greater trochanter
+n: Nerve to obturator internus (L5–S2)
+sig: sacral L5 S1 S2
+a: Internal pudendal artery; Obturator artery
+d: Starts inside the pelvis and turns a sharp corner to reach the thigh, which it rotates outward.
+
+= Obturator externus
+parts: Obturator externus
+o: Outer face of the obturator membrane
+i: Trochanteric fossa of the femur
+n: Obturator nerve (L3–L4)
+sig: obturator L3 L4
+a: Obturator artery
+d: Turns the thigh outward and holds the femoral head in its socket.
+
+= Quadratus femoris
+parts: Quadratus femoris muscle
+o: Ischial tuberosity
+i: Ridge between the trochanters of the femur
+n: Nerve to quadratus femoris (L4–S1)
+sig: quadratus-femoris L4 L5 S1
+a: Medial circumflex femoral artery
+d: A flat, square muscle that turns the thigh outward.
+
+= Sartorius
+parts: Sartorius muscle
+also: tailor's muscle
+o: Front of the iliac crest
+i: Upper inner side of the tibia
+n: Femoral nerve (L2–L3)
+sig: femoral L2 L3
+a: Femoral artery
+d: The longest muscle in the body. It bends the hip and knee and turns the thigh out, as when you sit cross-legged.
+
+= Rectus femoris
+parts: Rectus femoris muscle
+also: quads, quadriceps
+o: Front of the ilium, above the hip socket
+i: Patella, and through its ligament the tibia
+n: Femoral nerve (L2–L4)
+sig: femoral L2 L3 L4
+a: Lateral circumflex femoral artery
+d: The only part of the quadriceps that crosses the hip. It straightens the knee and lifts the thigh, as in a kick.
+
+= Vastus lateralis
+parts: Vastus lateralis muscle
+also: quads, quadriceps
+o: Outer side and back of the femur
+i: Patella, and through its ligament the tibia
+n: Femoral nerve (L2–L4)
+sig: femoral L2 L3 L4
+a: Lateral circumflex femoral artery
+d: The largest part of the quadriceps. It straightens the knee.
+
+= Vastus medialis
+parts: Vastus medialis muscle
+also: quads, quadriceps
+o: Inner side and back of the femur
+i: Patella, and through its ligament the tibia
+n: Femoral nerve (L2–L4)
+sig: femoral L2 L3 L4
+a: Femoral artery; Deep femoral artery
+d: Straightens the knee. Its lowest fibres, the teardrop above the kneecap, keep the patella tracking true.
+
+= Vastus intermedius
+parts: Vastus intermedius muscle
+also: quads, quadriceps
+o: Front and outer side of the femur
+i: Patella, and through its ligament the tibia
+n: Femoral nerve (L2–L4)
+sig: femoral L2 L3 L4
+a: Lateral circumflex femoral artery
+d: Lies hidden beneath rectus femoris and straightens the knee.
+
+= Pectineus
+parts: Pectineus muscle
+also: groin
+o: Upper ridge of the pubis
+i: Upper back of the femur
+n: Femoral nerve (L2–L3)
+sig: femoral L2 L3
+a: Medial circumflex femoral artery
+d: Draws the thigh in and helps lift it.
+
+= Adductor longus
+parts: Adductor longus
+also: groin
+o: Front of the pubis
+i: Middle third of the back of the femur
+n: Obturator nerve (L2–L4)
+sig: obturator L2 L3 L4
+a: Deep femoral artery
+d: Pulls the thigh toward the midline. It is the muscle most often strained in a groin pull.
+
+= Adductor brevis
+parts: Adductor brevis
+also: groin
+o: Inferior ramus of the pubis
+i: Upper back of the femur
+n: Obturator nerve (L2–L4)
+sig: obturator L2 L3 L4
+a: Deep femoral artery
+d: Pulls the thigh toward the midline.
+
+= Adductor magnus
+parts: Adductor magnus; (Adductor minimus)
+also: groin
+o: Ramus of the pubis and ischium, and ischial tuberosity
+i: Whole back of the femur, down to the adductor tubercle
+n: Obturator nerve and tibial part of the sciatic nerve (L2–L4)
+sig: obturator L2 L3 L4
+a: Deep femoral artery; Obturator artery
+d: The giant of the inner thigh. It pulls the thigh in, and its back part helps drive the hip straight when you rise from a squat.
+
+= Gracilis
+parts: Gracilis muscle
+also: groin
+o: Body and lower ramus of the pubis
+i: Upper inner side of the tibia
+n: Obturator nerve (L2–L3)
+sig: obturator L2 L3
+a: Deep femoral artery
+d: A long, slim strap that pulls the thigh in and helps bend the knee.
+
+= Biceps femoris
+parts: Long head of biceps femoris; Short head of biceps femoris
+also: hamstrings
+o: Ischial tuberosity (long head) and back of the femur (short head)
+i: Head of the fibula
+n: Sciatic nerve (L5–S2)
+sig: sciatic L5 S1 S2
+a: Deep femoral artery
+d: The outer hamstring. It bends the knee, turns the lower leg outward, and helps straighten the hip.
+
+= Semitendinosus
+parts: Semitendinosus muscle
+also: hamstrings
+o: Ischial tuberosity
+i: Upper inner side of the tibia
+n: Tibial part of the sciatic nerve (L5–S2)
+sig: sciatic L5 S1 S2
+a: Deep femoral artery
+d: An inner hamstring with a long, cord-like tendon. It bends the knee and helps straighten the hip.
+
+= Semimembranosus
+parts: Semimembranosus muscle
+also: hamstrings
+o: Ischial tuberosity
+i: Back of the inner condyle of the tibia
+n: Tibial part of the sciatic nerve (L5–S2)
+sig: sciatic L5 S1 S2
+a: Deep femoral artery
+d: The deepest inner hamstring. It bends the knee and helps straighten the hip.
+
+= Gastrocnemius
+parts: Medial head of gastrocnemius; Lateral head of gastrocnemius; Calcaneal tendon
+also: calf, calves, Achilles
+o: Back of both condyles of the femur
+i: Heel bone, through the calcaneal (Achilles) tendon
+n: Tibial nerve (S1–S2)
+sig: tibial S1 S2
+a: Popliteal artery
+d: The two-headed bulge of the calf. It lifts the heel to push you off the ground, and helps bend the knee.
+
+= Soleus
+parts: Soleus muscle; Calcaneal tendon
+also: calf, calves
+o: Upper back of the tibia and fibula
+i: Heel bone, through the calcaneal (Achilles) tendon
+n: Tibial nerve (S1–S2)
+sig: tibial S1 S2
+a: Posterior tibial artery; Fibular artery
+d: Lies flat beneath gastrocnemius and works all day to keep you from tipping forward. It also pumps blood back up the leg.
+
+= Plantaris
+parts: Plantaris muscle
+o: Lateral supracondylar line of the femur
+i: Heel bone, beside the calcaneal tendon
+n: Tibial nerve (S1–S2)
+sig: tibial S1 S2
+a: Popliteal artery
+d: A tiny belly with the longest tendon in the body. It adds little strength, but senses stretch.
+
+= Popliteus
+parts: Popliteus muscle
+o: Lateral condyle of the femur
+i: Upper back of the tibia
+n: Tibial nerve (L4–S1)
+sig: tibial L5 S1
+a: Popliteal artery
+d: The key of the knee. It turns the femur slightly to unlock a straight knee so it can bend.
+
+= Tibialis posterior
+parts: Tibialis posterior muscle
+o: Back of the tibia, fibula and interosseous membrane
+i: Navicular, medial cuneiform, and neighbouring bones of the sole
+n: Tibial nerve (L4–L5)
+sig: tibial L4 L5
+a: Posterior tibial artery; Fibular artery
+d: The deepest calf muscle. It turns the sole inward and holds up the arch of the foot.
+
+= Flexor digitorum longus
+parts: Flexor digitorum longus
+o: Back of the tibia
+i: Tips of toes 2–5
+n: Tibial nerve (S2–S3)
+sig: tibial S1 S2 S3
+a: Posterior tibial artery
+d: Curls the four smaller toes to grip the ground.
+
+= Flexor hallucis longus
+parts: Flexor hallucis longus
+o: Lower back of the fibula
+i: Tip of the big toe
+n: Tibial nerve (S2–S3)
+sig: tibial S1 S2 S3
+a: Fibular artery
+d: Bends the big toe and gives the last push in every step.
+
+= Tibialis anterior
+parts: Tibialis anterior muscle
+also: shin
+o: Outer side of the tibia
+i: Medial cuneiform and base of the first metatarsal
+n: Deep fibular nerve (L4–L5)
+sig: deep-fibular L4 L5
+a: Anterior tibial artery
+d: Pulls the foot up so the toes clear the ground as you walk, and lowers it softly after the heel lands.
+
+= Extensor digitorum longus
+parts: Extensor digitorum longus; Tendon of extensor digitorum longus
+o: Upper tibia and front of the fibula
+i: Middle and distal phalanges of toes 2–5
+n: Deep fibular nerve (L5–S1)
+sig: deep-fibular L5 S1
+a: Anterior tibial artery
+d: Lifts the four smaller toes and helps pull the foot up.
+
+= Extensor hallucis longus
+parts: Extensor hallucis longus
+o: Middle of the front of the fibula
+i: Tip of the big toe
+n: Deep fibular nerve (L5)
+sig: deep-fibular L5
+a: Anterior tibial artery
+d: Lifts the big toe and helps pull the foot up.
+
+= Fibularis tertius
+parts: Fibularis tertius muscle
+also: peroneus
+o: Lower front of the fibula
+i: Base of the fifth metatarsal
+n: Deep fibular nerve (L5–S1)
+sig: deep-fibular L5 S1
+a: Anterior tibial artery
+d: Helps pull the foot up and tilt the sole outward.
+
+= Fibularis longus
+parts: Fibularis longus muscle
+also: peroneus
+o: Head and upper outer side of the fibula
+i: Medial cuneiform and first metatarsal, after crossing the sole
+n: Superficial fibular nerve (L5–S1)
+sig: superficial-fibular L5 S1
+a: Fibular artery
+d: Tilts the sole outward and points the foot. Its tendon crosses under the foot like a stirrup to support the arch.
+
+= Fibularis brevis
+parts: Fibularis brevis muscle
+also: peroneus
+o: Lower outer side of the fibula
+i: Base of the fifth metatarsal
+n: Superficial fibular nerve (L5–S1)
+sig: superficial-fibular L5 S1
+a: Fibular artery
+d: Tilts the sole outward and guards against rolling the ankle.
+
+= Extensor digitorum brevis
+parts: Extensor digitorum brevis
+o: Top of the heel bone
+i: Tendons to toes 2–4
+n: Deep fibular nerve (L5–S1)
+sig: deep-fibular L5 S1
+a: Dorsalis pedis artery
+d: Helps lift the middle toes.
+
+= Extensor hallucis brevis
+parts: Extensor hallucis brevis
+o: Top of the heel bone
+i: Base of the proximal phalanx of the big toe
+n: Deep fibular nerve (L5–S1)
+sig: deep-fibular L5 S1
+a: Dorsalis pedis artery
+d: Helps lift the big toe.
+
+= Abductor hallucis
+parts: Abductor hallucis
+o: Inner side of the heel bone
+i: Base of the proximal phalanx of the big toe
+n: Medial plantar nerve (S1–S3)
+sig: medial-plantar S1 S2 S3
+a: Medial plantar artery
+d: Moves the big toe away from the others and supports the inner arch.
+
+= Flexor digitorum brevis
+parts: Flexor digitorum brevis
+o: Heel bone and plantar aponeurosis
+i: Middle phalanges of toes 2–5
+n: Medial plantar nerve (S1–S3)
+sig: medial-plantar S1 S2 S3
+a: Medial plantar artery; Lateral plantar artery
+d: Bends the four smaller toes at their middle joints.
+
+= Abductor digiti minimi of the foot
+parts: Abductor digiti minimi of foot
+o: Heel bone
+i: Base of the proximal phalanx of the little toe
+n: Lateral plantar nerve (S1–S3)
+sig: lateral-plantar S1 S2 S3
+a: Lateral plantar artery
+d: Moves the little toe outward and supports the outer edge of the foot.
+
+= Quadratus plantae
+parts: Quadratus plantae muscle
+o: Heel bone
+i: Tendon of flexor digitorum longus
+n: Lateral plantar nerve (S1–S3)
+sig: lateral-plantar S1 S2 S3
+a: Lateral plantar artery
+d: Straightens the pull of flexor digitorum longus so the toes curl directly back.
+
+= Lumbricals of the foot
+parts: Lumbrical muscles of foot
+o: Tendons of flexor digitorum longus
+i: Extensor expansions of toes 2–5
+n: Medial and lateral plantar nerves (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: Bend the toes at the ball of the foot while keeping them straight.
+
+= Flexor hallucis brevis
+parts: Medial head of flexor hallucis brevis; Lateral head of flexor hallucis brevis
+o: Cuboid and lateral cuneiform
+i: Base of the proximal phalanx of the big toe
+n: Medial plantar nerve (S1–S2)
+sig: medial-plantar S1 S2
+a: Medial plantar artery
+d: Bends the big toe at the ball of the foot. Its tendons hold the two small sesamoid bones.
+
+= Adductor hallucis
+parts: Oblique head of adductor hallucis; Transverse head of adductor hallucis
+o: Bases of metatarsals 2–4, and ligaments of the outer toes
+i: Base of the proximal phalanx of the big toe
+n: Lateral plantar nerve (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: Draws the big toe toward the others and holds up the front arch of the foot.
+
+= Flexor digiti minimi of the foot
+parts: Flexor digiti minimi of foot
+o: Base of the fifth metatarsal
+i: Base of the proximal phalanx of the little toe
+n: Lateral plantar nerve (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: Bends the little toe.
+
+= Opponens digiti minimi of the foot
+parts: (Opponens digiti minimi muscle of foot)
+o: Base of the fifth metatarsal
+i: Outer side of the fifth metatarsal
+n: Lateral plantar nerve (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: A variable slip that steadies the outer edge of the foot.
+
+= Dorsal interossei of the foot
+parts: Dorsal interossei muscles of foot
+o: Facing sides of neighbouring metatarsals
+i: Proximal phalanges of toes 2–4
+n: Lateral plantar nerve (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: Spread the toes and steady the front of the foot.
+
+= Plantar interossei
+parts: Plantar interossei muscles
+o: Metatarsals 3–5
+i: Proximal phalanges of toes 3–5
+n: Lateral plantar nerve (S2–S3)
+sig: lateral-plantar S2 S3
+a: Lateral plantar artery
+d: Draw the toes together.
