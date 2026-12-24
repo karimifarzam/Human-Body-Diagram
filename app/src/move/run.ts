@@ -1,6 +1,6 @@
 // What a movement asks of the body at each moment: joint angles and the effort of every muscle.
-import type { Bursts, Movement } from './library'
-import { angle, between, place, walk, type Pose } from './pose'
+import type { Bursts, Movement } from './library.ts'
+import { angle, between, place, walk, type Pose } from './pose.ts'
 
 export type Side = 'l' | 'r'
 export type Load = 'none' | 'light' | 'heavy'

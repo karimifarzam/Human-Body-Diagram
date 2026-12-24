@@ -68,7 +68,8 @@ pub struct Engine {
     /// pulse overlay: blood glow, nerve glow
     pub glow: [f32; 2],
     glow_now: [f32; 2],
-    phase: [f32; 2],
+    /// how far along the vessels and nerves the pulses have come, in metres
+    pub phase: [f32; 2],
     pub flow_speed: [f32; 2],
     mem: Vec<Mem>,
     lines: Lines,

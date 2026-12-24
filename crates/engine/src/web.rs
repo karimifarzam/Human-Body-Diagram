@@ -208,6 +208,12 @@ impl Body {
     pub fn speed(&mut self, blood: f32, nerve: f32) {
         self.e.flow_speed = [blood, nerve];
     }
+    /// Hold the nerve signal at a distance along its route, in metres
+    pub fn wave(&mut self, metres: f32) {
+        self.e.phase[1] = metres;
+        self.e.flow_speed[1] = 0.0;
+        self.e.wake();
+    }
     pub fn vitals(&mut self, on: bool, bpm: f32, breaths: f32) {
         (self.e.vitals.on, self.e.vitals.bpm, self.e.vitals.breaths) = (on, bpm, breaths);
         self.e.wake();

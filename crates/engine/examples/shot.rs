@@ -90,7 +90,7 @@ fn main() {
         let (n, s) = (d["n"].as_str().unwrap(), d["s"].as_str().unwrap());
         let side = if d["d"].is_null() { "" } else if (d["d"] == "l") == (p.src == i) { "l" } else { "r" };
         let tag = format!("{n}.{side}");
-        let on = |l: &Vec<String>| l.iter().any(|x| x == s || x == "all" && s != "patch" || x == n || *x == tag);
+        let on = |l: &Vec<String>| l.iter().any(|x| x == s || x == "all" && s != "patch" || x == n || *x == tag || x == "eye" && s == "brain" && p.mat == 15);
         let mut k = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
         if (on(&show) || on(&only)) && !on(&hide) {
             k.solid = 1.0;
@@ -116,6 +116,10 @@ fn main() {
     }
     if num("light", 0.0) > 0.0 {
         e.set_theme(true);
+    }
+    if get("wave").is_some() {
+        e.phase[1] = num("wave", 0.0);
+        e.flow_speed[1] = 0.0;
     }
     if get("bg").is_some() {
         e.backdrop = Some([Vec3::splat(num("bg", 0.0)); 2]);

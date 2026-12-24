@@ -243,7 +243,7 @@ a: Deep femoral artery
 d: The deepest inner hamstring. It bends the knee and helps straighten the hip.
 
 = Gastrocnemius
-parts: Medial head of gastrocnemius; Lateral head of gastrocnemius; Calcaneal tendon
+parts: Medial head of gastrocnemius; Lateral head of gastrocnemius
 also: calf, calves, Achilles
 o: Back of both condyles of the femur
 i: Heel bone, through the calcaneal (Achilles) tendon

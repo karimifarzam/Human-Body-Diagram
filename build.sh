@@ -6,9 +6,8 @@ out=app/src/engine
 build() {
   CARGO_TARGET_DIR=target/$1 cargo build --profile web --target wasm32-unknown-unknown -p engine --no-default-features --features "$1"
   wasm-bindgen --target web --out-dir "$out/$1" --out-name engine "target/$1/wasm32-unknown-unknown/web/engine.wasm"
-  if command -v wasm-opt >/dev/null; then
-    wasm-opt -O3 --all-features "$out/$1/engine_bg.wasm" -o "$out/$1/engine_bg.wasm"
-  fi
+  # binaryen comes with the app's development packages
+  app/node_modules/.bin/wasm-opt -O3 --all-features "$out/$1/engine_bg.wasm" -o "$out/$1/engine_bg.wasm"
 }
 for f in "${@:-webgpu webgl}"; do for k in $f; do build "$k"; done; done
 ls -l "$out"/*/engine_bg.wasm

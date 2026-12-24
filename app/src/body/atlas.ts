@@ -1,0 +1,324 @@
+// The structures of the body as the interface sees them: readable names, sides, layers.
+import { UNITS } from '../move/units.ts'
+
+export type Side = 'l' | 'r'
+
+interface RawPart {
+  n: string
+  s: string
+  m: number
+  g: number
+  c: number[]
+  h: number[]
+  d?: Side
+  x?: number
+  r?: unknown
+  v?: [number, number, number]
+  k?: number
+  o?: [number, number][]
+  b?: string
+  p?: string
+  q?: unknown
+}
+
+export interface Level {
+  file: string
+  bytes: number
+  verts: number
+  indices: number
+  sizes: number[]
+}
+
+export interface Manifest {
+  count: number
+  systems: { key: string; levels: Level[] }[]
+  parts: RawPart[]
+  groups: string[][]
+  dofs: { name: string; min: number; max: number }[]
+  lines: { file: string; points: number; sizes: number[] }
+}
+
+export interface MuscleText {
+  n: string
+  p: number[]
+  also?: string[]
+  o?: string
+  i?: string
+  v?: string
+  r?: [string, ...number[]]
+  a?: [string, number][]
+  d?: string
+}
+
+export interface Content {
+  muscles: MuscleText[]
+  routes: Record<string, { p: number[]; own: number; last: number; tract: number }>
+  also: Record<string, string[]>
+}
+
+/** Something a person can point at or look up. Often one structure on each side; for muscles, all of their heads. */
+export interface Entity {
+  index: number
+  slug: string
+  title: string
+  /** name in the atlas, which also keys the Latin and the description */
+  name: string
+  kind: Kind
+  /** parts on the left, or on the midline */
+  left: number[]
+  /** parts on the right; empty for midline structures */
+  right: number[]
+  muscle?: MuscleText
+  also: string[]
+  /** set when this stands for a whole group, such as the cervical vertebrae */
+  group?: boolean
+  /** missing in some people */
+  variable?: boolean
+  size: number
+}
+
+export type Kind = 'Muscle' | 'Tendon and fascia' | 'Bone' | 'Joint' | 'Artery' | 'Vein' | 'Nerve' | 'Brain and senses' | 'Heart' | 'Organ' | 'Lymph' | 'Skin'
+
+const KINDS: Record<string, Kind> = {
+  muscle: 'Muscle', fascia: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
+}
+
+const FINGERS = ['thumb', 'index finger', 'middle finger', 'ring finger', 'little finger']
+const TOES = ['big toe', 'second toe', 'third toe', 'fourth toe', 'little toe']
+const ORDER = ['first', 'second', 'third', 'fourth', 'fifth']
+const HEADS = new Map(Object.entries(UNITS).filter(([, p]) => p.length === 1).map(([unit, [part]]) => [part, unit]))
+
+/** Atlas name to the words shown on screen */
+export function readable(n: string): string {
+  if (HEADS.has(n)) return HEADS.get(n)!
+  let s = n.replace(/\*/g, '').replace(/\s+/g, ' ').trim()
+  const whole = /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/.exec(s)
+  if (whole) s = whole[1]
+  s = s.replace(/\b(first|second|third|fourth|fifth) finger of (hand|foot)/, (_, k: string, w: string) => (w === 'hand' ? FINGERS : TOES)[ORDER.indexOf(k)])
+  s = s.replace(/ \((Posteroventral part|Middle anterior part|Middle posterior part|Posterior dorsal part|Lateral part)\)/, (_, p: string) => `, ${p.toLowerCase()}`)
+  return s[0].toUpperCase() + s.slice(1)
+}
+
+export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+export class Atlas {
+  readonly entities: Entity[] = []
+  /** entity of every part, or -1 */
+  readonly owner: Int32Array
+  /** side of every part: 0 midline, 1 left, 2 right */
+  readonly sideOf: Uint8Array
+  /** stored part behind every part */
+  readonly source: Int32Array
+  readonly twin: Int32Array
+  readonly system: string[]
+  /** how many muscles deep a part lies: 0 on the surface */
+  readonly layer: Uint8Array
+  readonly layers: number
+  readonly bySlug = new Map<string, Entity>()
+  private byName = new Map<string, Entity>()
+  readonly movers = new Map<string, number[]>()
+  /** muscles attached to a bone, by atlas name */
+  readonly attached = new Map<string, Entity[]>()
+  readonly man: Manifest
+  readonly content: Content
+
+  constructor(man: Manifest, content: Content) {
+    this.man = man
+    this.content = content
+    const { parts, count } = man
+    this.owner = new Int32Array(count).fill(-1)
+    this.sideOf = new Uint8Array(count)
+    this.source = new Int32Array(count)
+    this.twin = new Int32Array(count).fill(-1)
+    this.system = new Array<string>(count)
+    parts.forEach((p, i) => {
+      this.source[i] = i
+      this.system[i] = p.s
+      this.sideOf[i] = p.d === 'l' ? 1 : p.d === 'r' ? 2 : 0
+      if (p.x !== undefined) {
+        this.source[p.x] = i
+        this.system[p.x] = p.s
+        this.twin[i] = p.x
+        this.twin[p.x] = i
+        this.sideOf[i] = 1
+        this.sideOf[p.x] = 2
+      }
+    })
+    // Structures that differ between left and right are stored twice
+    const stored = new Map<string, number[]>()
+    parts.forEach((p, i) => {
+      if (p.s === 'patch') return
+      const k = `${p.s}|${p.n}`
+      if (!stored.has(k)) stored.set(k, [])
+      stored.get(k)!.push(i)
+      if (p.x !== undefined) stored.get(k)!.push(p.x)
+    })
+    for (const ids of stored.values()) {
+      const l = ids.filter((i) => this.sideOf[i] === 1), r = ids.filter((i) => this.sideOf[i] === 2)
+      if (l.length === 1 && r.length === 1) {
+        this.twin[l[0]] = r[0]
+        this.twin[r[0]] = l[0]
+      }
+    }
+
+    const taken = new Set<number>()
+    for (const m of content.muscles) {
+      const names = new Set(m.p.map((i) => parts[i].n))
+      const ids = [...names].flatMap((n) => stored.get(`muscle|${n}`) ?? stored.get(`fascia|${n}`) ?? [])
+      ids.forEach((i) => taken.add(i))
+      this.add(m.n, m.n, 'Muscle', ids, { muscle: m, also: [...(m.also ?? []), ...[...names].map(readable).filter((n) => n !== m.n)] })
+    }
+    for (const [k, ids] of stored) {
+      const n = k.slice(k.indexOf('|') + 1)
+      const s = k.slice(0, k.indexOf('|'))
+      if (ids.some((i) => taken.has(i)) || n === 'Motor branch') continue
+      const tendon = s === 'muscle'
+      this.add(readable(n), n, tendon ? 'Tendon and fascia' : KINDS[s], ids, { also: content.also[n] ?? [], variable: n.startsWith('(') })
+    }
+    // Groups with a few members, such as the lumbar vertebrae or the brachial plexus
+    const members = new Map<string, Set<number>>()
+    parts.forEach((p, i) => {
+      if (p.s === 'patch' || p.s === 'skin' || p.n === 'Motor branch') return
+      for (const g of man.groups[p.g] ?? []) {
+        if (!members.has(g)) members.set(g, new Set())
+        members.get(g)!.add(i)
+        if (p.x !== undefined) members.get(g)!.add(p.x)
+      }
+    })
+    for (const [g, ids] of members) {
+      const owners = new Set([...ids].map((i) => this.owner[i]))
+      if (owners.size < 2 || owners.size > 140 || this.byName.has(g) || /^Regions? |system|^Muscles? of (upper|lower) limb/i.test(g)) continue
+      const kinds = new Map<Kind, number>()
+      for (const o of owners) kinds.set(this.entities[o].kind, (kinds.get(this.entities[o].kind) ?? 0) + 1)
+      const kind = [...kinds].sort((a, b) => b[1] - a[1])[0][0]
+      this.add(readable(g), g, kind, [...ids], { also: content.also[g] ?? [], group: true })
+    }
+
+    this.layer = new Uint8Array(count)
+    this.layers = this.peel()
+    for (const e of this.entities) if (e.muscle?.r) {
+      const k = e.muscle.r[0]
+      if (!this.movers.has(k)) this.movers.set(k, [])
+      this.movers.get(k)!.push(e.index)
+    }
+    for (const p of parts) {
+      if (p.s !== 'patch' || !p.b) continue
+      const bone = p.b.replace(/\.[lr]$/, '')
+      const m = this.muscleNamed(p.n)
+      if (!m) continue
+      if (!this.attached.has(bone)) this.attached.set(bone, [])
+      const list = this.attached.get(bone)!
+      if (!list.includes(m)) list.push(m)
+    }
+  }
+
+  private add(title: string, name: string, kind: Kind, ids: number[], more: Partial<Entity>) {
+    let slug = slugOf(title)
+    if (this.bySlug.has(slug)) slug += '-' + slugOf(kind)
+    const size = Math.max(0, ...ids.map((i) => Math.hypot(...this.raw(i).h)))
+    const e: Entity = {
+      index: this.entities.length, slug, title, name, kind, also: [], size,
+      left: ids.filter((i) => this.sideOf[i] !== 2), right: ids.filter((i) => this.sideOf[i] === 2), ...more,
+    }
+    this.entities.push(e)
+    this.bySlug.set(slug, e)
+    if (!this.byName.has(name)) this.byName.set(name, e)
+    if (!e.group) for (const i of ids) this.owner[i] = e.index
+  }
+
+  raw(i: number): RawPart {
+    return this.man.parts[this.source[i]]
+  }
+
+  /** By atlas name, muscle name or group name */
+  named(n: string): Entity | undefined {
+    return this.byName.get(n) ?? this.bySlug.get(slugOf(n))
+  }
+
+  private muscleNamed(n: string): Entity | undefined {
+    const i = this.man.parts.findIndex((p) => p.s === 'muscle' && (p.n === n || n.includes(p.n)))
+    return i >= 0 ? this.entities[this.owner[i]] : this.named(n)
+  }
+
+  of(part: number): Entity | undefined {
+    return this.entities[this.owner[part]]
+  }
+
+  paired(e: Entity): boolean {
+    return e.right.length > 0 && e.left.some((i) => this.sideOf[i] === 1)
+  }
+
+  /** Parts of an entity on one side, or both */
+  ids(e: Entity, side: Side | 'both'): number[] {
+    if (!this.paired(e)) return [...e.left, ...e.right]
+    if (side === 'both') return [...e.left, ...e.right]
+    return side === 'l' ? e.left : [...e.left.filter((i) => this.sideOf[i] === 0), ...e.right]
+  }
+
+  /** Muscles lying over an entity, largest share first */
+  over(e: Entity): Entity[] {
+    const share = new Map<number, number>()
+    for (const i of e.left) for (const [o, f] of this.raw(i).o ?? []) {
+      const w = this.owner[o]
+      if (w >= 0 && w !== e.index && f > 0.12 && this.system[o] !== 'skin') share.set(w, Math.max(share.get(w) ?? 0, f))
+    }
+    return [...share].sort((a, b) => b[1] - a[1]).map(([w]) => this.entities[w])
+  }
+
+  /** 0 in full view, 1 completely hidden by what lies over it */
+  cover(e: Entity): number {
+    let a = 0, b = 0
+    for (const i of e.left) {
+      const w = Math.hypot(...this.raw(i).h) ** 2
+      a += (this.raw(i).k ?? 0) * w
+      b += w
+    }
+    return b ? a / b : 0
+  }
+
+  /** Direction from which an entity is seen best: yaw and pitch in radians */
+  view(e: Entity, side: Side | 'both'): [number, number] {
+    let [x, y, z] = [0, 0, 0]
+    for (const i of e.left) {
+      const v = this.raw(i).v
+      if (!v) continue
+      const w = Math.hypot(...this.raw(i).h)
+      x += v[0] * w
+      y += v[1] * w
+      z += v[2] * w
+    }
+    if (side === 'r') x = -x
+    if (side === 'both') x *= 0.35
+    const l = Math.hypot(x, y, z)
+    if (l < 1e-6) return [0.4, 0.05]
+    return [Math.atan2(x, z), Math.max(-0.5, Math.min(0.6, Math.asin(y / l)))]
+  }
+
+  /** Depth of each muscle: one more than the deepest muscle that covers a good part of it. */
+  private peel(): number {
+    const parts = this.man.parts
+    const memo = new Map<number, number>()
+    const depth = (i: number, seen: Set<number>): number => {
+      if (memo.has(i)) return memo.get(i)!
+      if (seen.has(i)) return 0
+      seen.add(i)
+      let d = 0
+      for (const [o, f] of parts[i].o ?? []) {
+        const s = this.source[o]
+        if (parts[s].s === 'muscle' && f > 0.3 && s !== i) d = Math.max(d, 1 + depth(s, seen))
+      }
+      seen.delete(i)
+      memo.set(i, d)
+      return d
+    }
+    let top = 0
+    parts.forEach((p, i) => {
+      if (p.s !== 'muscle' && p.s !== 'fascia') return
+      const d = Math.min(5, depth(i, new Set()))
+      this.layer[i] = d
+      if (p.x !== undefined) this.layer[p.x] = d
+      top = Math.max(top, d)
+    })
+    return top + 1
+  }
+}

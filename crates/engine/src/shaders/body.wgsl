@@ -305,8 +305,9 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   var k = 0.0;
   let kind = u32(c.a + 0.5);
   if (kind == 6u) {
-    // Action potentials: short bright volleys with a refractory tail
-    let x = fract((F.pulse.y - tau) / 0.34);
+    // Action potentials: short bright volleys with a refractory tail, or one that is being followed
+    let u = (F.pulse.y - tau) / 0.34;
+    let x = select(fract(u), u, F.pulse.w > 1.0);
     k = (exp(-pow((x - 0.06) / 0.030, 2.0)) + 0.18 * exp(-max(x - 0.06, 0.0) * 9.0) * step(0.06, x)) * F.pulse.w * v.aux.x;
     let hot = clamp(k * 0.8, 0.0, 1.0);
     let line = select(0.0, 0.10, F.pulse.w > 1.0) * v.aux.x;
