@@ -19,7 +19,6 @@ pub struct Bvh {
 
 pub struct Hit {
     pub t: f32,
-    pub prim: u32,
 }
 
 impl Bvh {
@@ -100,7 +99,7 @@ impl Bvh {
                     if let Some(t) = isect(&self.tri[k as usize], o, d) {
                         if t < best {
                             best = t;
-                            hit = Some(Hit { t, prim: self.prim[k as usize] });
+                            hit = Some(Hit { t });
                         }
                     }
                 }

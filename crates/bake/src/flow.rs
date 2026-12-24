@@ -88,7 +88,7 @@ fn find(u: &mut [usize], mut i: usize) -> usize {
 pub fn solve(parts: &mut [Part], rg: &Rig) {
     let mut lines: Vec<Line> = vec![];
     for (i, p) in parts.iter().enumerate() {
-        if !p.lines.is_empty() && ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
+        if !p.lines.is_empty() && p.name != TWIG && ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
             let g = group(p);
             lines.extend(p.lines.iter().filter(|l| l.len() > 1).map(|l| Line { part: i, group: g, pts: l.clone() }));
         }
@@ -118,7 +118,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
         let mut uf: Vec<usize> = (0..lines.len()).collect();
         let mut wide = vec![];
         for (gap, a, e, b, at) in cand {
-            if gap > 0.06 {
+            if gap > 0.030 {
                 break;
             }
             let (x, y) = (find(&mut uf, a), find(&mut uf, b));
@@ -295,7 +295,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     }
     // Renumber to the concatenated order the writer uses
     for p in parts.iter_mut() {
-        if ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
+        if p.name != TWIG && ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
             p.lines.clear();
         }
     }
@@ -325,7 +325,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
         }
         parts[lines[i].part].lines.push(l);
     }
-    for p in parts.iter_mut().filter(|p| p.sys == sys("organ")) {
+    for p in parts.iter_mut().filter(|p| p.sys == sys("organ") || p.name == TWIG) {
         for l in &mut p.lines {
             l.iter_mut().for_each(|q| q.up = -1);
         }
@@ -346,6 +346,84 @@ fn blend(a: &Skin, b: &Skin, f: f32) -> Skin {
         }
     }
     crate::top4(v)
+}
+
+/// The last centimetres from a named nerve into a muscle. The client reshapes this line for
+/// whichever muscle is being shown.
+pub const TWIG: &str = "Motor branch";
+
+/// Nerves the source atlas lacks, laid along their textbook course over landmarks that it has.
+pub fn supplement(parts: &mut Vec<Part>) {
+    let flip = |s: f32| Vec3::new(s, 1.0, 1.0);
+    if let Some(p) = parts.iter_mut().find(|p| p.name == "Cauda equina") {
+        // drawn with its right half only
+        let twin: Vec<Vec<Pt>> = p.lines.iter().filter(|l| l.iter().any(|q| q.p.x.abs() > 0.008)).map(|l| l.iter().map(|q| Pt { p: q.p * flip(-1.0), ..*q }).collect()).collect();
+        p.lines.extend(twin);
+    }
+    let mesh = |n: &str| parts.iter().find(|p| p.name == n && p.side != "r" && p.sys == sys("muscle")).map(|p| p.pos.clone()).unwrap_or_default();
+    let line = |v: &[Vec3], r: f32| -> Vec<Pt> { thin(&smooth_path(v, 0.004).into_iter().map(|p| Pt { p, r, ..Default::default() }).collect::<Vec<_>>(), 0.00014) };
+    let mut roots: Vec<Vec3> = parts
+        .iter()
+        .find(|p| p.name == "Anterior root of spinal nerve")
+        .map(|p| p.lines.iter().map(|l| if l[0].p.x > l[l.len() - 1].p.x { l[0].p } else { l[l.len() - 1].p }).collect())
+        .unwrap_or_default();
+    roots.sort_by(|a, b| b.y.total_cmp(&a.y));
+    let (c3, c4, c5) = (roots[1], roots[2], roots[3]);
+    let scal = mesh("Scalenus anterior muscle");
+    let front = |v: &[Vec3], y: f32| {
+        let s: Vec<Vec3> = v.iter().copied().filter(|p| (p.y - y).abs() < 0.005).collect();
+        let x = s.iter().map(|p| p.x).sum::<f32>() / s.len().max(1) as f32;
+        Vec3::new(x, y, s.iter().map(|p| p.z).fold(f32::MIN, f32::max) + 0.0015)
+    };
+    let heart: Vec<Vec3> = parts.iter().filter(|p| p.sys == sys("heart")).flat_map(|p| p.pos.iter().copied()).collect();
+    let dome = mesh("Diaphragm");
+    let mut made: Vec<(&str, &str, bool, Vec<Vec<Pt>>)> = vec![];
+    for (side, s) in [("l", 1.0f32), ("r", -1.0)] {
+        let (a, b, c) = (front(&scal, 1.478), front(&scal, 1.452), front(&scal, 1.428) - Vec3::X * 0.008);
+        let mut v = vec![c4 * flip(s), a * flip(s), b * flip(s), c * flip(s), Vec3::new(s * 0.036, 1.392, 0.008), Vec3::new(s * 0.040, 1.362, 0.012)];
+        let mut y = 1.335;
+        while y > 1.236 {
+            // along the side of the heart, just outside it
+            let e = heart.iter().filter(|p| (p.y - y).abs() < 0.006 && p.z > 0.0 && p.z < 0.045).map(|p| p.x * s).fold(0.028, f32::max);
+            v.push(Vec3::new(s * (e + 0.004), y, 0.022));
+            y -= 0.024;
+        }
+        let last = *v.last().unwrap();
+        let top = |x: f32, z: f32| dome.iter().filter(|p| (p.x - x).abs() < 0.010 && (p.z - z).abs() < 0.010).map(|p| p.y).fold(f32::MIN, f32::max);
+        let land = Vec3::new(last.x, top(last.x, 0.022).min(1.24) + 0.001, 0.022);
+        v.push(land);
+        let mut l = vec![line(&v, 0.0006), line(&[c3 * flip(s), (a + Vec3::Y * 0.006) * flip(s)], 0.0004), line(&[c5 * flip(s), b.lerp(a, 0.4) * flip(s)], 0.0004)];
+        for (dx, dz) in [(0.028, 0.012), (0.012, 0.040), (0.018, -0.036)] {
+            let run: Vec<Vec3> = (0..=5).map(|k| { let t = k as f32 / 5.0; let (x, z) = (land.x + s * dx * t, land.z + dz * t); let y = top(x, z); Vec3::new(x, if k == 0 || y < 1.0 { land.y } else { y + 0.001 }, z) }).collect();
+            l.push(line(&run, 0.00035));
+        }
+        made.push(("Phrenic nerve", side, false, l));
+    }
+    let glut = mesh("Gluteus maximus muscle");
+    let sci = parts.iter().find(|p| p.name == "Sciatic nerve").map(|p| p.lines.iter().flatten().map(|q| q.p).min_by(|a, b| (a.y - 0.902).abs().total_cmp(&(b.y - 0.902).abs())).unwrap());
+    if let Some(a) = sci {
+        // the deep face of gluteus maximus looks forward
+        let deep = |x: f32, y: f32| Vec3::new(x, y, glut.iter().filter(|p| (p.x - x).abs() < 0.008 && (p.y - y).abs() < 0.008).map(|p| p.z).fold(f32::MIN, f32::max).clamp(-0.09, -0.02) - 0.003);
+        let hub = a.lerp(deep(a.x + 0.010, a.y - 0.020), 0.72);
+        let mut l = vec![line(&[a, a.lerp(hub, 0.5) - Vec3::Z * 0.002, hub], 0.0006)];
+        for (x, y) in [(0.090, 0.900), (0.098, 0.850), (0.078, 0.812), (0.050, 0.835)] {
+            let e = deep(x, y);
+            l.push(line(&[hub, hub.lerp(e, 0.5) + Vec3::Z * 0.001, e], 0.0004));
+        }
+        made.push(("Inferior gluteal nerve", "l", true, l));
+    }
+    let lev = mesh("Levator scapulae");
+    let core = |y: f32| {
+        let v: Vec<Vec3> = lev.iter().copied().filter(|p| (p.y - y).abs() < 0.005).collect();
+        v.iter().sum::<Vec3>() / v.len().max(1) as f32
+    };
+    let (e3, e4) = (core(1.482), core(1.468));
+    made.push(("Muscular branches of cervical plexus", "l", true, vec![line(&[c3, c3.lerp(e3, 0.5) + Vec3::new(0.004, 0.0, 0.004), e3], 0.0004), line(&[c4, c4.lerp(e4, 0.5) + Vec3::new(0.004, 0.0, 0.004), e4], 0.0004)]));
+    made.push((TWIG, "l", true, vec![(0..24).map(|k| Pt { p: Vec3::new(0.0005, 1.10 + 0.001 * k as f32, -0.030), r: 0.0005, up: -1, ..Default::default() }).collect()]));
+    for (name, side, mirrored, lines) in made {
+        println!("  added {name} {side}: {} lines, {} points", lines.len(), lines.iter().map(|l| l.len()).sum::<usize>());
+        parts.push(Part { name: name.into(), side: side.into(), path: vec!["Peripheral nervous system".into()], sys: sys("nerve"), mat: mat::NERVE, mirrored, lines, ..Default::default() });
+    }
 }
 
 /// The descending motor pathway to one side of the body: motor cortex of the opposite

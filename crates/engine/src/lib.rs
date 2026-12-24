@@ -97,7 +97,6 @@ pub struct Engine {
     /// which vessels and nerves carry the pulse overlay
     lit: Vec<f32>,
     pub vitals: body::Vitals,
-    heart_centre: Vec3,
     asleep: bool,
 }
 
@@ -132,7 +131,6 @@ impl Engine {
             muscles: vec![],
             lit: vec![1.0; n],
             vitals: Default::default(),
-            heart_centre: Vec3::ZERO,
             asleep: false,
             rig,
             cam: Camera::new(),
@@ -171,8 +169,6 @@ impl Engine {
         for k in 0..e.muscles.len() {
             e.muscles[k].1 = e.belly(e.muscles[k].0).max(1e-3);
         }
-        let valves: Vec<Vec3> = e.atlas.man.parts.iter().filter(|p| p.n.contains("leaflet")).map(|p| p.c.into()).collect();
-        e.heart_centre = valves.iter().sum::<Vec3>() / valves.len().max(1) as f32;
         e.vitals = body::Vitals::new(&e);
         e
     }
@@ -235,7 +231,7 @@ impl Engine {
         let d = &self.atlas.man.lines;
         self.lines = Lines::decode(bytes, d, self.lo, self.ext);
         let nodes: Vec<f32> = self.lines.nodes.iter().map(|n| n.tau).collect();
-        let mesh = self.lines.mesh(self.lo, self.ext, d.tau_max, &|_| 1.0, &|k| nodes[k]);
+        let mesh = self.lines.mesh(self.lo, self.ext, d.tau_max, &|_| 1.0, &|k| nodes[k], false);
         let s = self.atlas.keys.len() - 1;
         self.gpu.alloc_system(s, mesh.a.len(), mesh.idx.len());
         self.gpu.write_vertices(s, 0, [bytemuck::cast_slice(&mesh.a), bytemuck::cast_slice(&mesh.b), bytemuck::cast_slice(&mesh.c), bytemuck::cast_slice(&mesh.d)]);
@@ -621,6 +617,7 @@ impl Engine {
             bg0: bg0.extend(self.jitter.x),
             bg1: bg1.extend(self.jitter.y),
             pulse: Vec4::ZERO,
+            beat: self.vitals.beat_uniform(),
         }
     }
 

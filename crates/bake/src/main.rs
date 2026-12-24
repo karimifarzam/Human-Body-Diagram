@@ -96,13 +96,28 @@ fn main() {
     let t0 = Instant::now();
     let lap = |s: &str| println!("{:6.1}s  {s}", t0.elapsed().as_secs_f32());
 
-    let raw: RawFile = serde_json::from_slice(&std::fs::read(format!("{dir}/raw.json")).unwrap()).unwrap();
+    let mut raw: RawFile = serde_json::from_slice(&std::fs::read(format!("{dir}/raw.json")).unwrap()).unwrap();
     let verts = read_f32(&format!("{dir}/verts.f32"));
     let tris = read_u32(&format!("{dir}/tris.u32"));
     let tmat = std::fs::read(format!("{dir}/tmat.u8")).unwrap();
     let curves = read_f32(&format!("{dir}/curves.f32"));
     let vat = |i: usize| Vec3::new(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]);
     let cat = |i: usize| (Vec3::new(curves[i * 4], curves[i * 4 + 1], curves[i * 4 + 2]), curves[i * 4 + 3]);
+
+    // ---- A few one-sided structures reached us without their side ----
+    let mid_x = |r: &Raw| if r.kind == "mesh" { (0..r.v[1]).map(|k| vat(r.v[0] + k).x).sum::<f32>() / r.v[1].max(1) as f32 } else { let v: Vec<f32> = r.splines.iter().flat_map(|s| (0..s[1]).map(|k| cat(s[0] + k).0.x)).collect(); v.iter().sum::<f32>() / v.len().max(1) as f32 };
+    let sides: HashSet<(String, String, String, String)> = raw.structures.iter().map(|r| (r.sys.clone(), r.name.clone(), r.patch.clone().unwrap_or_default(), r.side.clone())).collect();
+    raw.structures.retain_mut(|r| {
+        let has = |s: &str| sides.contains(&(r.sys.clone(), r.name.clone(), r.patch.clone().unwrap_or_default(), s.to_string()));
+        if !r.side.is_empty() || !(has("l") || has("r")) || mid_x(r).abs() < 0.012 {
+            return true;
+        }
+        let s = if mid_x(r) > 0.0 { "l" } else { "r" };
+        println!("  {} has no side: {}", r.name, if has(s) { "dropped, a sided copy exists".into() } else { format!("taken as {s}") });
+        let keep = !has(s);
+        r.side = s.into();
+        keep
+    });
 
     // ---- Pair left and right; keep one copy when they mirror exactly ----
     let mut key: HashMap<(String, String, String, String), usize> = HashMap::new();
@@ -178,6 +193,7 @@ fn main() {
         let adj = geom::Adj::new(p.pos.len(), &p.tri);
         let (c, n) = geom::components(&adj);
         geom::orient(&p.pos, &mut p.tri, &c, n);
+        geom::face_out(&p.pos, &mut p.tri, &c, n);
         p.nrm = geom::normals(&p.pos, &p.tri);
         if p.mat == mat::MUSCLE || p.mat == mat::HEART {
             geom::smooth(&mut p.mask, &adj, 5);
@@ -266,6 +282,7 @@ fn main() {
     }
     lap("fibre fields");
     parts.par_iter_mut().for_each(|p| p.lines.iter_mut().for_each(|l| *l = flow::thin(l, 0.00014)));
+    flow::supplement(&mut parts);
     flow::motor_pathway(&mut parts, &rg);
     ts.resize(parts.len(), vec![]);
     parts.par_iter_mut().zip(&ts).for_each(|(p, t)| weights(p, t, &rg, &jb));
@@ -868,7 +885,7 @@ fn lods(p: &mut Part) {
     }
 }
 
-fn hemi(i: usize, n: usize) -> Vec3 {
+pub fn hemi(i: usize, n: usize) -> Vec3 {
     let u = (i as f32 + 0.5) / n as f32;
     let a = i as f32 * 2.399_963_2;
     let r = u.sqrt();

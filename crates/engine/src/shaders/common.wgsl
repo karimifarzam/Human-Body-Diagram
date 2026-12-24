@@ -15,6 +15,7 @@ struct Frame {
   bg0: vec4f,
   bg1: vec4f,
   pulse: vec4f,            // x phase of the pulse wave (m), y nerve phase (m), z blood glow, w nerve glow
+  beat: array<vec4f, 2>,   // heart: (centre of its valves, ventricles), (long axis / length, atria)
 }
 
 const PI = 3.14159265;

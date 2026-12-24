@@ -30,8 +30,11 @@ pub struct Vitals {
     pub breaths: f32,
     pub beat: f32,
     pub breath: f32,
-    ventricle: Vec<usize>,
-    atrium: Vec<usize>,
+    /// centre of the valves, long axis over its length, and how far each half has squeezed
+    base: Vec3,
+    axis: Vec3,
+    squeeze: [f32; 2],
+    heart: Vec<usize>,
     lung: Vec<usize>,
     breathe: Option<usize>,
 }
@@ -44,16 +47,32 @@ impl Vitals {
                 d.s == sys && w.iter().any(|w| d.n.contains(w))
             }).collect::<Vec<_>>()
         };
+        let mean = |v: &[usize]| v.iter().map(|&i| e.atlas.parts[i].centre).sum::<Vec3>() / v.len().max(1) as f32;
+        let base = mean(&find(&["atrioventricular valve"], "heart"));
+        // The apex lies at the far corner of the left ventricle: left, down and forward
+        let apex = find(&["Left ventricle"], "heart").first().map_or(base - Vec3::Y * 0.08, |&i| e.atlas.parts[i].centre + e.atlas.parts[i].half * Vec3::new(0.85, -0.9, 0.55));
+        let axis = (apex - base) / (apex - base).length_squared();
+        let mut heart = find(&[""], "heart");
+        for sys in ["artery", "vein"] {
+            heart.extend(find(&["coronary", "interventricular", "Coronary", "Circumflex artery of heart", "cardiac vein", "Inferior vein of left ventricle"], sys));
+        }
         Vitals {
             on: false,
             bpm: 62.0,
             breaths: 14.0,
-            ventricle: find(&["entricle"], "heart"),
-            atrium: find(&["atrium"], "heart"),
+            heart,
+            base,
+            axis,
             lung: find(&["lobe of right lung", "lobe of left lung"], "organ"),
             breathe: e.rig.dof("breathe"),
             ..Default::default()
         }
+    }
+}
+
+impl Vitals {
+    pub fn beat_uniform(&self) -> [glam::Vec4; 2] {
+        [self.base.extend(self.squeeze[0]), self.axis.extend(self.squeeze[1])]
     }
 }
 
@@ -70,12 +89,9 @@ impl Engine {
             v.breath = 0.0;
         }
         if was {
-            let centre = self.heart_centre;
-            for (list, f, k) in [(&v.ventricle, ventricles(v.beat), 0.13), (&v.atrium, atria(v.beat), 0.10)] {
-                for &i in list {
-                    self.drive[i][2] = 1.0 - k * f;
-                    self.pivot[i] = centre;
-                }
+            v.squeeze = [ventricles(v.beat), atria(v.beat)];
+            for &i in &v.heart {
+                self.drive[i][2] = if v.on { -1.0 } else { 1.0 };
             }
             // Inhale a little faster than exhale
             let b = v.breath;
@@ -242,54 +258,203 @@ impl Engine {
         (best < f32::MAX).then_some(best)
     }
 
-    /// Light one route from the motor cortex through `nerves` to `muscle`. Returns the route from
-    /// brain to muscle as world points with the distance travelled, or nothing if no nerve reaches it.
-    pub fn signal(&mut self, nerves: &[usize], muscle: usize, start: usize) -> Vec<[f32; 4]> {
+    /// Spinal roots in order from C2, as (line, node at the cord, node at the foramen)
+    fn roots(&self) -> Vec<(usize, usize, usize)> {
+        let named = |n: &str| self.atlas.man.parts.iter().position(|p| p.n == n);
+        let mut out = vec![];
+        for name in ["Anterior root of spinal nerve", "Cauda equina"] {
+            let Some(p) = named(name) else { continue };
+            let mut v: Vec<(usize, usize, usize)> = self.lines.lines.iter().enumerate().filter(|(_, l)| l.part == p).map(|(i, l)| {
+                let (a, b) = (l.first, l.first + l.len - 1);
+                if self.lines.nodes[a].p.x.abs() < self.lines.nodes[b].p.x.abs() { (i, a, b) } else { (i, b, a) }
+            }).filter(|r| self.lines.nodes[r.1].p.x.abs() < 0.004 && self.lines.nodes[r.2].p.x > 0.008).collect();
+            v.sort_by(|a, b| self.lines.nodes[b.2].p.y.total_cmp(&self.lines.nodes[a.2].p.y));
+            out.extend(v);
+        }
+        out
+    }
+
+    /// Light one route from the motor cortex to `muscle`.
+    ///
+    /// `nerves` are the parts the route may use; the first `last` of them may give off the final
+    /// branch, and 0 means the first nerve itself ends in the muscle. `segments` counts cord segments from C1 = 0; empty for cranial nerves. `tract` is the
+    /// place on the motor map: 0 leg, 1 arm, 2 face. Returns x, y, z, distance and part per point.
+    pub fn signal(&mut self, nerves: &[usize], last: usize, segments: &[usize], muscle: usize, tract: usize) -> Vec<[f32; 5]> {
+        let man = &self.atlas.man.parts;
         let flip = self.atlas.parts[muscle].src != muscle;
         let src = self.atlas.parts[muscle].src;
-        let belly: Vec<Vec3> = self.atlas.man.parts[src].q.iter().map(|s| Vec3::new(s.0, s.1, s.2)).collect();
-        let belly = if belly.is_empty() { vec![self.atlas.parts[src].centre] } else { belly };
+        let nodes = &self.lines.nodes;
         let own: Vec<usize> = nerves.iter().map(|&n| self.atlas.parts[n].src).collect();
-        let mut best = (f32::MAX, usize::MAX);
-        for l in self.lines.lines.iter().filter(|l| own.contains(&l.part)) {
-            for k in l.first..l.first + l.len {
-                let n = &self.lines.nodes[k];
-                // Prefer the middle of the belly, where motor points lie
-                let d = belly.iter().enumerate().map(|(i, b)| b.distance(n.p) + 0.02 * (i as f32 / (belly.len().max(2) - 1) as f32 - 0.4).abs()).fold(f32::MAX, f32::min);
-                if d < best.0 {
-                    best = (d, k);
+        let roots = self.roots();
+        let cauda = man.iter().position(|p| p.n == "Cauda equina").and_then(|c| self.lines.lines.iter().position(|l| l.part == c && nodes[l.first].p.distance(nodes[l.first + l.len - 1].p) > 0.15));
+        let segs: Vec<_> = segments.iter().filter_map(|&s| roots.get(s.max(1) - 1).copied()).collect();
+        // Lines on offer: named nerves, the roots of these segments, and the long strand below the cord
+        let mut use_: Vec<usize> = (0..self.lines.lines.len()).filter(|&i| own.contains(&self.lines.lines[i].part)).collect();
+        use_.extend(segs.iter().map(|r| r.0));
+        let low = segments.iter().any(|&s| s >= 22);
+        let axis = if low { cauda } else { None };
+        use_.extend(axis);
+        if use_.is_empty() {
+            return vec![];
+        }
+        let mut base = vec![0];
+        for &l in &use_ {
+            base.push(base.last().unwrap() + self.lines.lines[l].len);
+        }
+        let n = *base.last().unwrap();
+        let mut node = vec![0; n];
+        let mut adj: Vec<Vec<(usize, f32)>> = vec![vec![]; n];
+        for (k, &l) in use_.iter().enumerate() {
+            let l = &self.lines.lines[l];
+            for i in 0..l.len {
+                node[base[k] + i] = l.first + i;
+                if i > 0 {
+                    let d = nodes[l.first + i].p.distance(nodes[l.first + i - 1].p);
+                    adj[base[k] + i].push((base[k] + i - 1, d));
+                    adj[base[k] + i - 1].push((base[k] + i, d));
                 }
             }
         }
-        if best.1 == usize::MAX {
+        for k in 0..use_.len() {
+            for e in [base[k], base[k + 1] - 1] {
+                let p = nodes[node[e]].p;
+                for m in (0..use_.len()).filter(|&m| m != k) {
+                    let (is, to) = (Some(use_[k]) == axis, Some(use_[m]) == axis);
+                    if is || to && !segs.iter().any(|r| r.0 == use_[k]) {
+                        continue;
+                    }
+                    let (mut d, mut at) = (f32::MAX, 0);
+                    for i in base[m]..base[m + 1] {
+                        let x = nodes[node[i]].p.distance(p);
+                        if x < d {
+                            (d, at) = (x, i);
+                        }
+                    }
+                    if d < 0.075 {
+                        adj[e].push((at, d * 3.0 + 0.001));
+                        adj[at].push((e, d * 3.0 + 0.001));
+                    }
+                }
+            }
+        }
+        let lines = &self.lines.lines;
+        let strand = man.iter().position(|p| p.n == "Corticospinal tract").and_then(|t| lines.iter().filter(|l| l.part == t).nth(tract));
+        let cord_end = strand.map_or(1.06, |l| nodes[l.first + l.len - 1].p.y);
+        let mut dist = vec![f32::MAX; n];
+        let mut from = vec![usize::MAX; n];
+        let mut heap = std::collections::BinaryHeap::new();
+        let mut start = |i: usize, d: f32, dist: &mut Vec<f32>| {
+            dist[i] = d;
+            heap.push((std::cmp::Reverse((d * 1e6) as u64), i));
+        };
+        if segs.is_empty() {
+            // Cranial nerves leave the brainstem: the end nearest its midline
+            let stem = man.iter().find(|p| p.n == "Pyramid of medulla oblongata").map_or(Vec3::new(0.0, 1.57, 0.0), |p| Vec3::new(0.004, p.c[1], p.c[2]));
+            let i = (0..n).min_by(|&a, &b| nodes[node[a]].p.distance(stem).total_cmp(&nodes[node[b]].p.distance(stem))).unwrap();
+            start(i, 0.0, &mut dist);
+        } else if let Some(a) = axis {
+            let k = use_.iter().position(|&x| x == a).unwrap();
+            let i = (base[k]..base[k + 1]).min_by(|&a, &b| (nodes[node[a]].p.y - cord_end - 0.03).abs().total_cmp(&(nodes[node[b]].p.y - cord_end - 0.03).abs())).unwrap();
+            start(i, 0.0, &mut dist);
+        }
+        for r in segs.iter().filter(|r| Some(r.0) != axis && !roots[21.min(roots.len())..].iter().any(|x| x.0 == r.0)) {
+            let i = (0..n).find(|&i| node[i] == r.1).unwrap();
+            start(i, 0.0, &mut dist);
+        }
+        while let Some((std::cmp::Reverse(d), i)) = heap.pop() {
+            if d as f32 / 1e6 > dist[i] + 1e-5 {
+                continue;
+            }
+            for &(j, w) in &adj[i] {
+                if dist[i] + w < dist[j] {
+                    dist[j] = dist[i] + w;
+                    from[j] = i;
+                    heap.push((std::cmp::Reverse((dist[j] * 1e6) as u64), j));
+                }
+            }
+        }
+        // Where the nerve gives off the branch to this muscle, preferring the middle of the belly
+        let q = &man[src].q;
+        let belly: Vec<Vec3> = q.iter().map(|s| Vec3::new(s.0, s.1, s.2)).collect();
+        let belly = if belly.is_empty() { vec![self.atlas.parts[src].centre] } else { belly };
+        let give: Vec<usize> = own[..last.clamp(1, own.len())].to_vec();
+        let mut best = (f32::MAX, 0, 0);
+        if last == 0 {
+            // This nerve already ends inside its muscle
+            for i in (0..n).filter(|&i| dist[i] < f32::MAX && lines.iter().any(|l| l.part == own[0] && node[i] >= l.first && node[i] < l.first + l.len)) {
+                if -dist[i] < best.0 {
+                    best = (-dist[i], i, 0);
+                }
+            }
+        }
+        for i in 0..if last == 0 { 0 } else { n } {
+            if dist[i] == f32::MAX || !lines.iter().any(|l| give.contains(&l.part) && node[i] >= l.first && node[i] < l.first + l.len) {
+                continue;
+            }
+            for (b, p) in belly.iter().enumerate() {
+                let off = (b as f32 / (belly.len().max(2) - 1) as f32 - 0.42).abs();
+                let c = p.distance(nodes[node[i]].p) + 0.06 * off * off * 4.0;
+                if c < best.0 {
+                    best = (c, i, b);
+                }
+            }
+        }
+        if best.0 == f32::MAX {
             return vec![];
         }
         let mut path = vec![];
-        let mut k = best.1;
-        while k != usize::MAX && path.len() < 4000 {
-            path.push(k);
-            k = self.lines.nodes[k].up;
+        let mut i = best.1;
+        while i != usize::MAX {
+            path.push(node[i]);
+            i = from[i];
         }
-        let root = self.lines.nodes[*path.last().unwrap()].p;
         // Inside the cord and brain the signal follows the corticospinal tract
-        let tract = self.atlas.man.parts.iter().position(|p| p.n == "Corticospinal tract");
-        if let Some(l) = tract.and_then(|t| self.lines.lines.iter().filter(|l| l.part == t).nth(start)) {
+        let root = nodes[*path.last().unwrap()].p;
+        if let Some(l) = strand {
             let mut at = (f32::MAX, l.first);
             for k in l.first..l.first + l.len {
-                let d = (self.lines.nodes[k].p.y - (root.y + 0.012)).abs() + if self.lines.nodes[k].p.x < 0.0 { 0.05 } else { 0.0 };
+                let p = nodes[k].p;
+                let d = (p.y - (root.y + 0.010)).abs() + if p.x < 0.0 && !segs.is_empty() { 0.05 } else { 0.0 };
                 if d < at.0 {
                     at = (d, k);
                 }
             }
-            let mut k = at.1;
-            while k != usize::MAX && path.len() < 6000 {
-                path.push(k);
-                k = self.lines.nodes[k].up;
-            }
+            // each strand is stored from the cortex down
+            path.extend((l.first..=at.1).rev());
         }
         path.reverse();
+        // The last branch, leaving along the nerve and entering the belly
+        let twig = man.iter().position(|p| p.n == "Motor branch").and_then(|t| lines.iter().find(|l| l.part == t)).map(|l| (l.part, l.first, l.len));
+        if let Some((part, first, len)) = twig.filter(|_| last > 0) {
+            let g = nodes[*path.last().unwrap()];
+            let before = path.iter().rev().map(|&k| nodes[k].p).find(|p| p.distance(g.p) > 0.004).unwrap_or(g.p);
+            let (a, e) = (g.p, belly[best.2]);
+            let d = a.distance(e);
+            let along = (a - before).normalize_or_zero();
+            let (b, c) = (a + along * d * 0.35, e.lerp(a, 0.3));
+            let w = q.get(best.2).filter(|s| s.3.iter().zip(&s.4).all(|(j, w)| *j != 255 || *w == 0.0)).map(|s| (s.3, s.4));
+            let (mut lo, mut hi) = (a, a);
+            for k in 0..len {
+                let t = k as f32 / (len - 1) as f32;
+                let u = 1.0 - t;
+                let p = a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + e * t * t * t;
+                let (j, wt) = match w { Some((j, w)) if t > 0.5 => (j, w), _ => (g.j, g.w) };
+                let r = g.r.clamp(0.0004, 0.0008) * (1.0 - 0.4 * t);
+                self.lines.nodes[first + k] = crate::tubes::Node { p, r, j, w: wt, tau: 0.0, up: if k == 0 { *path.last().unwrap() } else { first + k - 1 } };
+                (lo, hi) = (lo.min(p), hi.max(p));
+            }
+            path.extend(first..first + len);
+            let (c, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5 + 0.002);
+            for (id, m) in [(Some(part), 1.0), (self.atlas.parts[part].mirror, -1.0)] {
+                if let Some(id) = id {
+                    let p = &mut self.atlas.parts[id];
+                    (p.centre, p.half, p.radius) = (c * Vec3::new(m, 1.0, 1.0), h, h.length());
+                }
+            }
+        }
         let mut live = vec![0.0f32; self.lines.nodes.len()];
-        let mut out: Vec<[f32; 4]> = vec![];
+        let mut out: Vec<[f32; 5]> = vec![];
+        self.lit = vec![0.0; self.atlas.parts.len()];
         let mut s = 0.0;
         for (i, &k) in path.iter().enumerate() {
             live[k] = 1.0;
@@ -297,20 +462,27 @@ impl Engine {
             if i > 0 {
                 s += p.distance(Vec3::new(out[i - 1][0], out[i - 1][1], out[i - 1][2]));
             }
-            out.push([p.x, p.y, p.z, s]);
+            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
+            let id = if flip { self.atlas.parts[l.part].mirror.unwrap_or(l.part) } else { l.part };
+            self.lit[id] = 1.0;
+            out.push([p.x, p.y, p.z, s, id as f32]);
         }
         // Points on the route carry the running distance so one pulse crosses from line to line
         let mut tau: Vec<f32> = self.lines.nodes.iter().map(|n| n.tau).collect();
         for (i, &k) in path.iter().enumerate() {
             tau[k] = out[i][3];
         }
-        self.lit = vec![0.0; self.atlas.parts.len()];
-        for &k in &path {
-            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
-            let id = if flip { self.atlas.parts[l.part].mirror.unwrap_or(l.part) } else { l.part };
-            self.lit[id] = 1.0;
+        if last == 0 {
+            // every branch of it carries the signal
+            let lead = out.last().unwrap()[3] - dist[best.1];
+            for i in (0..n).filter(|&i| dist[i] < f32::MAX) {
+                if self.lines.lines.iter().any(|l| l.part == own[0] && node[i] >= l.first && node[i] < l.first + l.len) {
+                    live[node[i]] = 1.0;
+                    tau[node[i]] = lead + dist[i];
+                }
+            }
         }
-        self.write_live(&|k| live[k], &|k| tau[k]);
+        self.write_live(&|k| live[k], &|k| tau[k], true);
         self.touch();
         out
     }
@@ -319,17 +491,20 @@ impl Engine {
     pub fn signal_all(&mut self) {
         self.lit = vec![1.0; self.atlas.parts.len()];
         let tau: Vec<f32> = self.lines.nodes.iter().map(|n| n.tau).collect();
-        self.write_live(&|_| 1.0, &|k| tau[k]);
+        self.write_live(&|_| 1.0, &|k| tau[k], false);
         self.touch();
     }
 
-    fn write_live(&self, live: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32) {
+    fn write_live(&self, live: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, route: bool) {
         if self.lines.nodes.is_empty() {
             return;
         }
-        let m = self.lines.mesh(self.lo, self.ext, self.atlas.man.lines.tau_max, live, tau);
+        // Vessels stay whatever the nerves do
+        let nerve = |k: usize| self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).is_some_and(|l| self.atlas.parts[l.part].flow >= 5);
+        let is: Vec<bool> = if route { (0..self.lines.nodes.len()).map(nerve).collect() } else { vec![] };
+        let m = self.lines.mesh(self.lo, self.ext, self.atlas.man.lines.tau_max, &|k| if route && !is[k] { 1.0 } else { live(k) }, tau, route);
         let s = self.atlas.keys.len() - 1;
-        self.gpu.write_vertices(s, 0, [&[], &[], bytemuck::cast_slice(&m.c), bytemuck::cast_slice(&m.d)]);
+        self.gpu.write_vertices(s, 0, [bytemuck::cast_slice(&m.a), bytemuck::cast_slice(&m.b), bytemuck::cast_slice(&m.c), bytemuck::cast_slice(&m.d)]);
     }
 
     /// Parts the route runs through, for the interface to reveal

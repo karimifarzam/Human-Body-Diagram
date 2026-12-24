@@ -17,6 +17,8 @@ pub struct Line {
     pub part: usize,
     pub first: usize,
     pub len: usize,
+    /// widest radius, which sets how finely the wall is divided
+    girth: f32,
 }
 
 #[derive(Default)]
@@ -40,7 +42,7 @@ impl Lines {
     pub fn decode(bytes: &[u8], d: &LinesDesc, lo: Vec3, ext: Vec3) -> Lines {
         let n = d.points;
         let u16at = |o: usize| u16::from_le_bytes([bytes[o], bytes[o + 1]]) as f32;
-        let nodes = (0..n)
+        let nodes: Vec<Node> = (0..n)
             .map(|i| {
                 let (a, b, c, u) = (i * 8, n * 8 + i * 8, n * 16 + i * 4, n * 20 + i * 4);
                 let up = i32::from_le_bytes(bytes[u..u + 4].try_into().unwrap());
@@ -54,16 +56,17 @@ impl Lines {
                 }
             })
             .collect();
-        let lines = d.list.iter().map(|l| Line { part: l[0], first: l[1], len: l[2] }).collect();
+        let lines = d.list.iter().map(|l| Line { part: l[0], first: l[1], len: l[2], girth: nodes[l[1]..l[1] + l[2]].iter().map(|q| q.r).fold(0.0, f32::max) }).collect();
         Lines { nodes, lines }
     }
 
-    pub fn mesh(&self, lo: Vec3, ext: Vec3, tau_max: f32, active: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32) -> Mesh {
+    /// `only_active` collapses every line that carries no signal, so just the route remains
+    pub fn mesh(&self, lo: Vec3, ext: Vec3, tau_max: f32, active: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, only_active: bool) -> Mesh {
         let mut m = Mesh { a: vec![], b: vec![], c: vec![], d: vec![], idx: vec![], ranges: vec![] };
         for l in &self.lines {
             let start = m.idx.len() as u32;
             let p = &self.nodes[l.first..l.first + l.len];
-            let rmax = p.iter().map(|q| q.r).fold(0.0, f32::max);
+            let rmax = l.girth;
             let sides = if rmax > 0.004 { 14 } else if rmax > 0.0016 { 9 } else if rmax > 0.0007 { 7 } else { 5 };
             let dir = |i: usize| {
                 let a = if i > 0 { (p[i].p - p[i - 1].p).normalize_or_zero() } else { Vec3::ZERO };
@@ -77,6 +80,7 @@ impl Lines {
                 for s in 0..=sides {
                     let a = s as f32 / sides as f32 * std::f32::consts::TAU;
                     let n = u * a.cos() + v * a.sin();
+                    let r = if only_active && live == 0.0 { 0.0 } else { r };
                     let x = ((at + n * r - lo) / ext * 65535.0).round().clamp(Vec3::ZERO, Vec3::splat(65535.0));
                     m.a.push([x.x as u16, x.y as u16, x.z as u16, l.part as u16]);
                     let w = q.w.map(|w| (w * 255.0).round() as u8);

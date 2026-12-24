@@ -24,6 +24,7 @@ pub struct Frame {
     pub bg0: Vec4,
     pub bg1: Vec4,
     pub pulse: Vec4,
+    pub beat: [Vec4; 2],
 }
 
 pub struct SysBuffers {
@@ -256,7 +257,7 @@ impl Gpu {
         let shadow = [0, 1].map(|m| body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, ds(true, CompareFunction::Less)));
         let ghost_z = [0, 1].map(|m| body_pipe("ghost depth", &body_pl, "vs", None, m, false, ds(true, CompareFunction::Greater)));
         let ghost = [0, 1].map(|m| body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, ds(false, CompareFunction::Equal)));
-        let pulse = [0, 1].map(|m| body_pipe("pulse", &body_pl, "vs", Some(("fs_pulse", &add)), m, true, ds(false, CompareFunction::GreaterEqual)));
+        let pulse = [0, 1].map(|m| body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, ds(false, CompareFunction::GreaterEqual)));
         let screen = |label: &str, m: &ShaderModule, layout: &PipelineLayout, e: &str, format: TextureFormat, blend: Option<BlendState>| {
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(label),

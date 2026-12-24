@@ -90,6 +90,52 @@ pub fn orient(pos: &[Vec3], tri: &mut [[u32; 3]], comp: &[u32], nc: usize) {
     }
 }
 
+/// Signed volume means little for an open shell. There, the side that sees more sky is the outside.
+pub fn face_out(pos: &[Vec3], tri: &mut [[u32; 3]], comp: &[u32], nc: usize) {
+    let mut edges: std::collections::HashMap<(u32, u32), u32> = Default::default();
+    for t in tri.iter() {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+        }
+    }
+    let mut open = vec![0u32; nc];
+    for (e, n) in &edges {
+        open[comp[e.0 as usize] as usize] += (*n == 1) as u32;
+    }
+    if open.iter().all(|&n| n < 3) {
+        return;
+    }
+    let bvh = crate::bvh::Bvh::new(tri.iter().map(|t| t.map(|i| pos[i as usize].into())).collect());
+    let mut by: Vec<Vec<usize>> = vec![vec![]; nc];
+    for (i, t) in tri.iter().enumerate() {
+        by[comp[t[0] as usize] as usize].push(i);
+    }
+    for c in (0..nc).filter(|&c| open[c] >= 3) {
+        let (mut front, mut back) = (0, 0);
+        for &i in by[c].iter().step_by((by[c].len() / 80).max(1)) {
+            let [a, b, d] = tri[i].map(|k| pos[k as usize]);
+            let n = (b - a).cross(d - a).normalize_or_zero();
+            if n == Vec3::ZERO {
+                continue;
+            }
+            let (u, w) = n.any_orthonormal_pair();
+            for r in 0..10 {
+                let h = crate::hemi(r, 10);
+                for (s, out) in [(1.0, &mut front), (-1.0, &mut back)] {
+                    let o = (a + b + d) / 3.0 + n * s * 0.0006;
+                    *out += !bvh.occluded(o.into(), (u * h.x + w * h.y + n * h.z * s).into(), 0.4) as i32;
+                }
+            }
+        }
+        if back as f32 > front as f32 * 1.08 + 4.0 {
+            for &i in &by[c] {
+                tri[i].swap(1, 2);
+            }
+        }
+    }
+}
+
 pub fn smooth(v: &mut [f32], adj: &Adj, iters: usize) {
     for _ in 0..iters {
         let old = v.to_vec();

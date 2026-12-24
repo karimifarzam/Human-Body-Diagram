@@ -124,6 +124,35 @@ fn main() {
         span: num("span", r * 1.05),
     });
     e.glow = [num("blood", 0.0), num("nerve", 0.0)];
+    let named = |e: &Engine, x: &str| {
+        let (n, side) = x.rsplit_once('.').unwrap_or((x, ""));
+        (0..e.atlas.parts.len()).find(|&i| {
+            let s = e.atlas.parts[i].src;
+            let d = &parts[s];
+            d["n"].as_str() == Some(n) && (d["d"].is_null() || (d["d"] == side) == (s == i))
+        }).unwrap_or_else(|| panic!("no part {x}"))
+    };
+    if let Some(m) = get("signal") {
+        let m = named(&e, &m);
+        let n: Vec<usize> = list("nerves").iter().map(|x| named(&e, x)).collect();
+        let seg: Vec<usize> = list("seg").iter().filter(|x| !x.is_empty()).map(|x| x.parse().unwrap()).collect();
+        let r = e.signal(&n, num("last", 1.0) as usize, &seg, m, num("tract", 1.0) as usize);
+        let mut names: Vec<(usize, f32)> = vec![];
+        for x in &r {
+            if names.last().is_none_or(|l| l.0 != x[4] as usize) {
+                names.push((x[4] as usize, x[3]));
+            }
+        }
+        println!("route {} points, {:.2} m: {}", r.len(), r.last().map_or(0.0, |x| x[3]), names.iter().map(|&(i, s)| format!("{} @{s:.2}", parts[e.atlas.parts[i].src]["n"].as_str().unwrap())).collect::<Vec<_>>().join(" > "));
+        for i in e.lit_parts() {
+            e.look(i as usize, Look { solid: 1.0, ghost: 0.0, light: 0.0, dim: 0.0 }, true);
+        }
+    }
+    if num("vitals", 0.0) > 0.0 {
+        e.vitals.on = true;
+        e.vitals.bpm = num("bpm", 60.0);
+        e.vitals.breaths = num("breaths", 14.0);
+    }
     let tex = dev.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
@@ -152,6 +181,14 @@ fn main() {
         }
     }
     println!("{:.1}s for {k} frames", t1.elapsed().as_secs_f32());
+    for p in a.iter().filter_map(|x| x.strip_prefix("pick=")) {
+        let (x, y) = p.split_once(',').unwrap();
+        let t = std::time::Instant::now();
+        match e.pick(x.parse().unwrap(), y.parse().unwrap(), 6.0) {
+            Some(h) => println!("pick {p}: {} at {:.3} ({:.1} ms)", parts[e.atlas.parts[h.part].src]["n"], h.at, t.elapsed().as_secs_f32() * 1e3),
+            None => println!("pick {p}: nothing"),
+        }
+    }
     let bpr = (w * 4).next_multiple_of(256);
     let buf = dev.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
     let mut enc = dev.create_command_encoder(&Default::default());

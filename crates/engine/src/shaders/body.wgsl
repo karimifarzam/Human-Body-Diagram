@@ -36,6 +36,24 @@ fn part(i: u32, k: u32) -> vec4f {
   return textureLoad(parts, vec2u((i & 255u) * 4u + k, i >> 8u), 0);
 }
 
+// One continuous motion for the whole heart, its vessels included: atria squeeze, then the
+// ventricles narrow and twist while the plane of the valves is drawn toward the apex.
+fn heartbeat(p0: vec3f) -> vec3f {
+  let v = F.beat[0].w; let a = F.beat[1].w;
+  let len = 1.0 / length(F.beat[1].xyz);
+  let ax = F.beat[1].xyz * len;
+  let r = p0 - F.beat[0].xyz;
+  let s = dot(r, F.beat[1].xyz);
+  var side = r - ax * dot(r, ax);
+  let wv = smoothstep(-0.12, 0.45, s);
+  let wa = smoothstep(-0.85, -0.45, s) * (1.0 - smoothstep(-0.15, 0.15, s));
+  let turn = 0.16 * v * smoothstep(0.0, 1.0, s);
+  side = side * cos(turn) + cross(ax, side) * sin(turn);
+  side *= 1.0 - 0.17 * v * wv - 0.09 * a * wa;
+  let along = s + 0.12 * v * smoothstep(-0.95, -0.1, s) * (1.0 - smoothstep(0.1, 1.0, s));
+  return F.beat[0].xyz + side + ax * along * len;
+}
+
 struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32 }
 
 fn pose(v: In) -> Posed {
@@ -49,8 +67,11 @@ fn pose(v: In) -> Posed {
   let d = part(id, 2u);
   // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
   p += n * (d.x * v.aux.w * 0.05 * (1.0 - v.aux.z));
-  // Beating heart, breathing lungs
-  p = own.yzw + (p - own.yzw) * d.y;
+  if (d.y < 0.0) {
+    p = heartbeat(p);
+  } else {
+    p = own.yzw + (p - own.yzw) * d.y;   // lungs filling
+  }
   if (MIRROR > 0.5) { p.x = -p.x; n.x = -n.x; }
 
   let o = select(0u, JOINTS, MIRROR > 0.5);
@@ -73,6 +94,21 @@ fn pose(v: In) -> Posed {
   let s = pose(v);
   var o: Body;
   o.clip = F.vp * vec4f(s.p, 1.0);
+  o.wpos = s.p;
+  o.rest = s.rest;
+  o.n = s.n;
+  o.uv = vec2f(v.uv) / 1024.0;
+  o.aux = v.aux;
+  o.id = s.id;
+  return o;
+}
+
+// Light in thin tubes keeps a minimum width on screen so a signal can be followed from afar
+@vertex fn vs_pulse(v: In) -> Body {
+  let s = pose(v);
+  let grow = F.opt.z * select(0.45, 1.25, F.pulse.w > 1.0);
+  var o: Body;
+  o.clip = F.vp * vec4f(s.p + s.n * grow, 1.0);
   o.wpos = s.p;
   o.rest = s.rest;
   o.n = s.n;
@@ -272,6 +308,10 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
     // Action potentials: short bright volleys with a refractory tail
     let x = fract((F.pulse.y - tau) / 0.34);
     k = (exp(-pow((x - 0.06) / 0.030, 2.0)) + 0.18 * exp(-max(x - 0.06, 0.0) * 9.0) * step(0.06, x)) * F.pulse.w * v.aux.x;
+    let hot = clamp(k * 0.8, 0.0, 1.0);
+    let line = select(0.0, 0.10, F.pulse.w > 1.0) * v.aux.x;
+    let lit = mix(c.rgb * 3.0, vec3f(3.2, 3.0, 2.3), hot);
+    return vec4f(lit * (k + line) * (0.5 + 0.5 * nv) * d.w, k * d.w);
   } else {
     // Pressure wave outward in arteries, steadier drift home in veins
     let dir = select(1.0, -1.0, kind == 5u);

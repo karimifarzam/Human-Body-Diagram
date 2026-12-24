@@ -197,9 +197,11 @@ impl Body {
     pub fn phases(&self) -> Vec<f32> {
         vec![self.e.vitals.beat, self.e.vitals.breath]
     }
-    pub fn signal(&mut self, nerves: &[u32], muscle: usize, start: usize) -> Vec<f32> {
+    /// See `Engine::signal`. Five numbers per point: x, y, z, distance, part
+    pub fn signal(&mut self, nerves: &[u32], last: usize, segments: &[u32], muscle: usize, tract: usize) -> Vec<f32> {
         let n: Vec<usize> = nerves.iter().map(|x| *x as usize).collect();
-        self.e.signal(&n, muscle, start).into_iter().flatten().collect()
+        let s: Vec<usize> = segments.iter().map(|x| *x as usize).collect();
+        self.e.signal(&n, last, &s, muscle, tract).into_iter().flatten().collect()
     }
     pub fn signal_all(&mut self) {
         self.e.signal_all();
