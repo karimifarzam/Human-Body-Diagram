@@ -12,6 +12,8 @@ export interface State {
   /** 0 to 1 while the first picture loads, then 2 */
   loaded: number
   failed: string | null
+  /** goes up each time a lost picture has been drawn again */
+  round: number
   mode: Mode
   shown: System[]
   /** taps in the line-up add a system instead of switching to it */
@@ -58,10 +60,13 @@ const saved = (): Partial<State> => {
 }
 
 let state: State = {
-  loaded: 0, failed: null, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
+  loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
   contract: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, slow: false, vessel: null,
   target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }
+
+/** Nothing chosen yet */
+export const BLANK: State = state
 
 type Listener = (now: State, before: State) => void
 const listeners = new Set<Listener>()

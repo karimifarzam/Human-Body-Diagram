@@ -32,6 +32,11 @@ export class Loader {
     this.jobs.clear()
   }
 
+  close() {
+    this.worker?.terminate()
+    this.jobs.clear()
+  }
+
   load(spec: PackSpec, onBytes?: (n: number) => void): Promise<Uint8Array<ArrayBuffer>> {
     const full = { ...spec, url: new URL(spec.url, document.baseURI).href }
     if (!this.worker) return unpack(full, onBytes)

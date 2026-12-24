@@ -84,7 +84,9 @@ a:hover { text-decoration-color: currentColor }
 @media (hover: hover) { .mode:hover { color: var(--t1) } }
 .modes-mark { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--t1); width: calc(var(--active-tab-width) - 28px); transform: translateX(calc(var(--active-tab-left) + 14px)); transition: transform 0.35s var(--ease), width 0.35s var(--ease) }
 .search-button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 11px; color: var(--t2); border-radius: 18px; background: var(--fill); white-space: nowrap }
-.search-button span { font-size: 14px }
+.search-button { min-width: 0 }
+.search-button svg { flex: none }
+.search-button span { font-size: 14px; overflow: hidden; text-overflow: ellipsis }
 .search-button kbd { font: inherit; font-size: 13px; color: var(--t3); margin-left: 6px; padding-right: 4px }
 .icon-button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--t2) }
 @media (hover: hover) { .icon-button:hover { background: var(--fill); color: var(--t1) } .search-button:hover { background: var(--fill-2); color: var(--t1) } }
@@ -230,8 +232,8 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .move[aria-current] { color: var(--t1); font-weight: 600 }
 @media (hover: hover) { .move:hover { color: var(--t1) } }
 
-.score { display: grid; gap: 18px; margin-top: 10px }
-.score-rows { position: relative; display: grid; gap: 10px }
+.score { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 10px }
+.score-rows { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
 .line-head { position: absolute; bottom: -5px; height: 36px; left: calc(var(--t, 0) * 100%); width: 1.5px; margin-left: -0.75px; border-radius: 1px; background: var(--t1); pointer-events: none }
 .line { position: relative }
 .line-name { display: flex; align-items: baseline; gap: 10px; width: 100%; font-size: 14px; line-height: 1.3; padding: 2px 0 3px }
@@ -252,7 +254,7 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 
 /* ---- Blood and signals ---- */
 .rate { display: grid; gap: 2px }
-.presets { display: flex; gap: 6px; margin-top: 6px }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
 .presets button { height: 30px; padding: 0 11px; margin-left: -1px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--t3); background: var(--fill) }
 .presets button[aria-pressed='true'] { background: var(--fill-2); color: var(--t1) }
 .presets button:hover { color: var(--t1) }
@@ -333,7 +335,7 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 @media (max-width: 639.98px), (max-width: 879.98px) and (min-height: 480.02px) {
   .scrim { display: none }
   .app::before { height: 84px }
-  .top { grid-template-columns: 1fr; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0 }
+  .top { grid-template-columns: minmax(0, 1fr); padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0 }
   .top-end { justify-self: stretch }
   .search-button { flex: 1; height: 40px; border-radius: 20px; padding-left: 14px }
   .search-button kbd { display: none }
@@ -369,6 +371,17 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
   .sheetlike.full .moves { margin-top: 18px; gap: 24px }
   .move, .go { padding: 8px 0; font-size: 15px }
 }
+/* The smallest phones, upright */
+@media (max-width: 374px) {
+  .top-end { gap: 0 }
+  .figure { font-size: 10px; letter-spacing: -0.02em }
+  .sheet h1 { font-size: 17px }
+  .sheet .choice.small .choice-item { padding: 0 8px; font-size: 12px }
+}
+@media (max-width: 339px) {
+  .figure:not([aria-pressed='true']) span { opacity: 0.8; letter-spacing: -0.045em }
+  .sheet h1 { font-size: 16px }
+}
 
 .sheet-view { position: fixed; inset: 60px 0 calc(54px + env(safe-area-inset-bottom, 0px)); z-index: 5; display: flex; align-items: flex-end; justify-content: center; pointer-events: none }
 .sheet { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; max-width: 640px; pointer-events: auto; background: rgb(var(--paper)); border-radius: 18px 18px 0 0; outline: 0; touch-action: none; transform: translateY(calc(var(--drawer-snap-point-offset) + var(--drawer-swipe-movement-y))); transition: transform 0.45s var(--ease); will-change: transform }
@@ -377,7 +390,7 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 .sheet[data-starting-style], .sheet[data-ending-style] { transform: translateY(100%) }
 .sheet-grip { flex: none; height: 22px; display: grid; place-items: center; cursor: grab }
 .sheet-grip::after { content: ''; width: 36px; height: 4px; border-radius: 2px; background: var(--fill-2) }
-.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: auto; padding: 0 20px 60px; display: grid; align-content: start; gap: 14px; scrollbar-width: none }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: auto; padding: 0 20px 60px; display: grid; grid-auto-rows: max-content; align-content: start; gap: 14px; scrollbar-width: none }
 .sheet[data-low] .sheet-body { overflow: hidden }
 .pick-move { display: flex; align-items: center; gap: 8px }
 .pick-move h1 { font-size: 20px }
@@ -385,7 +398,7 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
 @media (max-width: 1240px) and (min-width: 880px) {
   .right { width: 332px }
   .bottom { right: 332px; padding: 0 12px 16px }
-  .figure { width: 58px }
+  .figure { width: 58px; font-size: 12px }
   .figure img { height: 88px }
   .search-button span, .search-button kbd { display: none }
   .search-button { padding: 0 8px; background: none }
@@ -426,6 +439,13 @@ h2 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -0.005
   .palette { top: 8px; max-height: calc(100dvh - 16px) }
   .palette-input { height: 48px }
   .sheetlike.full .moves { margin-top: 14px }
+}
+@media (min-width: 640px) and (max-width: 780px) and (max-height: 480px) {
+  .app { --side: calc(262px + env(safe-area-inset-right, 0px)) }
+  .figure { font-size: 10px; letter-spacing: -0.02em }
+  .lineup { gap: 0 }
+  .combine { padding: 0 2px; font-size: 11px }
+  .presets button { padding: 0 8px; font-size: 12px }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important } }

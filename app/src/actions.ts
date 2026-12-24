@@ -8,7 +8,7 @@ import { sideFor } from './move/roles.ts'
 import { get, set, type Around, type Mode } from './store.ts'
 
 let director: Director | null = null
-export const attach = (d: Director) => void (director = d)
+export const attach = (d: Director | null) => void (director = d)
 export const theDirector = () => director
 
 /** Look at one structure. Links and search fly there; a tap in the scene leaves the camera alone. */

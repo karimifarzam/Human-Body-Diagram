@@ -14,19 +14,51 @@ import { App } from './ui/app.tsx'
 
 createRoot(document.getElementById('root')!).render(<App />)
 
-async function boot() {
+let following = false
+
+/** What a lost picture leaves to the next one: the camera, and whether to do without WebGPU */
+type Left = { view: Float32Array; gl: boolean }
+
+async function boot(left?: Left) {
   const tier = guessTier()
-  const stage = await Stage.open(document.getElementById('stage') as HTMLCanvasElement, tier)
+  let canvas = document.getElementById('stage') as HTMLCanvasElement
+  if (left) {
+    // A canvas cannot be used again once its context is gone
+    const fresh = canvas.cloneNode() as HTMLCanvasElement
+    canvas.replaceWith(fresh)
+    canvas = fresh
+  }
+  const stage = await Stage.open(canvas, tier, left?.gl || undefined)
   const director = new Director(stage)
   director.auto = tier
+  stage.lost = () => void revive(director).catch(fail)
   attach(director)
   // Lets tests and the console reach the renderer
   Object.assign(window, { __stage: stage, __director: director })
   if (get().quality !== 'auto') stage.setTier(get().quality === 'fine' ? 2 : 0)
   set({ loaded: 0.05 })
-  await director.open((share) => set({ loaded: Math.max(get().loaded, 0.05 + share * 0.9) }))
+  await director.open((share) => set({ loaded: Math.max(get().loaded, 0.05 + share * 0.9) }), left?.view)
+  if (stage.gone || following) return
+  following = true
   bringTexts().catch(() => {})
   followAddress(director)
+}
+
+const losses: number[] = []
+/** The graphics chip let go of the picture: draw it again, with everything as it was */
+async function revive(old: Director) {
+  const now = performance.now()
+  losses.push(now)
+  const lately = losses.filter((t) => now - t < 60_000).length
+  const left = { view: old.stage.body.view(true), gl: lately > 1 || old.stage.gpu === 'webgl' }
+  attach(null)
+  set({ loaded: 0, hover: null })
+  await new Promise((r) => setTimeout(r))
+  old.close()
+  // A page in the background may not get the chip back until it is in front again
+  while (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }))
+  if (lately > 3) throw new NoGraphics('The graphics chip keeps stopping')
+  await boot(left)
 }
 
 /** The address names what is on screen, so a view can be shared or returned to */
@@ -58,11 +90,12 @@ function followAddress(d: Director) {
   })
 }
 
-boot().catch((e: unknown) => {
+function fail(e: unknown) {
   console.error(e)
   set({
     failed: e instanceof NoGraphics
-      ? 'This browser has no working WebGPU or WebGL 2. Update it, or turn on hardware acceleration in its settings.'
+      ? losses.length ? 'The graphics chip stopped and would not start again. Close other heavy tabs, then try again.' : 'This browser has no working WebGPU or WebGL 2. Update it, or turn on hardware acceleration in its settings.'
       : 'Part of the model did not arrive. Check the connection and try again.',
   })
-})
+}
+boot().catch(fail)

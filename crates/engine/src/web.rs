@@ -31,6 +31,13 @@ impl Body {
         let base = if gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
         let (device, queue) = ad.request_device(&wgpu::DeviceDescriptor { required_limits: base.using_resolution(ad.limits()), ..Default::default() }).await.map_err(js)?;
         device.on_uncaptured_error(std::sync::Arc::new(|e| web_sys::console::error_1(&js(e))));
+        // WebGL says so on the canvas; for WebGPU the page hears it from here. Whatever the reason given:
+        // a crashed graphics process reports its devices as destroyed.
+        device.set_device_lost_callback(|_, _| {
+            if let (Some(w), Ok(e)) = (web_sys::window(), web_sys::Event::new("gpulost")) {
+                let _ = w.dispatch_event(&e);
+            }
+        });
         let caps = surface.get_capabilities(&ad);
         let format = caps.formats.iter().copied().find(|f| f.remove_srgb_suffix() == *f).unwrap_or(caps.formats[0]);
         let config = wgpu::SurfaceConfiguration {

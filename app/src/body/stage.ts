@@ -54,6 +54,9 @@ export class Stage {
   readonly tickers = new Set<(dt: number) => boolean>()
   /** called after a frame in which the camera or the body moved */
   readonly followers = new Set<() => void>()
+  /** called once when the graphics chip has let go of the picture, as phones do to pages in the background */
+  lost: (() => void) | null = null
+  gone = false
 
   private loader = new Loader()
   private level: number[]
@@ -76,10 +79,9 @@ export class Stage {
   private rested = 0
   private lighter = 0
 
-  static async open(canvas: HTMLCanvasElement, tier: Tier): Promise<Stage> {
-    const force = new URLSearchParams(location.search)
+  static async open(canvas: HTMLCanvasElement, tier: Tier, gl = new URLSearchParams(location.search).has('gl')): Promise<Stage> {
     const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
-    const has = !force.has('gl') && gpu && (await gpu.requestAdapter().catch(() => null))
+    const has = !gl && gpu && (await gpu.requestAdapter().catch(() => null))
     const files = Promise.all([inflate<Manifest>('atlas.bin'), inflate<Content>('content.bin')])
     const start = async (kind: 'webgpu' | 'webgl') => {
       const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
@@ -116,9 +118,34 @@ export class Stage {
     this.tier = tier
     this.level = atlas.man.systems.map(() => -1)
     atlas.man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
-    new ResizeObserver(() => this.measure()).observe(canvas)
+    this.size = new ResizeObserver(() => this.measure())
+    this.size.observe(canvas)
     this.measure()
     this.listen()
+    canvas.addEventListener('webglcontextlost', this.lose)
+    addEventListener('gpulost', this.lose)
+  }
+
+  private size: ResizeObserver
+  private lose = () => {
+    if (this.gone) return
+    this.halt()
+    this.lost?.()
+  }
+
+  private halt() {
+    this.gone = true
+    cancelAnimationFrame(this.raf)
+    clearTimeout(this.closerTimer)
+    this.size.disconnect()
+    this.loader.close()
+    removeEventListener('gpulost', this.lose)
+  }
+
+  /** Give back what the renderer holds. Nothing may be asked of the stage after this. */
+  close() {
+    if (!this.gone) this.halt()
+    this.body.free()
   }
 
   // ---- Loading ----
@@ -130,6 +157,7 @@ export class Stage {
     if (i < 0) return
     const d = man.systems[i].levels[level]
     const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] }, onBytes)
+    if (this.gone) return
     this.body.chunk(i, level, bytes)
     this.level[i] = Math.max(this.level[i], level)
     this.wake()
@@ -138,6 +166,7 @@ export class Stage {
   async fetchLines(onBytes?: (n: number) => void): Promise<void> {
     const l = this.atlas.man.lines
     const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, streams: [[l.points, 8], [l.points, 8], [l.points, 4], [l.points, 4]] }, onBytes)
+    if (this.gone) return
     this.body.lines(bytes)
     this.wake()
   }
@@ -150,7 +179,7 @@ export class Stage {
   /** Name the systems on show, most important first, so their detail arrives first */
   async refine(systems: string[]) {
     this.wanted = systems
-    if (this.busy) return
+    if (this.busy || this.gone) return
     this.busy = true
     try {
       for (;;) {
@@ -181,12 +210,14 @@ export class Stage {
   // ---- Clock ----
 
   wake() {
+    if (this.gone) return
     this.quiet = 0
     if (!this.raf) this.raf = requestAnimationFrame(this.tick)
   }
 
   private tick = (ms: number) => {
     this.raf = 0
+    if (this.gone) return
     const dt = Math.min(0.1, Math.max(0.001, (ms - this.last) / 1000))
     this.last = ms
     let busy = false
@@ -345,6 +376,7 @@ export class Stage {
   }
 
   pick(x: number, y: number, tolerance: number): Touch {
+    if (this.gone) return { part: -1, at: null, x, y }
     const [part, a, b, c] = this.body.pick(x * this.px, y * this.px, tolerance * this.px)
     return { part, at: part >= 0 ? [a, b, c] : null, x, y }
   }

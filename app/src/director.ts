@@ -8,7 +8,7 @@ import { Signal } from './flow/signal.ts'
 import { MOVEMENTS } from './move/library.ts'
 import { Player } from './move/player.ts'
 import { roles, sideFor } from './move/roles.ts'
-import { get, set, watch, type State } from './store.ts'
+import { BLANK, get, set, watch, type State } from './store.ts'
 import { clear, focusVessel, select, sendSignal } from './actions.ts'
 
 export const ORIGIN = 0xd8483a
@@ -35,7 +35,7 @@ export class Director {
     this.stage = stage
     this.player = new Player(stage)
     this.looks = new Float32Array(stage.atlas.man.count * 4)
-    watch((now, before) => this.update(now, before))
+    this.unwatch = watch((now, before) => this.update(now, before))
     stage.gestures = {
       tap: (t) => this.tap(t),
       doubleTap: (t) => this.doubleTap(t),
@@ -56,11 +56,19 @@ export class Director {
     })
   }
 
+  private unwatch: () => void
+  close() {
+    this.unwatch()
+    this.stage.close()
+  }
+
   // ---- Opening ----
 
-  async open(progress: (share: number) => void) {
+  /** `view`: where the camera was, when this takes over from a picture that was lost */
+  async open(progress: (share: number) => void, view?: Float32Array) {
     const s = this.stage
-    this.stage.home(0, 0.5, 0.04)
+    if (view) this.look(view)
+    else this.stage.home(0, 0.5, 0.04)
     this.draw(true)
     const first: [string, number][] = [['bone', 0], ['joint', 0], ['muscle', 0]]
     const total = first.reduce((n, [k, l]) => n + s.bytes(k, l), 0)
@@ -69,7 +77,7 @@ export class Director {
     await Promise.all(first.slice(0, 2).map(([k, l]) => s.fetch(k, l, count)))
     await s.fetch('muscle', 0, count)
     // Muscles wrap the skeleton from the deepest layer outward
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const calm = !!view || matchMedia('(prefers-reduced-motion: reduce)').matches
     const layers = s.atlas.layers
     if (calm) this.reveal = layers
     else for (let i = 1; i <= layers; i++) setTimeout(() => {
@@ -79,7 +87,17 @@ export class Director {
     this.draw()
     set({ loaded: 2 })
     await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'lymph', 'patch', 'fascia', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
+    if (s.gone) return
+    if (view) {
+      this.update(get(), { ...BLANK, theme: get().theme, quality: get().quality })
+      this.look(view)
+      set({ round: get().round + 1 })
+    }
     this.wanted()
+  }
+
+  private look([x, y, z, yaw, pitch, span]: Float32Array) {
+    this.stage.body.fly(x, y, z, yaw, pitch, span, 0)
   }
 
   /** Ask for detail in what is on show first */
@@ -120,6 +138,7 @@ export class Director {
 
   /** Work out how every structure is drawn */
   draw(snap = false) {
+    if (this.stage.gone) return
     const s = get(), { atlas } = this.stage
     const scene: Scene = { shown: s.shown, peel: s.peel, fascia: s.fascia, focus: [], cast: [], around: s.around, reveal: this.reveal, firm: [], patches: [] }
     if (s.mode === 'explore' && s.selected !== null) {

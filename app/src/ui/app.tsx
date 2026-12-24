@@ -50,8 +50,8 @@ function Modes() {
   )
 }
 
-function SearchButton() {
-  return <button className="search-button" onClick={() => set({ search: true })}><SearchIcon /><span>Search muscles, bones, movements</span><kbd>/</kbd></button>
+function SearchButton({ short }: { short: boolean }) {
+  return <button className="search-button" onClick={() => set({ search: true })}><SearchIcon /><span>{short ? 'Search the body' : 'Search muscles, bones, movements'}</span><kbd>/</kbd></button>
 }
 
 /** Tell the camera how much of the window the interface covers, so the body sits in what is left */
@@ -90,13 +90,14 @@ export function App() {
   const loaded = use((s) => s.loaded)
   const failed = use((s) => s.failed)
   const theme = use((s) => s.theme)
+  const round = use((s) => s.round)
   const e = useSelected()
   const ready = theDirector() !== null && !failed
   useEffect(() => {
     document.documentElement.dataset.look = theme
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#f2f2f2' : '#000000')
   }, [theme])
-  useRoom([layout, mode, ready, e?.index, loaded === 2])
+  useRoom([layout, mode, ready, e?.index, loaded === 2, round])
   useKeys()
   return (
     <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 2 || undefined}>
@@ -106,12 +107,12 @@ export function App() {
         {wide && <p className="brand">Human body</p>}
         {wide && <Modes />}
         <div className="top-end">
-          <SearchButton />
+          <SearchButton short={!wide} />
           <button className="icon-button" aria-label="See the whole body" onClick={() => (mode === 'move' ? theDirector()?.frameMovement() : theDirector()?.stage.home())}><WholeIcon /></button>
           <Settings />
         </div>
       </header>
-      {ready && (wide ? <Wide mode={mode} low={layout === 'low'} /> : <Narrow mode={mode} />)}
+      {ready && (wide ? <Wide key={round} mode={mode} low={layout === 'low'} /> : <Narrow key={round} mode={mode} />)}
       {loaded < 2 && !failed && <Loading share={loaded} />}
       {failed && <Failed why={failed} />}
       <SearchDialog />
