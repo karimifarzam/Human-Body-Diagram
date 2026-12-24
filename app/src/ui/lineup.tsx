@@ -12,7 +12,7 @@ export function Lineup() {
       <div className="figures" role="group" aria-label="Body systems">
         {SYSTEMS.map((s, i) => (
           <button key={s.key} className="figure" aria-pressed={shown.includes(s.key)} aria-keyshortcuts={`${i + 1}`} onClick={(e) => showSystem(s.key, combine || e.shiftKey || e.metaKey || e.ctrlKey)}>
-            <img src={`figures/${s.key}.webp`} alt="" width="66" height="180" draggable={false} />
+            <img src={`${import.meta.env.BASE_URL}figures/${s.key}.webp`} alt="" width="66" height="180" draggable={false} />
             <span>{s.name}</span>
           </button>
         ))}

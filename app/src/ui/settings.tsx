@@ -4,6 +4,7 @@ import { Popover } from '@base-ui/react/popover'
 import { Switch } from '@base-ui/react/switch'
 import { useState } from 'react'
 import { theDirector } from '../actions.ts'
+import { HOME } from '../home.ts'
 import { set, use, type State, type Theme } from '../store.ts'
 import { Choice } from './bits.tsx'
 import { CloseIcon, SettingsIcon } from './icons.tsx'
@@ -36,6 +37,7 @@ export function Settings() {
               <Toggle name="Labels where muscles attach" on={labels} change={(v) => set({ labels: v })} />
               <Toggle name="Fascia, bursae and tendon sheaths" on={fascia} change={(v) => set({ fascia: v })} />
               <Popover.Close className="text-button" onClick={() => setAbout(true)}>Sources and licences</Popover.Close>
+              {HOME && <a className="text-button" href={HOME.url}>More projects by {HOME.name}</a>}
               {gpu && <p className="quiet">Drawing with {gpu === 'webgpu' ? 'WebGPU' : 'WebGL 2'}</p>}
             </Popover.Popup>
           </Popover.Positioner>

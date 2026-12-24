@@ -19,7 +19,7 @@ export interface Gestures {
 /** 0 phone, 1 laptop, 2 desktop */
 export type Tier = 0 | 1 | 2
 
-const BASE = 'atlas/'
+const BASE = `${import.meta.env.BASE_URL}atlas/`
 const PIXELS = [1.7e6, 3.3e6, 5.2e6]
 const FULL: [number, number, number][] = [[1.0, 96, 1], [0.8, 110, 4], [0.6, 160, 4]]
 

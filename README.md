@@ -18,6 +18,12 @@ npm run dev
 
 The body itself is in `.bin` files. Some hosts, claude.ai artifacts among them, only serve web file types and refuse those. For such hosts, `npm run build:text` writes the same site to `app/dist-text` with the body as JSON. That is about 7% more to download, provided the host compresses what it sends.
 
+To host it inside another site, name the folder it will live in. Setting the two variables as well adds a link back to that site, in the header on wide screens and in the settings everywhere:
+
+```
+VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/projects/human-body/
+```
+
 ## What it does
 
 **Explore.** Skin, muscles, skeleton, joints, vessels, nerves, organs and lymph, one at a time or combined. A slider takes the muscles off layer by layer, from skin to bone. Tap any structure to select it, or press `/` and type: search knows everyday words (collarbone, six pack, ACL) as well as the English and Latin names.

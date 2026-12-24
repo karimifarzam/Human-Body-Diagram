@@ -3,6 +3,7 @@ import { Tabs } from '@base-ui/react/tabs'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { openMode, showSystem, theDirector } from '../actions.ts'
 import { SYSTEMS } from '../body/systems.ts'
+import { HOME } from '../home.ts'
 import { get, set, use, type Mode } from '../store.ts'
 import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
 import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SignalTab, WholeIcon } from './icons.tsx'
@@ -104,7 +105,7 @@ export function App() {
       <Labels />
       <i className="scrim" />
       <header className="top" data-dock="top" data-pad="4">
-        {wide && <p className="brand">Human body</p>}
+        {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}Human body</p>}
         {wide && <Modes />}
         <div className="top-end">
           <SearchButton short={!wide} />
