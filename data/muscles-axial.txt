@@ -613,7 +613,7 @@ also: erector spinae
 o: Spines of the lower thoracic and upper lumbar vertebrae
 i: Spines of the upper thoracic and cervical vertebrae
 n: Posterior branches of the spinal nerves
-sig: spinal T6 T7
+sig: spinal C4 C5
 a: Posterior intercostal arteries
 d: The innermost column of the erector spinae. It straightens the spine.
 
@@ -670,7 +670,7 @@ parts: Interspinales colli muscles; Interspinales thoracis muscles; Interspinale
 o: Spine of each vertebra
 i: Spine of the next vertebra
 n: Posterior branches of the spinal nerves
-sig: spinal L1
+sig: spinal C5
 a: Lumbar arteries
 d: Link neighbouring spines and help straighten the back.
 
@@ -814,7 +814,7 @@ parts: Pyramidalis muscle
 o: Front of the pubis
 i: Linea alba
 n: Subcostal nerve (T12)
-sig: spinal T12
+sig: intercostal T12
 a: Inferior epigastric artery
 d: Tightens the lower linea alba. About one person in five has none.
 

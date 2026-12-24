@@ -498,10 +498,10 @@ impl Engine {
                 }
             }
         }
-        // Where the nerve gives off the branch to this muscle, preferring the middle of the belly
+        // Places to enter the muscle: evenly along its flesh, each with its nearest station
         let q = &man[src].q;
-        let belly: Vec<Vec3> = q.iter().map(|s| Vec3::new(s.0, s.1, s.2)).collect();
-        let belly = if belly.is_empty() { vec![self.atlas.parts[src].centre] } else { belly };
+        let belly = flesh(q, man[src].qg);
+        let belly = if belly.is_empty() { vec![(self.atlas.parts[src].centre, 0)] } else { belly };
         let give: Vec<usize> = own[..last.clamp(1, own.len().max(1)).min(own.len())].to_vec();
         let may_give = |k: usize| if direct { segs.iter().any(|r| mine(k, &lines[r.0])) } else { lines.iter().any(|l| give.contains(&l.part) && mine(k, l)) };
         let mut best = (f32::MAX, 0, 0);
@@ -517,9 +517,10 @@ impl Engine {
             if dist[i] == f32::MAX || !may_give(node[i]) {
                 continue;
             }
-            for (b, p) in belly.iter().enumerate() {
-                let off = (b as f32 / (belly.len().max(2) - 1) as f32 - 0.42).abs();
-                let c = p.distance(nodes[node[i]].p) + 0.06 * off * off * 4.0;
+            // Nerves enter where they first meet the muscle, as a rule above the middle of its flesh
+            for (b, (p, _)) in belly.iter().enumerate() {
+                let off = b as f32 / (belly.len().max(2) - 1) as f32 - 0.36;
+                let c = p.distance(nodes[node[i]].p) + 0.24 * off * off + 0.12 * dist[i];
                 if c < best.0 {
                     best = (c, i, b);
                 }
@@ -527,6 +528,18 @@ impl Engine {
         }
         if best.0 == f32::MAX {
             return vec![];
+        }
+        // The branch parts from the nerve a little before that and runs beside it for a while
+        if last > 0 {
+            let (p, own_line) = (belly[best.2].0, |k: usize| lines.iter().position(|l| mine(k, l)));
+            let (here, mut left) = (own_line(node[best.1]), nodes[node[best.1]].p.distance(p).min(0.03));
+            while let Some(&k) = from.get(best.1).filter(|&&k| k != usize::MAX && own_line(node[k]) == here) {
+                left -= nodes[node[k]].p.distance(nodes[node[best.1]].p);
+                if left < 0.0 {
+                    break;
+                }
+                best.1 = k;
+            }
         }
         let mut path = vec![];
         let mut i = best.1;
@@ -554,11 +567,11 @@ impl Engine {
         if let Some((part, first, len)) = twig.filter(|_| last > 0) {
             let g = nodes[*path.last().unwrap()];
             let before = path.iter().rev().map(|&k| nodes[k].p).find(|p| p.distance(g.p) > 0.004).unwrap_or(g.p);
-            let (a, e) = (g.p, belly[best.2]);
+            let (a, e) = (g.p, belly[best.2].0);
             let d = a.distance(e);
             let along = (a - before).normalize_or_zero();
             let (b, c) = (a + along * d * 0.35, e.lerp(a, 0.3));
-            let w = q.get(best.2).filter(|s| s.3.iter().zip(&s.4).all(|(j, w)| *j != 255 || *w == 0.0)).map(|s| (s.3, s.4));
+            let w = q.get(belly[best.2].1).filter(|s| s.3.iter().zip(&s.4).all(|(j, w)| *j != 255 || *w == 0.0)).map(|s| (s.3, s.4));
             let (mut lo, mut hi) = (a, a);
             for k in 0..len {
                 let t = k as f32 / (len - 1) as f32;
@@ -648,4 +661,31 @@ impl Engine {
     pub fn lit_parts(&self) -> Vec<u32> {
         self.lit.iter().enumerate().filter(|(_, v)| **v > 0.0).map(|(i, _)| i as u32).collect()
     }
+}
+
+/// Evenly spaced places along the fleshy stretch of a muscle, with the nearest station of each
+fn flesh(q: &[crate::atlas::Station], range: Option<[f32; 2]>) -> Vec<(Vec3, usize)> {
+    if q.len() < 2 {
+        return vec![];
+    }
+    let [from, to] = range.unwrap_or([0.0, q.len() as f32 - 1.0]);
+    let at = |x: f32| {
+        let k = (x.max(0.0) as usize).min(q.len() - 2);
+        let p = |k: usize| Vec3::new(q[k].0, q[k].1, q[k].2);
+        p(k).lerp(p(k + 1), x - k as f32)
+    };
+    // Stations crowd together where the muscle is thin, so measure along it
+    const N: usize = 64;
+    let fine: Vec<f32> = (0..=N).map(|k| from + (to - from) * k as f32 / N as f32).collect();
+    let mut way = vec![0.0f32];
+    for w in fine.windows(2) {
+        way.push(way.last().unwrap() + at(w[0]).distance(at(w[1])));
+    }
+    (0..=16)
+        .map(|k| {
+            let d = way[N] * k as f32 / 16.0;
+            let i = way.partition_point(|x| *x < d).min(N);
+            (at(fine[i]), (fine[i].round() as usize).min(q.len() - 1))
+        })
+        .collect()
 }

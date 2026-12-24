@@ -69,6 +69,8 @@ pub struct Part {
     // muscles
     ends: [Vec<usize>; 2],
     centre: Vec<(Vec3, Skin)>,
+    /// where along the centreline the flesh begins and ends, counted in stations; the rest is tendon
+    flesh: [f32; 2],
     length: f32,
     run: Option<Run>,
     cover: f32,
@@ -1280,14 +1282,17 @@ fn centreline(p: &mut Part, t: &[f32]) {
                 (p.pos[i], p.skin[i])
             })
             .collect();
+        p.flesh = [0.0, 3.0];
         return;
     }
     if let Some(r) = &p.run {
+        p.flesh = fleshy(&r.stops.iter().map(|s| s.1).collect::<Vec<_>>());
         p.centre = r.stops.iter().enumerate().map(|(k, s)| (s.0, top4(vec![(STOP + k, 1.0)]))).collect();
         return;
     }
     const N: usize = 13;
     let mut acc = vec![(Vec3::ZERO, 0f32, BTreeMap::<usize, f32>::new()); N];
+    let mut red = vec![0f32; N];
     for i in 0..p.pos.len() {
         let x = t[i] * (N - 1) as f32;
         let a = (x.floor() as usize).min(N - 2);
@@ -1295,12 +1300,40 @@ fn centreline(p: &mut Part, t: &[f32]) {
             let f = f.max(0.0).powi(2);
             acc[k].0 += p.pos[i] * f;
             acc[k].1 += f;
+            red[k] += (1.0 - p.mask[i]) * f;
             for c in 0..4 {
                 *acc[k].2.entry(p.skin[i].j[c] as usize).or_default() += p.skin[i].w[c] * f;
             }
         }
     }
+    p.flesh = fleshy(&acc.iter().zip(&red).filter(|a| a.0.1 > 1e-4).map(|(a, r)| r / a.1).collect::<Vec<_>>());
     p.centre = acc.into_iter().filter(|a| a.1 > 1e-4).map(|(s, w, m)| (s / w, top4(m.into_iter().collect()))).collect();
+}
+
+/// The longest stretch of stations that is more flesh than tendon, or all of them if none is
+fn fleshy(g: &[f32]) -> [f32; 2] {
+    let n = g.len();
+    let mut best = [0.0, n as f32 - 1.0];
+    let mut most = 0.0;
+    let mut k = 0;
+    while k < n {
+        if g[k] < 0.5 {
+            k += 1;
+            continue;
+        }
+        let a = k;
+        while k + 1 < n && g[k + 1] >= 0.5 {
+            k += 1;
+        }
+        // Between stations, where the share passes one half
+        let from = if a > 0 { a as f32 - (g[a] - 0.5) / (g[a] - g[a - 1]) } else { 0.0 };
+        let to = if k + 1 < n { k as f32 + (g[k] - 0.5) / (g[k] - g[k + 1]) } else { k as f32 };
+        if to - from > most {
+            (most, best) = (to - from, [from, to]);
+        }
+        k += 1;
+    }
+    best
 }
 
 /// Fasten muscles that end in a tendon to the nearest station of it
@@ -1725,6 +1758,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             if p.mat == mat::MUSCLE && !p.centre.is_empty() {
                 o["e"] = json!(p.ends);
                 o["l"] = json!(r4(p.length));
+                o["qg"] = json!(p.flesh.map(|x| (x as f64 * 1e2).round() / 1e2));
                 o["q"] = json!(p.centre.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
             }
             o

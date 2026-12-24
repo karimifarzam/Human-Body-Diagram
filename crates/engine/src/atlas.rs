@@ -65,6 +65,9 @@ pub struct PartDesc {
     /// belly centreline stations: x, y, z, joints, weights
     #[serde(default)]
     pub q: Vec<Station>,
+    /// where along these the flesh begins and ends, counted in stations
+    #[serde(default)]
+    pub qg: Option<[f32; 2]>,
     /// where bones hold the track of a muscle, origin first
     #[serde(default)]
     pub u: Vec<Station>,
