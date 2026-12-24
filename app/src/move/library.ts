@@ -92,20 +92,20 @@ export const MOVEMENTS: Movement[] = [
   // ---- Shoulder blade ----
   {
     id: 'shrug', name: 'Shrug', also: 'scapular elevation shoulder shrug', region: 'Shoulder blade', sides: 'both', say: 'Lift the shoulders toward the ears.',
-    to: { 'clavicle.lift': 26, 'scapula.up': -6, 'shoulder.out': -8 }, load: 'range', against: 'a weight in each hand', view: [168, 6], frame: GIRDLE,
+    to: { 'clavicle.lift': 21, 'scapula.up': -4, 'shoulder.out': -6 }, load: 'range', against: 'a weight in each hand', view: [168, 6], frame: GIRDLE,
     work: { 'Upper trapezius': 1, 'Levator scapulae': 0.85, 'Rhomboid minor': 0.45, 'Rhomboid major': 0.4, ...GRIP },
     yield: ['Lower trapezius', 'Pectoralis minor', 'Latissimus dorsi', 'Subclavius'],
   },
   {
     id: 'squeeze-back', name: 'Draw the shoulder blades back', also: 'scapular retraction row', region: 'Shoulder blade', sides: 'both', say: 'Pull the shoulder blades together behind you.',
-    from: { 'clavicle.forward': 12, 'scapula.in': -3 }, to: { 'clavicle.forward': -17, 'scapula.in': -19 }, load: 'range', against: 'a cable or band', view: [172, 6], frame: GIRDLE,
-    work: { 'Middle trapezius': 1, 'Rhomboid major': 0.85, 'Rhomboid minor': 0.8, 'Lower trapezius': 0.5, 'Rear deltoid': 0.25, 'Levator scapulae': 0.2 },
-    yield: ['Serratus anterior', 'Pectoralis minor', 'Upper pectoralis major', 'Lower pectoralis major'],
+    from: { 'clavicle.forward': 12 }, to: { 'clavicle.forward': -13, 'scapula.in': -10 }, load: 'range', against: 'a cable or band', view: [172, 6], frame: GIRDLE,
+    work: { 'Middle trapezius': 1, 'Rhomboid major': 0.85, 'Rhomboid minor': 0.8, 'Lower trapezius': 0.5, 'Rear deltoid': 0.25 },
+    yield: ['Serratus anterior', 'Pectoralis minor', 'Lower pectoralis major'],
   },
   {
     id: 'reach', name: 'Reach forward', also: 'scapular protraction serratus punch', region: 'Shoulder blade', sides: 'both', say: 'Hold the arms out and push the hands farther forward without bending the elbows.',
     from: { ...reach(88), 'clavicle.forward': -12, 'scapula.in': -12 }, to: { ...reach(88), 'clavicle.forward': 21, 'scapula.in': -4 }, load: 'range', against: 'a cable or band', view: [98, 10], frame: ARM,
-    work: { 'Serratus anterior': 1, 'Pectoralis minor': 0.6, 'Front deltoid': 0.5, 'Upper pectoralis major': 0.45, 'Lower pectoralis major': 0.35, Infraspinatus: 0.3 },
+    work: { 'Serratus anterior': 1, 'Pectoralis minor': 0.6, 'Front deltoid': 0.5, 'Lower pectoralis major': 0.4, Infraspinatus: 0.3 },
     yield: ['Rhomboid major', 'Rhomboid minor', 'Middle trapezius'],
   },
   {
@@ -118,13 +118,13 @@ export const MOVEMENTS: Movement[] = [
   {
     id: 'raise-side', name: 'Raise the arm to the side', also: 'shoulder abduction lateral raise', region: 'Shoulder', sides: 'one', say: 'Lift the arm out and up. The shoulder blade turns one degree for every two at the shoulder joint.',
     from: arm(4), to: arm(158), load: { sine: 'raise' }, against: 'a weight in the hand', view: [158, 6], frame: ARM,
-    work: { 'Middle deltoid': 1, Supraspinatus: 0.9, 'Serratus anterior': 0.75, 'Upper trapezius': 0.65, 'Lower trapezius': 0.6, 'Front deltoid': 0.5, Infraspinatus: 0.5, Subscapularis: 0.4, 'Rear deltoid': 0.35, 'Teres minor': 0.35 },
+    work: { 'Middle deltoid': 1, Supraspinatus: 0.9, 'Serratus anterior': 0.75, 'Upper trapezius': 0.65, 'Lower trapezius': 0.6, 'Front deltoid': 0.5, Infraspinatus: 0.5, Subscapularis: 0.4, 'Teres minor': 0.35 },
     yield: ['Latissimus dorsi', 'Teres major', 'Lower pectoralis major', 'Pectoralis minor'],
   },
   {
     id: 'raise-front', name: 'Raise the arm forward', also: 'shoulder flexion front raise', region: 'Shoulder', sides: 'one', say: 'Lift the arm in front of you and overhead.',
     from: reach(2), to: reach(158), load: { sine: 'raise' }, against: 'a weight in the hand', view: [70, 6], frame: ARM,
-    work: { 'Front deltoid': 1, 'Serratus anterior': 0.8, 'Upper pectoralis major': 0.7, Supraspinatus: 0.6, 'Lower trapezius': 0.6, Coracobrachialis: 0.5, Infraspinatus: 0.5, 'Upper trapezius': 0.4, 'Biceps brachii': 0.35 },
+    work: { 'Front deltoid': 1, 'Serratus anterior': 0.8, 'Upper pectoralis major': 0.7, Supraspinatus: 0.6, 'Lower trapezius': 0.45, Coracobrachialis: 0.5, Infraspinatus: 0.5, 'Upper trapezius': 0.4, 'Biceps brachii': 0.35 },
     yield: ['Latissimus dorsi', 'Teres major', 'Rear deltoid', 'Triceps, long head'],
   },
   {
@@ -234,19 +234,25 @@ export const MOVEMENTS: Movement[] = [
   {
     id: 'open-hand', name: 'Open the hand', also: 'finger extension', region: 'Wrist and hand', sides: 'one', say: 'Straighten and spread the fingers.',
     from: { 'elbow.flex': 78, 'forearm.pronate': 130, ...fist(0.75) }, to: { 'elbow.flex': 78, 'forearm.pronate': 130, 'finger2.mcp': -18, 'finger3.mcp': -18, 'finger4.mcp': -18, 'finger5.mcp': -18, 'finger2.ip': -4, 'finger3.ip': -4, 'finger4.ip': -4, 'finger5.ip': -4, 'finger2.spread': 12, 'finger4.spread': 10, 'finger5.spread': 14, 'thumb.flex': -18, 'thumb.ip': -10 }, load: 'range', against: 'an elastic band', view: [58, 30], frame: ELBOW.slice(1),
-    work: { 'Extensor digitorum': 1, 'Extensor pollicis longus': 0.8, 'Extensor indicis': 0.8, 'Extensor digiti minimi': 0.8, 'Extensor pollicis brevis': 0.6, 'Abductor pollicis longus': 0.6, 'Lumbricals of the hand': 0.5, 'Dorsal interossei of the hand': 0.5 },
+    work: { 'Extensor digitorum': 1, 'Extensor pollicis longus': 0.8, 'Extensor indicis': 0.8, 'Extensor digiti minimi': 0.8, 'Extensor pollicis brevis': 0.6, 'Abductor pollicis longus': 0.6 },
     yield: ['Flexor digitorum profundus', 'Flexor digitorum superficialis', 'Flexor pollicis longus'],
+  },
+  {
+    id: 'knuckles', name: 'Bend at the knuckles', also: 'lumbrical grip tabletop hand intrinsic plus', region: 'Wrist and hand', sides: 'one', say: 'Bend the knuckles and keep the fingers straight, the way you hold a plate. The long flexors would curl the fingers, so the small muscles inside the hand do this.',
+    from: { 'elbow.flex': 78, 'forearm.pronate': 60, 'finger2.mcp': -8, 'finger3.mcp': -8, 'finger4.mcp': -8, 'finger5.mcp': -8 }, to: { 'elbow.flex': 78, 'forearm.pronate': 60, 'finger2.mcp': 74, 'finger3.mcp': 76, 'finger4.mcp': 78, 'finger5.mcp': 80, 'finger2.ip': -2, 'finger3.ip': -2, 'finger4.ip': -2, 'finger5.ip': -2, 'thumb.palmar': 24 }, load: 'range', against: 'a plate held flat', view: [30, 26], frame: ELBOW.slice(1),
+    work: { 'Lumbricals of the hand': 1, 'Dorsal interossei of the hand': 0.9, 'Palmar interossei': 0.9, 'Flexor digiti minimi of the hand': 0.7 },
+    yield: ['Extensor digitorum', 'Extensor indicis', 'Extensor digiti minimi'],
   },
   {
     id: 'spread', name: 'Spread the fingers', also: 'finger abduction', region: 'Wrist and hand', sides: 'one', say: 'Fan the fingers apart.',
     from: { 'elbow.flex': 60, 'forearm.pronate': 150, 'finger2.spread': -6, 'finger4.spread': -6, 'finger5.spread': -8 }, to: { 'elbow.flex': 60, 'forearm.pronate': 150, 'finger2.spread': 15, 'finger4.spread': 13, 'finger5.spread': 15, 'thumb.flex': -20 }, load: 'range', against: 'an elastic band', view: [40, 42], frame: HAND,
-    work: { 'Dorsal interossei of the hand': 1, 'Abductor digiti minimi of the hand': 1, 'Abductor pollicis brevis': 0.6, 'Abductor pollicis longus': 0.4, 'Extensor digitorum': 0.3 },
+    work: { 'Dorsal interossei of the hand': 1, 'Abductor digiti minimi of the hand': 1, 'Abductor pollicis longus': 0.5, 'Extensor pollicis brevis': 0.5, 'Extensor digitorum': 0.3 },
     yield: ['Palmar interossei', 'Adductor pollicis'],
   },
   {
     id: 'pinch', name: 'Touch thumb to little finger', also: 'thumb opposition', region: 'Wrist and hand', sides: 'one', say: 'Roll the thumb across the palm to meet the little finger.',
     from: { 'elbow.flex': 78 }, to: { 'elbow.flex': 78, 'thumb.palmar': 42, 'thumb.roll': 46, 'thumb.flex': 34, 'thumb.mcp': 32, 'thumb.ip': 24, 'finger5.mcp': 58, 'finger5.ip': 48, 'finger4.mcp': 24, 'finger4.ip': 20 }, load: 'range', against: 'a coin held between them', view: [14, 34], frame: HAND,
-    work: { 'Opponens pollicis': 1, 'Opponens digiti minimi of the hand': 0.9, 'Abductor pollicis brevis': 0.8, 'Flexor pollicis brevis': 0.8, 'Flexor digiti minimi of the hand': 0.7, 'Flexor pollicis longus': 0.5, 'Adductor pollicis': 0.4, 'Flexor digitorum profundus': 0.3 },
+    work: { 'Opponens pollicis': 1, 'Opponens digiti minimi of the hand': 0.9, 'Abductor pollicis brevis': 0.8, 'Flexor pollicis brevis': 0.8, 'Flexor digiti minimi of the hand': 0.7, 'Flexor pollicis longus': 0.5 },
     yield: ['Extensor pollicis longus', 'Abductor pollicis longus', 'Extensor digiti minimi'],
   },
   // ---- Trunk and breathing ----
@@ -298,7 +304,7 @@ export const MOVEMENTS: Movement[] = [
   {
     id: 'kick-back', name: 'Swing the leg back', also: 'hip extension', region: 'Hip', sides: 'one', say: 'Drive the thigh behind you.',
     from: { 'hip.flex': 12 }, to: { 'hip.flex': -24, 'pelvis.tilt': 6 }, load: 'range', against: 'a cable or band', view: [142, 2], frame: HIPS,
-    work: { 'Gluteus maximus': 1, 'Biceps femoris, long head': 0.7, Semitendinosus: 0.7, Semimembranosus: 0.7, 'Adductor magnus': 0.5, Longissimus: 0.35, Multifidus: 0.35 },
+    work: { 'Gluteus maximus': 1, 'Biceps femoris, long head': 0.7, Semitendinosus: 0.7, Semimembranosus: 0.7, Longissimus: 0.35, Multifidus: 0.35 },
     across: { 'Gluteus medius': 0.5, 'Gluteus minimus': 0.4 },
     yield: ['Psoas major', 'Iliacus', 'Rectus femoris', 'Tensor fasciae latae'],
   },
@@ -356,7 +362,7 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'sole-in', name: 'Turn the sole inward', also: 'inversion', region: 'Ankle and foot', sides: 'one', say: 'Roll the foot so the sole faces the other foot.',
-    from: { 'foot.invert': -6 }, to: { 'foot.invert': 31, 'ankle.dorsiflex': -8 }, load: 'range', against: 'a band around the foot', view: [150, 6], frame: CALF,
+    from: { 'foot.invert': -6 }, to: { 'foot.invert': 31 }, load: 'range', against: 'a band around the foot', view: [150, 6], frame: CALF,
     work: { 'Tibialis posterior': 1, 'Tibialis anterior': 0.75, 'Flexor digitorum longus': 0.4, 'Flexor hallucis longus': 0.3 },
     yield: ['Fibularis longus', 'Fibularis brevis'],
   },

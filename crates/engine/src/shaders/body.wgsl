@@ -3,11 +3,12 @@ override MIRROR: f32 = 0.0;
 // Parts that fade in or out are thinned pixel by pixel. All others use a version without `discard`,
 // so the GPU can reject what is hidden before shading it.
 override FADE: f32 = 0.0;
-const JOINTS = 136u;     // rig joints, then the same list mirrored, then line-of-pull frames
-const PULLS = 120u;
+const JOINTS = 136u;     // rig joints, then the same list mirrored
+const TRACKS = 120u;     // muscles on a track, then their twins
+const STOP = 240u;       // joint numbers from here on are stations of the part's own track
 
 @group(0) @binding(0) var<uniform> F: Frame;
-@group(0) @binding(1) var<uniform> J: array<vec4f, 1024>;
+@group(0) @binding(1) var<uniform> J: array<vec4f, 544>;
 @group(0) @binding(2) var parts: texture_2d<f32>;
 @group(0) @binding(3) var rep: sampler;
 @group(0) @binding(4) var fibre: texture_2d<f32>;
@@ -57,6 +58,16 @@ fn heartbeat(p0: vec3f) -> vec3f {
   return F.beat[0].xyz + side + ax * along * len;
 }
 
+// Dual quaternion of a joint, or of a station on track `t`
+struct Dual { q: vec4f, t: vec4f }
+fn joint(j: u32, o: u32, t: u32) -> Dual {
+  if (j >= STOP) {
+    let x = vec2u((t & 31u) * 32u + (j - STOP) * 2u, 16u + (t >> 5u));
+    return Dual(textureLoad(parts, x, 0), textureLoad(parts, x + vec2u(1u, 0u), 0));
+  }
+  return Dual(J[(j + o) * 2u], J[(j + o) * 2u + 1u]);
+}
+
 struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32, least: f32 }
 
 fn pose(v: In) -> Posed {
@@ -78,14 +89,17 @@ fn pose(v: In) -> Posed {
   if (MIRROR > 0.5) { p.x = -p.x; n.x = -n.x; }
 
   let o = select(0u, JOINTS, MIRROR > 0.5);
-  let pull = 2u * JOINTS + u32(slot) + select(0u, PULLS, MIRROR > 0.5);
-  let j = select(v.joints + o, vec4u(pull), v.joints == vec4u(255u)) * 2u;
-  let q0 = J[j.x];
-  var q = q0 * v.weights.x;
-  var t = J[j.x + 1u] * v.weights.x;
-  if (v.weights.y > 0.0) { let a = J[j.y]; let w = v.weights.y * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.y + 1u] * w; }
-  if (v.weights.z > 0.0) { let a = J[j.z]; let w = v.weights.z * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.z + 1u] * w; }
-  if (v.weights.w > 0.0) { let a = J[j.w]; let w = v.weights.w * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.w + 1u] * w; }
+  let track = u32(slot) + select(0u, TRACKS, MIRROR > 0.5);
+  let first = joint(v.joints.x, o, track);
+  var q = first.q * v.weights.x;
+  var t = first.t * v.weights.x;
+  for (var k = 1u; k < 4u; k++) {
+    if (v.weights[k] > 0.0) {
+      let a = joint(v.joints[k], o, track);
+      let w = v.weights[k] * select(-1.0, 1.0, dot(a.q, first.q) >= 0.0);
+      q += a.q * w; t += a.t * w;
+    }
+  }
   let l = 1.0 / length(q);
   q *= l; t *= l;
   p += 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));

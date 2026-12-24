@@ -338,7 +338,7 @@ pub fn build(r: &HashMap<String, (Vec3, Vec3)>, f: &Fits) -> Rig {
         let mk = [0.0, 0.0, 0.0, 0.06, 0.12][i];
         g.dof(&format!("finger{k}.mcp.l"), -30.0, 90.0, &[(&mc, a, mk), (&pp, a, 1.0 - mk)]);
         g.dof(&format!("finger{k}.ip.l"), -10.0, 105.0, &[(&mp, a, 1.0), (&dp, a, 0.66)]);
-        let spread = [0.0, 1.0, 0.0, -0.8, -1.5][i];
+        let spread = [0.0, -1.0, 0.0, 0.8, 1.5][i];
         if spread != 0.0 {
             let d = (rays[i][2] - rays[i][1]).normalize();
             g.dof(&format!("finger{k}.spread.l"), -10.0, 15.0, &[(&pp, d.cross(a), spread)]);

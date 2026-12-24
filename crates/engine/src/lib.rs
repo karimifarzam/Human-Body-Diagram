@@ -41,7 +41,7 @@ pub struct Look {
 
 /// Sizes shared with the vertex shader
 const JOINTS: usize = 136;
-const PULLS: usize = 120;
+const TRACKS: usize = 120;
 
 const HIDDEN: Look = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
 
@@ -129,14 +129,14 @@ impl Engine {
             }
             gpu.alloc_system(s, mem[s].v0[3], mem[s].i0[3]);
         }
-        let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone());
+        let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone(), &atlas.man.glides);
         rig.slot = vec![None; n];
-        // All left (and midline) pulls first, then their twins in the same order
+        // All left tracks first, then their twins in the same order
         for right in [false, true] {
-            for (i, d) in atlas.man.parts.iter().enumerate().filter(|(_, d)| d.u.len() == 2) {
-                let id = if right { atlas.parts[i].mirror } else { Some(i) };
-                if let Some(id) = id {
-                    rig.add_pull(id, &d.u, right);
+            for (i, d) in atlas.man.parts.iter().enumerate().filter(|(_, d)| !d.us.is_empty()) {
+                let twin = |i: usize| if right { atlas.parts[i].mirror } else { Some(i) };
+                if let Some(id) = twin(i) {
+                    rig.add_track(id, d, twin, right);
                 }
             }
         }
@@ -346,8 +346,20 @@ impl Engine {
 
     /// Centre of a part in the current pose
     pub fn centre(&self, i: usize) -> Vec3 {
+        self.sphere(i).0
+    }
+
+    /// Ball around a part in the current pose
+    pub fn sphere(&self, i: usize) -> (Vec3, f32) {
+        let p = &self.atlas.parts[i];
+        if self.rig.at_rest {
+            return (p.centre, p.radius);
+        }
+        if let Some((c, d)) = self.rig.spread(i, p.centre) {
+            return (c, p.radius + d);
+        }
         let (j, w) = &self.grip[i];
-        self.rig.skin(self.atlas.parts[i].centre, j, w)
+        (self.rig.skin(p.centre, j, w), p.radius * 1.25)
     }
 
     fn ease(&mut self, dt: f32) -> bool {
@@ -397,7 +409,7 @@ impl Engine {
                 Vec4::new(slender(p.mat).unwrap_or(d[1]), d[2], l.dim, if tube { self.lit[i] } else { self.context[p.sys] }),
                 Vec4::ZERO,
             ];
-            let slot = self.rig.slot[i].unwrap_or(0) % PULLS;
+            let slot = self.rig.slot[i].unwrap_or(0) % (self.rig.tracks.len() / 2).max(1);
             self.gpu.part_data[i][3] = Vec4::new((twin + slot * 4096) as f32, own.x, own.y, own.z);
         }
         self.gpu.write_parts();
@@ -424,7 +436,6 @@ impl Engine {
         let (_, k) = self.cam.proj(Vec2::ZERO);
         let ppm1 = self.cam.size.y / (2.0 * k.y); // pixels per metre at one metre
         let near = self.cam.near();
-        let grow = if self.rig.at_rest { 1.0 } else { 1.25 };
         let push = |v: &mut Vec<Draw>, s: usize, a: u32, n: u32| {
             if n == 0 {
                 return;
@@ -449,9 +460,8 @@ impl Engine {
                 if !mem.loaded[0] {
                     continue;
                 }
-                let at_c = self.centre(id);
+                let (at_c, rad) = self.sphere(id);
                 let c = at_c - eye;
-                let rad = p.radius * grow;
                 let z = -c.dot(b);
                 // Outside the view: still needed for shadows, not for the image
                 let zf = z.max(near);
@@ -532,7 +542,7 @@ impl Engine {
             self.rig.update();
             self.swell();
             self.write_parts();
-            let mut j = vec![Vec4::ZERO; 1024];
+            let mut j = vec![Vec4::ZERO; JOINTS * 4];
             let mut put = |i: usize, r: &rig::Rigid| {
                 let d = r.dual();
                 (j[i * 2], j[i * 2 + 1]) = (d[0], d[1]);
@@ -541,11 +551,15 @@ impl Engine {
                 put(i, &self.rig.world[i]);
                 put(JOINTS + i, &self.rig.world[self.rig.mirror[i]]);
             }
-            let half = self.rig.pulls.len() / 2;
-            for (k, r) in self.rig.pulled.iter().enumerate() {
-                put(JOINTS * 2 + if k < half { k } else { PULLS + k - half }, r);
+            let half = self.rig.tracks.len() / 2;
+            let mut t = vec![Vec4::ZERO; 8 * 1024];
+            for (k, r) in self.rig.placed.iter().enumerate() {
+                let row = (if k < half { k } else { TRACKS + k - half }) * rig::STOPS * 2;
+                for (i, r) in r.iter().enumerate() {
+                    t[row + i * 2..row + i * 2 + 2].copy_from_slice(&r.dual());
+                }
             }
-            self.gpu.write_joints(&j);
+            self.gpu.write_joints(&j, &t);
             moved = true;
         }
         for k in 0..2 {

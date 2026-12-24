@@ -171,18 +171,47 @@ impl Engine {
         let mut e = [f32::MAX, f32::MIN, f32::MAX, f32::MIN, f32::MAX, f32::MIN];
         for &i in parts {
             let p = &self.atlas.parts[i];
-            let (j, w) = &self.grip[i];
-            for k in 0..8 {
-                let s = Vec3::new(if k & 1 > 0 { 1.0 } else { -1.0 }, if k & 2 > 0 { 1.0 } else { -1.0 }, if k & 4 > 0 { 1.0 } else { -1.0 });
-                let q = self.rig.skin(p.centre + p.half * s, j, w);
+            let mut add = |q: Vec3| {
                 for (a, d) in [r, u, b].iter().enumerate() {
                     let x = q.dot(*d);
                     e[a * 2] = e[a * 2].min(x);
                     e[a * 2 + 1] = e[a * 2 + 1].max(x);
                 }
+            };
+            let m = &self.mem[p.sys];
+            if let (false, true, Some(rg)) = (self.rig.at_rest, m.loaded[0] && p.sys + 1 < self.atlas.keys.len(), p.ranges) {
+                // Bent: ask the coarse surface itself
+                let (a, n) = (rg[2][0] as usize, rg[2][1] as usize);
+                for v in m.idx[0][a..a + n].iter().step_by((n / 300).max(1)) {
+                    add(self.vertex(i, *v));
+                }
+                continue;
+            }
+            let (j, w) = &self.grip[i];
+            for k in 0..8 {
+                let s = Vec3::new(if k & 1 > 0 { 1.0 } else { -1.0 }, if k & 2 > 0 { 1.0 } else { -1.0 }, if k & 4 > 0 { 1.0 } else { -1.0 });
+                add(self.rig.skin(p.centre + p.half * s, j, w));
             }
         }
         e
+    }
+
+    /// A vertex of the surface kept in memory, in the current pose
+    fn vertex(&self, part: usize, v: u32) -> Vec3 {
+        let p = &self.atlas.parts[part];
+        let m = &self.mem[p.sys];
+        let flip = p.src != part;
+        let q = &m.pos[v as usize];
+        let mut x = self.lo + Vec3::new(q[0] as f32, q[1] as f32, q[2] as f32) / 65535.0 * self.ext;
+        if flip {
+            x.x = -x.x;
+        }
+        if self.rig.at_rest {
+            return x;
+        }
+        let k = &m.skin[v as usize];
+        let j: [u8; 4] = std::array::from_fn(|c| if flip && k[c] < crate::rig::STOP { self.rig.mirror[k[c] as usize] as u8 } else { k[c] });
+        self.rig.skin_part(part, x, &j, &std::array::from_fn(|c| k[4 + c] as f32 / 255.0))
     }
 
     /// The vessels between the heart and the middle of this one, heart first: x, y, z, distance, part
@@ -232,7 +261,7 @@ impl Engine {
             .iter()
             .map(|s| {
                 let p = Vec3::new(if flip { -s.0 } else { s.0 }, s.1, s.2);
-                let j = if flip { s.3.map(|j| if j == 255 { 255 } else { self.rig.mirror[j as usize] as u8 }) } else { s.3 };
+                let j = if flip { s.3.map(|j| if j >= crate::rig::STOP { j } else { self.rig.mirror[j as usize] as u8 }) } else { s.3 };
                 self.rig.skin_part(part, p, &j, &s.4)
             })
             .collect()
@@ -253,17 +282,17 @@ impl Engine {
     pub fn pick(&self, x: f32, y: f32, tol: f32) -> Option<Hit> {
         let (o, d) = self.cam.ray(x, y);
         let mut best: Option<Hit> = None;
-        let grow = if self.rig.at_rest { 1.02 } else { 1.3 };
         for (i, p) in self.atlas.parts.iter().enumerate() {
             if p.ranges.is_none() || self.goal_look(i).solid < 0.5 || p.sys + 1 == self.atlas.keys.len() {
                 continue;
             }
-            let c = self.centre(i) - o;
+            let (c, r) = self.sphere(i);
+            let (c, r) = (c - o, r * 1.02);
             let t = c.dot(d);
-            if (c - d * t).length() > p.radius * grow || t + p.radius < 0.0 {
+            if (c - d * t).length() > r || t + r < 0.0 {
                 continue;
             }
-            if best.as_ref().is_some_and(|b| b.depth < t - p.radius * grow) {
+            if best.as_ref().is_some_and(|b| b.depth < t - r) {
                 continue;
             }
             if let Some(t) = self.hit_mesh(i, o, d) {
@@ -280,9 +309,10 @@ impl Engine {
                 if self.goal_look(id).solid < 0.5 {
                     continue;
                 }
-                let c = self.centre(id) - o;
+                let (c, r) = self.sphere(id);
+                let c = c - o;
                 let t = c.dot(d);
-                if (c - d * t).length() > self.atlas.parts[id].radius * grow + 0.03 {
+                if (c - d * t).length() > r + 0.03 {
                     continue;
                 }
                 let at = |k: usize| self.node(k, id != l.part);
@@ -323,20 +353,7 @@ impl Engine {
         let m = &self.mem[p.sys];
         let lv = if m.loaded[1] { 1 } else if m.loaded[0] { 0 } else { return None };
         let r = p.ranges?[2 - lv];
-        let flip = p.src != i;
-        let at = |v: u32| {
-            let q = &m.pos[v as usize];
-            let mut x = self.lo + Vec3::new(q[0] as f32, q[1] as f32, q[2] as f32) / 65535.0 * self.ext;
-            if flip {
-                x.x = -x.x;
-            }
-            if self.rig.at_rest {
-                return x;
-            }
-            let k = &m.skin[v as usize];
-            let j: [u8; 4] = std::array::from_fn(|c| if flip && k[c] != 255 { self.rig.mirror[k[c] as usize] as u8 } else { k[c] });
-            self.rig.skin_part(i, x, &j, &std::array::from_fn(|c| k[4 + c] as f32 / 255.0))
-        };
+        let at = |v: u32| self.vertex(i, v);
         let mut best = f32::MAX;
         for t in m.idx[lv][r[0] as usize..(r[0] + r[1]) as usize].chunks_exact(3) {
             let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));

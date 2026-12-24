@@ -70,8 +70,7 @@ pub struct Part {
     ends: [Vec<usize>; 2],
     centre: Vec<(Vec3, Skin)>,
     length: f32,
-    pull: bool,
-    anchor: [(Vec3, Skin); 2],
+    run: Option<Run>,
     cover: f32,
     over: Vec<(usize, f32)>,
     view: [f32; 3],
@@ -92,8 +91,50 @@ pub struct Skin {
     pub w: [f32; 4],
 }
 
-/// Joint index standing for the part's own line-of-pull frame
-const PULL: usize = 255;
+/// Stations along a muscle's track, and the joint number that stands for the first of them
+const STOPS: usize = 16;
+const STOP: usize = 240;
+
+/// What the stretch after a pin slides over: a ball, or a ball drawn out along the three axes
+#[derive(Clone, Copy)]
+struct Over {
+    pin: usize,
+    /// bone that carries it
+    on: usize,
+    o: Vec3,
+    axes: Vec3,
+    r: f32,
+    /// direction the muscle cannot pass
+    shut: Vec3,
+    /// how far from the centre the middle of the muscle has to stay
+    clear: f32,
+}
+
+/// Half the breadth, height and depth of the rib cage, and its middle
+const CHEST: (Vec3, Vec3) = (Vec3::new(0.15, 0.2405, 0.123), Vec3::new(0.0, 1.2209, 0.0029));
+/// Shares of the way at which the strips of a sheet carry it, as stations
+const ROWS: [usize; 5] = [0, 4, 8, 11, 15];
+
+/// The track a muscle slides along when it works
+#[derive(Default, Clone)]
+pub struct Run {
+    /// where bones hold it, origin first
+    pins: Vec<(Vec3, Skin)>,
+    /// how far along each is, 0 at the first station and 1 at the last
+    on: Vec<f32>,
+    /// how broad the muscle is at each
+    broad: Vec<f32>,
+    /// stations: place, share of belly at that point, and the direction in which it is broad, whose
+    /// length says how flat it is: 0 for a round belly, 1 for a sheet
+    stops: Vec<(Vec3, f32, Vec3)>,
+    round: Option<Over>,
+    /// the tendon, and its station, that carries the last pin
+    onto: Option<(usize, usize)>,
+    /// how far along the muscle each vertex is
+    way: Vec<f32>,
+    /// which strip of a sheet this is, and the parts that make it up
+    sheet: Option<(usize, [usize; 3])>,
+}
 const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0013];
 
 fn main() {
@@ -319,7 +360,10 @@ fn main() {
     flow::motor_pathway(&mut parts, &rg);
     ts.resize(parts.len(), vec![]);
     parts.par_iter_mut().zip(&ts).for_each(|(p, t)| weights(p, t, &rg, &jb));
+    parts.par_iter_mut().zip(&ts).for_each(|(p, t)| ruler(p, t, &rg, &jb));
     parts.par_iter_mut().zip(&ts).for_each(|(p, t)| centreline(p, t));
+    join(&mut parts);
+    sheets(&mut parts);
     tails(&mut parts);
     lap("skin weights");
 
@@ -824,44 +868,38 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
                 p.pos.iter().map(|q| idw(&dist(*q, &js), 3.0)).collect()
             }
         }
-        Bind::Span => {
-            let (o, e) = (&p.ends[0], &p.ends[1]);
-            if o.is_empty() || e.is_empty() {
-                println!("  span without ends: {}", p.name);
-                p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect()
-            } else {
-                // Fibres are pulled along by their insertion instead of swinging with it: the share
-                // of the moving bone goes to a helper frame that follows the line of pull.
-                p.pull = true;
-                let sm = |a: f32, b: f32, x: f32| { let x = ((x - a) / (b - a)).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
-                p.pos
-                    .iter()
-                    .zip(t)
-                    .map(|(q, &t)| {
-                        let mut m: BTreeMap<usize, f32> = BTreeMap::new();
-                        let near = sm(0.60, 1.0, t);
-                        for (js, f) in [(o, 1.0 - t), (e, t * near)] {
-                            let mut d = dist(*q, js);
-                            d.sort_by(|a, b| a.1.total_cmp(&b.1));
-                            d.truncate(2);
-                            for (j, x) in idw(&d, 3.0) {
-                                *m.entry(j).or_default() += x * f;
-                            }
-                        }
-                        m.insert(PULL, t * (1.0 - near));
-                        if p.name.contains("trapezius") {
-                            // It lies on the shoulder blade and rides with it; the slack is taken up
-                            // between the blade and the spine
-                            let b = e.iter().copied().find(|&j| rg.joints[j].name.starts_with("scapula")).unwrap();
-                            let f = sm(0.034, 0.010, jb[b].distance((*q).into(), 0.04)) * sm(0.05, 0.4, t);
-                            m.values_mut().for_each(|x| *x *= 1.0 - f);
-                            *m.entry(b).or_default() += f;
-                        }
-                        m.into_iter().collect()
-                    })
-                    .collect()
-            }
+        Bind::Track(tr) => {
+            track(p, t, &tr, rg, jb);
+            return;
         }
+        Bind::Strap(tr, a, b) => {
+            // How far along each point is, from its distance to either bone
+            let far = |j: usize, q: Vec3| jb[j].distance(q.into(), 0.4);
+            let f: Vec<f32> = p.pos.iter().map(|q| far(a, *q) / (far(a, *q) + far(b, *q)).max(1e-6)).collect();
+            let (lo, hi) = f.iter().fold((f32::MAX, f32::MIN), |m, x| (m.0.min(*x), m.1.max(*x)));
+            let f: Vec<f32> = f.iter().map(|x| (x - lo) / (hi - lo).max(1e-6)).collect();
+            p.ends = [vec![a], vec![b]];
+            track(p, &f, &tr, rg, jb);
+            return;
+        }
+        Bind::Hug(by) => p
+            .pos
+            .iter()
+            .zip(t)
+            .map(|(q, &t)| {
+                let f = smooth(0.0, by, t);
+                let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+                for (js, f) in [(&p.ends[0], 1.0 - f), (&p.ends[1], f)] {
+                    let mut d = dist(*q, js);
+                    d.sort_by(|a, b| a.1.total_cmp(&b.1));
+                    d.truncate(2);
+                    for (j, x) in idw(&d, 3.0) {
+                        *m.entry(j).or_default() += x * f;
+                    }
+                }
+                m.into_iter().collect()
+            })
+            .collect(),
         Bind::Diaphragm => {
             let dj = rg.idx["diaphragm"];
             let mut js: Vec<usize> = (7..=12).flat_map(|i| [rg.idx[&format!("rib{i}.l")], rg.idx[&format!("rib{i}.r")]]).collect();
@@ -881,7 +919,11 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
         }
         Bind::Auto => p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect(),
     };
-    // Smooth over the surface so neighbouring vertices never tear apart
+    p.skin = even(p, &w, iters).into_iter().map(top4).collect();
+}
+
+/// Smooth weights over the surface so neighbouring vertices never tear apart
+fn even(p: &Part, w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)>> {
     let mut js: Vec<usize> = w.iter().flatten().map(|x| x.0).collect();
     js.sort_unstable();
     js.dedup();
@@ -910,7 +952,238 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
             }
         }
     }
-    p.skin = (0..p.pos.len()).map(|i| top4(js.iter().enumerate().map(|(c, &j)| (j, m[id[i] as usize * n + c])).collect())).collect();
+    (0..p.pos.len()).map(|i| js.iter().enumerate().map(|(c, &j)| (j, m[id[i] as usize * n + c])).collect()).collect()
+}
+
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let x = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Lay a muscle on its track: stations evenly spaced from origin to insertion carry the belly, and the
+/// bones themselves carry the fibres that grow from them.
+fn track(p: &mut Part, t: &[f32], tr: &classify::Track, rg: &rig::Rig, jb: &[Bvh]) {
+    const B: usize = 40;
+    let own = |n: &str| rg.idx[&if p.side == "r" { n.replace(".l", ".r") } else { n.to_string() }];
+    // Middle of the muscle at every step from origin to insertion
+    let mut acc = vec![(Vec3::ZERO, 0f32, 0f32); B + 1];
+    for i in 0..p.pos.len() {
+        let x = t[i] * B as f32;
+        let a = (x.floor() as usize).min(B - 1);
+        for (k, f) in [(a, 1.0 - (x - a as f32)), (a + 1, x - a as f32)] {
+            acc[k].0 += p.pos[i] * f;
+            acc[k].1 += p.mask[i] * f;
+            acc[k].2 += f;
+        }
+    }
+    let known: Vec<usize> = (0..=B).filter(|&k| acc[k].2 > 1e-3).collect();
+    let mut mid: Vec<(Vec3, f32)> = (0..=B)
+        .map(|k| {
+            let at = |i: usize| (acc[i].0 / acc[i].2, acc[i].1 / acc[i].2);
+            let hi = known.iter().copied().find(|&i| i >= k).unwrap_or(*known.last().unwrap());
+            let lo = known.iter().copied().rev().find(|&i| i <= k).unwrap_or(known[0]);
+            let f = if hi > lo { (k - lo) as f32 / (hi - lo) as f32 } else { 0.0 };
+            (at(lo).0.lerp(at(hi).0, f), at(lo).1 + (at(hi).1 - at(lo).1) * f)
+        })
+        .collect();
+    for _ in 0..6 {
+        let old = mid.clone();
+        for k in 1..B {
+            mid[k] = ((old[k - 1].0 + old[k + 1].0) * 0.25 + old[k].0 * 0.5, (old[k - 1].1 + old[k + 1].1) * 0.25 + old[k].1 * 0.5);
+        }
+    }
+    let mut dist = vec![0f32; B + 1];
+    for k in 1..=B {
+        dist[k] = dist[k - 1] + mid[k].0.distance(mid[k - 1].0);
+    }
+    let len = dist[B];
+    // Share of the way, from the fibre field, and the middle at a share of the way
+    let way = |t: f32| {
+        let x = t.clamp(0.0, 1.0) * B as f32;
+        let a = (x.floor() as usize).min(B - 1);
+        (dist[a] + (dist[a + 1] - dist[a]) * (x - a as f32)) / len
+    };
+    let at = |f: f32| {
+        let d = f.clamp(0.0, 1.0) * len;
+        let a = dist.iter().rposition(|x| *x <= d).unwrap().min(B - 1);
+        let u = (d - dist[a]) / (dist[a + 1] - dist[a]).max(1e-9);
+        (mid[a].0.lerp(mid[a + 1].0, u), mid[a].1 + (mid[a + 1].1 - mid[a].1) * u)
+    };
+    let grip = |js: &[usize], q: Vec3| {
+        let mut d: Vec<(usize, f32)> = js.iter().map(|&j| (j, jb[j].distance(q.into(), 0.4))).collect();
+        d.sort_by(|a, b| a.1.total_cmp(&b.1));
+        d.truncate(2);
+        idw(&d, 3.0)
+    };
+    let end = |k: usize| {
+        let js = &p.ends[k];
+        assert!(!js.is_empty(), "{}: nothing at end {k}", p.name);
+        let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+        for i in (0..p.pos.len()).filter(|&i| (t[i] - k as f32).abs() < 0.03) {
+            for (j, x) in grip(js, p.pos[i]) {
+                *m.entry(j).or_default() += x;
+            }
+        }
+        top4(m.into_iter().collect())
+    };
+    let one = |j: usize| top4(vec![(j, 1.0)]);
+    // Pins with their share of the way
+    let mut pins: Vec<(f32, Vec3, Skin)> = vec![match tr.above {
+        Some((b, h)) => (-h / len, at(0.0).0 + (at(0.0).0 - at(1.0).0).normalize() * h, one(own(b))),
+        None => (0.0, at(0.0).0, end(0)),
+    }];
+    pins.extend(tr.via.iter().map(|(b, f)| (*f, at(*f).0, one(own(b)))));
+    pins.push((1.0, at(1.0).0, if tr.onto.is_empty() { end(1) } else { Skin::default() }));
+    let f: Vec<f32> = t.iter().map(|t| way(*t)).collect();
+    // Shape of the muscle at a share of the way: its broadest direction, its size there and across it
+    let shape = |f0: f32| {
+        let dir = (at(f0 + 0.05).0 - at(f0 - 0.05).0).normalize_or(Vec3::Y);
+        let mut m = [[0f32; 3]; 3];
+        let mut n = 0f32;
+        for i in (0..f.len()).filter(|&i| (f[i] - f0).abs() < 0.045) {
+            let d = (p.pos[i] - at(f[i]).0).reject_from(dir).to_array();
+            for (a, r) in m.iter_mut().enumerate() {
+                for (b, x) in r.iter_mut().enumerate() {
+                    *x += d[a] * d[b];
+                }
+            }
+            n += 1.0;
+        }
+        let by = |v: Vec3| Vec3::from_array(std::array::from_fn(|a| Vec3::from(m[a]).dot(v))) / n.max(1.0);
+        let x = dir.any_orthonormal_vector();
+        let mut v = (0..12).map(|k| (k as f32 * std::f32::consts::PI / 12.0).sin_cos()).map(|(s, c)| x * c + dir.cross(x) * s).max_by(|a, b| a.dot(by(*a)).total_cmp(&b.dot(by(*b)))).unwrap();
+        for _ in 0..12 {
+            v = by(v).normalize_or(v);
+        }
+        (v, v.dot(by(v)).max(0.0).sqrt(), dir.cross(v).dot(by(dir.cross(v))).max(0.0).sqrt())
+    };
+    let mut wide: Vec<Vec3> = vec![];
+    for k in 0..STOPS {
+        let (v, a, b) = shape(k as f32 / (STOPS - 1) as f32);
+        let v = v * smooth(0.35, 0.8, 1.0 - b / a.max(1e-6));
+        wide.push(if wide.last().is_some_and(|l: &Vec3| l.dot(v) < 0.0) { -v } else { v });
+    }
+    for _ in 0..3 {
+        let old = wide.clone();
+        for k in 0..STOPS {
+            wide[k] = old[k] * 0.5 + (old[k.saturating_sub(1)] + old[(k + 1).min(STOPS - 1)]) * 0.25;
+        }
+    }
+    let stops: Vec<(Vec3, f32, Vec3)> = (0..STOPS)
+        .map(|k| {
+            let (c, m) = at(k as f32 / (STOPS - 1) as f32);
+            (c, (1.0 - m).clamp(0.04, 1.0), wide[k])
+        })
+        .collect();
+    let broad: Vec<f32> = pins.iter().map(|q| shape(q.0.clamp(0.03, 0.97)).1.max(0.002)).collect();
+    let leg = |f: f32| pins[1..].iter().position(|q| f <= q.0 + 1e-6).unwrap();
+    let round = match tr.round {
+        classify::Round::Nothing => None,
+        classify::Round::Joint(_) | classify::Round::Shoulder | classify::Round::Hip | classify::Round::Knuckle => {
+            let (b, on, shut) = match tr.round {
+                classify::Round::Joint(b) => (b, b, Vec3::ZERO),
+                classify::Round::Hip => ("femur.l", "pelvis", Vec3::new(0.0, 0.7, 0.7)),
+                classify::Round::Knuckle => ("pp3.l", "mc3.l", Vec3::new(0.2, 0.76, 0.62)),
+                _ => ("humerus.l", "scapula.l", Vec3::new(-0.82, 0.0, -0.57)),
+            };
+            let o = Vec3::from(rg.joints[own(b)].pivot);
+            let (f, r) = (0..=60).map(|k| k as f32 / 60.0).map(|f| (f, at(f).0.distance(o))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+            let shoulder = matches!(tr.round, classify::Round::Shoulder);
+            Some(Over { pin: if shoulder { pins.len() - 2 } else { leg(f) }, on: own(on), o, axes: Vec3::ONE, r, shut, clear: if shoulder { 0.043 } else { r * 1.1 } })
+        }
+        classify::Round::Chest => {
+            let (axes, o) = CHEST;
+            let r = (0..=60).map(|k| ((at(k as f32 / 60.0).0 - o) / axes).length()).fold(f32::MAX, f32::min);
+            Some(Over { pin: 0, on: own("T6"), o, axes, r, shut: Vec3::ZERO, clear: 0.0 })
+        }
+    };
+
+    let zone = (0.03 / len).clamp(0.06, 0.25);
+    let bones: Vec<Vec<(usize, f32)>> = p
+        .pos
+        .iter()
+        .zip(&f)
+        .map(|(q, &f)| {
+            let k = if tr.above.is_some() { 1 } else if !tr.onto.is_empty() { 0 } else { (f > 0.5) as usize };
+            grip(&p.ends[k], *q)
+        })
+        .collect();
+    let bones = even(p, &bones, 4);
+    let blade = p.name.contains("trapezius").then(|| p.ends[1].iter().copied().find(|&j| rg.joints[j].name.starts_with("scapula")).unwrap());
+    p.skin = bones
+        .into_iter()
+        .zip(&f)
+        .zip(&p.pos)
+        .map(|((mut b, &f), q)| {
+            let free = (if tr.above.is_some() { 1.0 } else { smooth(0.0, zone, f) }) * if tr.onto.is_empty() { smooth(0.0, zone, 1.0 - f) } else { 1.0 };
+            b.sort_by(|a, b| b.1.total_cmp(&a.1));
+            b.truncate(2);
+            let s = b.iter().map(|x| x.1).sum::<f32>().max(1e-9);
+            let x = f * (STOPS - 1) as f32;
+            let k = (x.floor() as usize).min(STOPS - 2);
+            let mut w: Vec<(usize, f32)> = b.iter().map(|&(j, x)| (j, x / s * (1.0 - free))).collect();
+            w.extend([(STOP + k, free * (1.0 - (x - k as f32))), (STOP + k + 1, free * (x - k as f32))]);
+            if let Some(b) = blade {
+                // Where it nears its hold on the shoulder blade it lies on it and rides along; the rest
+                // slides over it
+                let on = smooth(0.030, 0.006, jb[b].distance((*q).into(), 0.04)) * smooth(0.45, 0.85, f);
+                w.iter_mut().for_each(|x| x.1 *= 1.0 - on);
+                match w.iter_mut().find(|x| x.0 == b) {
+                    Some(x) => x.1 += on,
+                    None => w.push((b, on)),
+                }
+            }
+            top4(w)
+        })
+        .collect();
+    p.run = Some(Run { broad, on: pins.iter().map(|q| q.0).collect(), pins: pins.into_iter().map(|q| (q.1, q.2)).collect(), stops, round, onto: None, way: f, sheet: None });
+}
+
+/// Give the strips of a sheet one grid of frames between them, five rows down each of three strips, so
+/// that every point follows the strips on either side of it and the sheet stays whole
+fn sheets(parts: &mut [Part]) {
+    for i in 0..parts.len() {
+        let Some((col, names)) = classify::sheet(&parts[i].name).filter(|_| parts[i].run.is_some()) else { continue };
+        let all = names.map(|n| parts.iter().position(|q| q.name == n && q.side == parts[i].side && q.run.is_some()).unwrap_or_else(|| panic!("{}: no {n}", parts[i].name)));
+        let line: [Vec<Vec3>; 3] = all.map(|k| parts[k].run.as_ref().unwrap().stops.iter().map(|s| s.0).collect());
+        let row = |f: f32| {
+            let x = f.clamp(0.0, 1.0) * (STOPS - 1) as f32;
+            let r = ROWS[1..].iter().position(|&k| x <= k as f32).unwrap_or(3);
+            (r, ((x - ROWS[r] as f32) / (ROWS[r + 1] - ROWS[r]) as f32).clamp(0.0, 1.0))
+        };
+        let p = &mut parts[i];
+        let run = p.run.as_mut().unwrap();
+        run.sheet = Some((col, all));
+        p.skin = p
+            .pos
+            .iter()
+            .zip(&run.way)
+            .map(|(q, &f)| {
+                let x = f * (STOPS - 1) as f32;
+                let k = (x.floor() as usize).min(STOPS - 2);
+                let c: [Vec3; 3] = std::array::from_fn(|s| line[s][k].lerp(line[s][k + 1], x - k as f32));
+                // Where the point lies across the strips, from the middle of the first to that of the last
+                let (_, across) = (0..2)
+                    .map(|s| {
+                        let d = c[s + 1] - c[s];
+                        let u = ((*q - c[s]).dot(d) / d.length_squared().max(1e-9)).clamp(0.0, 1.0);
+                        (q.distance(c[s] + d * u), s as f32 + u)
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .unwrap();
+                let s = (across.floor() as usize).min(1);
+                let ((r, v), u) = (row(f), across - s as f32);
+                let at = |s: usize, r: usize| STOP + s * ROWS.len() + r;
+                top4(vec![(at(s, r), (1.0 - u) * (1.0 - v)), (at(s, r + 1), (1.0 - u) * v), (at(s + 1, r), u * (1.0 - v)), (at(s + 1, r + 1), u * v)])
+            })
+            .collect();
+        p.centre = (0..STOPS)
+            .map(|k| {
+                let (r, v) = row(k as f32 / (STOPS - 1) as f32);
+                (line[col][k], top4(vec![(STOP + col * ROWS.len() + r, 1.0 - v), (STOP + col * ROWS.len() + r + 1, v)]))
+            })
+            .collect();
+    }
 }
 
 fn chain(rg: &rig::Rig, a: usize, b: usize) -> Vec<usize> {
@@ -927,10 +1200,90 @@ fn chain(rg: &rig::Rig, a: usize, b: usize) -> Vec<usize> {
     x.iter().take_while(|&&j| j != common).chain(y.iter().take_while(|&&j| j != common)).chain([&common]).copied().collect()
 }
 
+/// Give a muscle whose surface follows the bones a track to read its length along
+fn ruler(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
+    let Some((tr, fibres)) = classify::ruler(&p.name).filter(|_| p.run.is_none() && !t.is_empty()) else { return };
+    let mut ends = p.ends.clone();
+    let keep: Vec<usize> = match fibres {
+        classify::Fibres::All => (0..p.pos.len()).collect(),
+        classify::Fibres::Front => {
+            const B: usize = 12;
+            let bin = |t: f32| ((t * B as f32) as usize).min(B - 1);
+            let mut mid = [(0f32, 0f32); B];
+            for (q, &t) in p.pos.iter().zip(t) {
+                mid[bin(t)].0 += q.z;
+                mid[bin(t)].1 += 1.0;
+            }
+            (0..p.pos.len()).filter(|&i| p.pos[i].z * mid[bin(t[i])].1 >= mid[bin(t[i])].0).collect()
+        }
+        classify::Fibres::To(b) => {
+            // Every vertex goes with the end it can reach along the surface, or, where the tendons of
+            // several fingers share one belly, with the nearest of them
+            let to = rg.idx[b];
+            ends[1] = vec![to];
+            let far = |i: usize, j: usize| jb[j].distance(p.pos[i].into(), 0.1);
+            let own = |i: usize| p.ends[1].iter().all(|&j| far(i, to) <= far(i, j) + 1e-5);
+            let piece = pieces(p);
+            let mut many: HashMap<u32, [usize; 2]> = HashMap::new();
+            for i in (0..p.pos.len()).filter(|&i| t[i] > 0.9) {
+                many.entry(piece[i]).or_default()[own(i) as usize] += 1;
+            }
+            let best = *many.iter().max_by(|a, b| (a.1[1] as f32 / (a.1[0] + a.1[1]) as f32).total_cmp(&(b.1[1] as f32 / (b.1[0] + b.1[1]) as f32))).unwrap().0;
+            let whole = many.len() == 1;
+            (0..p.pos.len()).filter(|&i| piece[i] == best && (!whole || t[i] < 0.7 || own(i))).collect()
+        }
+    };
+    let mut q = Part { name: p.name.clone(), side: p.side.clone(), ends, pos: keep.iter().map(|&i| p.pos[i]).collect(), mask: keep.iter().map(|&i| p.mask[i]).collect(), ..Default::default() };
+    track(&mut q, &keep.iter().map(|&i| t[i]).collect::<Vec<_>>(), &tr, rg, jb);
+    p.run = q.run;
+}
+
+/// Which connected piece of the surface each vertex belongs to
+fn pieces(p: &Part) -> Vec<u32> {
+    let q = |v: Vec3| (v * 1e5).round().as_ivec3();
+    let mut rep = HashMap::new();
+    let mut up: Vec<u32> = (0..p.pos.len()).map(|i| *rep.entry(q(p.pos[i])).or_insert(i as u32)).collect();
+    fn root(up: &mut [u32], mut i: u32) -> u32 {
+        while up[i as usize] != i {
+            up[i as usize] = up[up[i as usize] as usize];
+            i = up[i as usize];
+        }
+        i
+    }
+    for t in &p.tri {
+        let a = root(&mut up, t[0]);
+        for &v in &t[1..] {
+            let b = root(&mut up, v);
+            up[b as usize] = a;
+        }
+    }
+    (0..p.pos.len() as u32).map(|i| root(&mut up, i)).collect()
+}
+
 /// Belly centreline as 13 stations from origin to insertion, each carrying skin weights,
 /// so the runtime can measure the muscle's real length in any pose.
 fn centreline(p: &mut Part, t: &[f32]) {
     if t.is_empty() || p.mat != mat::MUSCLE {
+        return;
+    }
+    if p.name.contains("abdominal oblique") {
+        // The fibres that turn the trunk slant from the side to the midline: down from the ribs in the
+        // outer sheet, up from the hip bone in the inner one. The wall itself carries the line.
+        let own: Vec<Vec3> = p.pos.iter().zip(t).filter(|x| *x.1 < 0.08).map(|x| *x.0).collect();
+        let a = own.iter().sum::<Vec3>() / own.len() as f32;
+        let b = Vec3::new(0.0, a.y + a.x.abs() * if p.name.contains("Internal") { 1.5 } else { -1.7 }, 0.0);
+        p.centre = (0..4)
+            .map(|k| {
+                let q = a.lerp(b, k as f32 / 3.0);
+                let off = |i: usize| (p.pos[i] - q).truncate().length() - p.pos[i].z * 0.1;
+                let i = (0..p.pos.len()).min_by(|&i, &j| off(i).total_cmp(&off(j))).unwrap();
+                (p.pos[i], p.skin[i])
+            })
+            .collect();
+        return;
+    }
+    if let Some(r) = &p.run {
+        p.centre = r.stops.iter().enumerate().map(|(k, s)| (s.0, top4(vec![(STOP + k, 1.0)]))).collect();
         return;
     }
     const N: usize = 13;
@@ -948,20 +1301,18 @@ fn centreline(p: &mut Part, t: &[f32]) {
         }
     }
     p.centre = acc.into_iter().filter(|a| a.1 > 1e-4).map(|(s, w, m)| (s / w, top4(m.into_iter().collect()))).collect();
-    if p.pull {
-        for (k, f) in [(0, 0.0), (1, 1.0)] {
-            let (mut c, mut n, mut m) = (Vec3::ZERO, 0f32, BTreeMap::<usize, f32>::new());
-            for i in (0..p.pos.len()).filter(|&i| (t[i] - f as f32).abs() < 0.05) {
-                c += p.pos[i];
-                n += 1.0;
-                for q in 0..4 {
-                    if p.skin[i].j[q] as usize != PULL {
-                        *m.entry(p.skin[i].j[q] as usize).or_default() += p.skin[i].w[q];
-                    }
-                }
-            }
-            p.anchor[k] = (c / n.max(1.0), top4(m.into_iter().collect()));
-        }
+}
+
+/// Fasten muscles that end in a tendon to the nearest station of it
+fn join(parts: &mut [Part]) {
+    for i in 0..parts.len() {
+        let Some(name) = classify::track(&parts[i].name).map(|t| t.onto).filter(|n| !n.is_empty() && parts[i].run.is_some()) else { continue };
+        let end = parts[i].run.as_ref().unwrap().pins.last().unwrap().0;
+        let k = parts.iter().position(|q| q.name == name && q.side == parts[i].side && q.run.is_some()).unwrap_or_else(|| panic!("{}: no {name}", parts[i].name));
+        let s = parts[k].run.as_ref().unwrap().stops.iter().enumerate().min_by(|a, b| a.1.0.distance(end).total_cmp(&b.1.0.distance(end))).unwrap().0;
+        let r = parts[i].run.as_mut().unwrap();
+        r.onto = Some((k, s));
+        r.pins.last_mut().unwrap().1 = top4(vec![(STOP + s, 1.0)]);
     }
 }
 
@@ -975,7 +1326,9 @@ fn tails(parts: &mut [Part]) {
             }
             let Some(q) = parts.iter().find(|q| q.name == into && q.side == parts[i].side) else { panic!("{name}: no {into}") };
             let end = parts[i].centre.last().unwrap().0;
-            let more: Vec<(Vec3, Skin)> = if q.centre.len() > 2 {
+            let more: Vec<(Vec3, Skin)> = if let Some(r) = &q.run {
+                vec![*r.pins.last().unwrap()]
+            } else if q.centre.len() > 2 {
                 let k = (0..q.centre.len()).min_by(|&a, &b| q.centre[a].0.distance(end).total_cmp(&q.centre[b].0.distance(end))).unwrap();
                 q.centre[(k + 1).min(q.centre.len() - 1)..].to_vec()
             } else {
@@ -1350,14 +1703,26 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
                 o["k"] = json!(r3(p.cover));
                 o["o"] = json!(p.over.iter().map(|x| json!([x.0, r3(x.1)])).collect::<Vec<_>>());
             }
+            if let Some(r) = &p.run {
+                o["u"] = json!(r.pins.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
+                o["uf"] = json!(r.on.iter().map(|x| r4(*x)).collect::<Vec<_>>());
+                o["ub"] = json!(r.broad.iter().map(|x| r4(*x)).collect::<Vec<_>>());
+                o["us"] = json!(r.stops.iter().map(|(c, g, w)| json!([r4(c.x), r4(c.y), r4(c.z), r3(*g), r3(w.x), r3(w.y), r3(w.z)])).collect::<Vec<_>>());
+                if let Some(v) = r.round {
+                    o["uw"] = json!({ "pin": v.pin, "on": v.on, "o": v.o.to_array().map(r4), "axes": v.axes.to_array().map(r4), "r": r4(v.r), "shut": v.shut.to_array().map(r4), "clear": r4(v.clear) });
+                }
+                if let Some((col, all)) = r.sheet {
+                    o["ug"] = json!([col, all]);
+                }
+                if let Some(t) = r.onto {
+                    o["uo"] = json!(t.0);
+                }
+            }
             if p.sys == sys("patch") {
                 o["p"] = json!(p.patch);
                 o["b"] = json!(p.bone);
             }
             if p.mat == mat::MUSCLE && !p.centre.is_empty() {
-                if p.pull {
-                    o["u"] = json!(p.anchor.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
-                }
                 o["e"] = json!(p.ends);
                 o["l"] = json!(r4(p.length));
                 o["q"] = json!(p.centre.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
@@ -1365,8 +1730,16 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             o
         })
         .collect();
+    // The shoulder blade slides on the ribs with the two ends of its inner edge
+    let blade = &parts.iter().find(|p| p.name == "Scapula").unwrap().pos;
+    let far = |d: Vec3| blade.iter().copied().max_by(|a, b| a.dot(d).total_cmp(&b.dot(d))).unwrap();
+    let edge = [far(Vec3::new(-1.0, 1.0, 0.0)), far(-Vec3::Y)];
+    let glides: Vec<Value> = [("l", 1.0), ("r", -1.0)]
+        .iter()
+        .map(|(s, m)| json!({ "j": rg.idx[&format!("scapula.{s}")], "on": rg.idx["T6"], "o": CHEST.1.to_array().map(r4), "axes": CHEST.0.to_array().map(r4), "p": edge.map(|p| (p * Vec3::new(*m, 1.0, 1.0)).to_array().map(r4)) }))
+        .collect();
     let m = json!({
-        "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
+        "glides": glides, "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
         "joints": rg.joints, "dofs": rg.dofs,
         "lines": {"file": lines_file, "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
         "lodError": LOD_ERR,

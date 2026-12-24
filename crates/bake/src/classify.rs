@@ -150,11 +150,17 @@ pub enum Bind {
     Rigid(usize),
     /// Inverse distance to these joints' bones
     Near(Vec<usize>),
-    /// Origin set → insertion set along the harmonic coordinate
-    Span,
+    /// Along its own track, see `track`
+    Track(Track),
+    /// Origin set to insertion set along the fibres. Right for muscles that hug a ball joint: turning
+    /// about its centre keeps every fibre at its distance from it. The insertion has taken over by
+    /// this share of the way.
+    Hug(f32),
     /// Choose from the nearest compatible joints
     Auto,
     Diaphragm,
+    /// A ligament from one bone to another: a taut band with a track of its own
+    Strap(Track, usize, usize),
 }
 
 /// Attachments the source mislabels or leaves out, as joints at the origin and at the insertion.
@@ -169,7 +175,7 @@ pub fn ends(name: &str, side: &str) -> Option<(Vec<String>, Vec<String>)> {
         "Rectus abdominis muscle" => (&["pelvis"], &["rib5.l", "rib6.l", "rib7.l", "sternum"]),
         "External abdominal oblique muscle" => (&["rib5.l", "rib6.l", "rib7.l", "rib8.l", "rib9.l", "rib10.l", "rib11.l", "rib12.l"], &["pelvis"]),
         "Internal abdominal oblique muscle" => (&["pelvis"], &["rib10.l", "rib11.l", "rib12.l"]),
-        "Psoas major muscle" => (&["T12", "L1", "L2", "L3", "L4", "L5"], &["femur.l"]),
+        "Psoas major" => (&["T12", "L1", "L2", "L3", "L4", "L5"], &["femur.l"]),
         "Short head of biceps brachii" => (&["scapula.l"], &["radius.l"]),
         "Lateral pterygoid muscle" | "Inferior head of lateral pterygoid muscle" | "Superior head of lateral pterygoid muscle" => (&["skull"], &["jaw"]),
         "Dorsal interossei muscles of hand" => (&["mc1.l", "mc2.l", "mc3.l", "mc4.l", "mc5.l"], &["pp2.l", "pp3.l", "pp4.l"]),
@@ -178,12 +184,128 @@ pub fn ends(name: &str, side: &str) -> Option<(Vec<String>, Vec<String>)> {
         "Flexor digitorum brevis muscle" => (&["foot.l"], &["td2.l", "td3.l", "td4.l", "td5.l"]),
         "Oblique head of adductor hallucis" | "Transverse head of adductor hallucis" => (&["foot.l"], &["tp1.l"]),
         "Medial head of gastrocnemius" | "Lateral head of gastrocnemius" => (&["femur.l"], &["tibia.l"]),
+        "Calcaneal tendon" => (&["tibia.l"], &["foot.l"]),
+        "Iliotibial tract" => (&["pelvis"], &["tibia.l"]),
         "Soleus muscle" => (&["tibia.l"], &["foot.l"]),
         "Tensor fasciae latae" => (&["pelvis"], &["femur.l"]),
+        "Rectus femoris muscle" => (&["pelvis"], &["tibia.l"]),
         _ => return None,
     };
     let f = |v: &[&str]| v.iter().map(|j| if side == "r" { j.replace(".l", ".r") } else { j.to_string() }).collect();
     Some((f(o), f(e)))
+}
+
+/// How a muscle runs from its origin to its insertion. Its two ends are pinned to the bones they grow
+/// from; between them it is a cord that slides over whatever holds it.
+#[derive(Clone, Copy, Default)]
+pub struct Track {
+    /// Bones it is held against on the way, each with how far along (0 origin, 1 insertion)
+    pub via: &'static [(&'static str, f32)],
+    /// The tendon that carries its far end instead of a bone
+    pub onto: &'static str,
+    /// A tendon with muscle above it: the bone behind that muscle, and how much higher it starts, in metres
+    pub above: Option<(&'static str, f32)>,
+    pub round: Round,
+}
+
+/// What a muscle slides over: it takes the shortest way round, or runs straight when nothing is in the way
+#[derive(Clone, Copy, Default)]
+pub enum Round {
+    #[default]
+    Nothing,
+    /// The ball around the centre of this joint
+    Joint(&'static str),
+    /// The head of the humerus in its socket, which bars the way on the side of the shoulder blade
+    Shoulder,
+    /// The hip from behind, however far the thigh swings forward
+    Hip,
+    /// The knuckle of the middle finger from the back of the hand, however far the finger curls
+    Knuckle,
+    /// The rib cage, as a rounded body that moves with the middle of the chest
+    Chest,
+}
+
+/// Parts of one sheet that must not split when it is pulled about: which strip a part is, and all three
+pub fn sheet(name: &str) -> Option<(usize, [&'static str; 3])> {
+    let all = ["Clavicular part of deltoid muscle", "Acromial part of deltoid muscle", "Scapular spinal part of deltoid muscle"];
+    all.iter().position(|n| *n == name).map(|k| (k, all))
+}
+
+pub fn track(name: &str) -> Option<Track> {
+    let has = |l: &[&str]| l.iter().any(|w| name.contains(w));
+    if has(&["ursa", "ascia", "ligament"]) {
+        return None;
+    }
+    let via = |via: &'static [(&'static str, f32)]| Some(Track { via, ..Default::default() });
+    let onto = |onto: &'static str| Some(Track { onto, ..Default::default() });
+    let round = |round: Round| Some(Track { round, ..Default::default() });
+    use Round::{Chest, Joint, Shoulder};
+    if has(&["deltoid muscle"]) {
+        // The front and back parts hang from the shoulder girdle in front of and behind the joint
+        let via: &[(&str, f32)] = if has(&["Clavicular"]) { &[("scapula.l", 0.36)] } else if has(&["spinal"]) { &[("scapula.l", 0.4)] } else { &[] };
+        return Some(Track { via, round: Shoulder, ..Default::default() });
+    }
+    if has(&["Rhomboid", "Serratus anterior", "Latissimus", "pectoralis major", "Pectoralis minor", "Transverse part of trapezius", "Ascending part of trapezius"]) {
+        return round(Chest);
+    }
+    if has(&["Semitendinosus", "Semimembranosus", "Long head of biceps femoris", "Gracilis"]) {
+        return Some(Track { via: &[("femur.l", 0.45)], round: Joint("tibia.l"), ..Default::default() });
+    }
+    if has(&[
+        "trapezius", "Levator scapulae", "Subclavius", "Sternocleidomastoid", "Teres major muscle", "Coracobrachialis",
+        "Piriformis muscle", "gemellus", "Obturator externus", "Quadratus femoris", "Pectineus", "Adductor brevis", "Adductor longus", "Adductor magnus", "Adductor minimus",
+    ]) {
+        return via(&[]);
+    }
+    match name {
+        "Omohyoid muscle" => via(&[("clavicle.l", 0.5)]),
+        "Obturator internus" => via(&[("pelvis", 0.55)]),
+        "Psoas major" => via(&[("pelvis", 0.66)]),
+        "Iliacus muscle" => via(&[("pelvis", 0.6)]),
+        "Rectus femoris muscle" => via(&[("patella.l", 0.84)]),
+        "Sartorius muscle" => Some(Track { via: &[("femur.l", 0.5)], round: Joint("tibia.l"), ..Default::default() }),
+        "Medial head of gastrocnemius" | "Lateral head of gastrocnemius" => Some(Track { onto: "Calcaneal tendon", round: Joint("tibia.l"), ..Default::default() }),
+        "Soleus muscle" => onto("Calcaneal tendon"),
+        "Calcaneal tendon" => Some(Track { above: Some(("tibia.l", 0.16)), ..Default::default() }),
+        "Iliotibial tract" => via(&[("femur.l", 0.36), ("femur.l", 0.86)]),
+        "Tensor fasciae latae" => onto("Iliotibial tract"),
+        "Long head of triceps brachii" => round(Joint("ulna.l")),
+        "Long head of biceps brachii" => via(&[("humerus.l", 0.2)]),
+        "Short head of biceps brachii" => onto("Long head of biceps brachii"),
+        _ => None,
+    }
+}
+
+/// Which fibres stand for a muscle when its length is read
+pub enum Fibres {
+    All,
+    /// The front half. In the broad muscles of the hip front and back pull in opposite directions,
+    /// and the front is what their part in turning the thigh rests on.
+    Front,
+    /// The one of several bellies, or tendons, that goes to this bone
+    To(&'static str),
+}
+
+/// Muscles whose surface follows the bones directly but whose length is read along a track.
+pub fn ruler(name: &str) -> Option<(Track, Fibres)> {
+    use Fibres::{All, Front, To};
+    let over = |j: &'static str| Track { round: Round::Joint(j), ..Default::default() };
+    let via = |via: &'static [(&'static str, f32)]| Track { via, ..Default::default() };
+    Some(match name {
+        "Gluteus medius muscle" | "Gluteus minimus muscle" => (over("femur.l"), Front),
+        "Gluteus maximus muscle" => (Track { round: Round::Hip, ..Default::default() }, All),
+        "Extensor digitorum" => (Track { via: &[("radius.l", 0.66), ("mc3.l", 0.88)], round: Round::Knuckle, ..Default::default() }, To("pp3.l")),
+        "Dorsal interossei muscles of hand" | "Lumbrical muscles of hand" => (via(&[]), To("pp2.l")),
+        "Palmar interossei muscles" => (via(&[]), To("pp5.l")),
+        "Dorsal interossei muscles of foot" | "Lumbrical muscles of foot" => (via(&[]), To("tp2.l")),
+        "Plantar interossei muscles" => (via(&[]), To("tp3.l")),
+        "Infraspinatus muscle" | "Subscapularis muscle" | "Teres minor muscle" => (over("humerus.l"), All),
+        "Superficial head of pronator teres" | "Deep head of pronator teres" | "Popliteus muscle" | "Anconeus muscle" | "Abductor digiti minimi of hand" => (via(&[]), All),
+        "Inferior head of lateral pterygoid muscle" | "Superior head of lateral pterygoid muscle" | "Anterior belly of digastric muscle" => (via(&[]), All),
+        "Flexor carpi radialis" => (via(&[("radius.l", 0.78)]), All),
+        "Ulnar head of extensor carpi ulnaris" | "Humeral head of extensor carpi ulnaris" => (via(&[("ulna.l", 0.8)]), All),
+        _ => return None,
+    })
 }
 
 /// Muscles that stop short of the bone because a shared tendon carries on, and what they join.
@@ -226,14 +348,19 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
             if name == "Diaphragm" {
                 return Bind::Diaphragm;
             }
-            const PULL: [&str; 32] = [
-                "trapezius", "Rhomboid", "Levator scapulae", "Serratus anterior", "Pectoralis minor", "Latissimus", "pectoralis major", "Subclavius",
-                "Sternocleidomastoid", "Omohyoid", "Teres major muscle", "Teres minor", "Infraspinatus", "Supraspinatus", "Subscapularis", "deltoid muscle",
-                "Coracobrachialis", "Gluteus", "Piriformis muscle", "gemellus", "Obturator", "Quadratus femoris", "Pectineus", "Adductor brevis",
-                "Adductor longus", "Adductor magnus", "Adductor minimus", "Iliacus muscle", "Psoas major", "Tensor fasciae", "Rectus femoris", "Coracobrachial",
-            ];
-            if has(&PULL) && !has(&["ursa"]) {
-                return Bind::Span;
+            if let Some(t) = track(name) {
+                return Bind::Track(t);
+            }
+            if has(&["Infraspinatus", "Supraspinatus", "Subscapularis", "Teres minor", "Gluteus"]) && !has(&["ursa"]) {
+                return Bind::Hug(if has(&["Gluteus maximus"]) { 0.8 } else { 1.0 });
+            }
+            // It covers the palm and ends in the fingers, clear of the thumb
+            if name == "Palmar aponeurosis" {
+                return Bind::Near(["carpus", "mc2", "mc3", "mc4", "mc5", "pp2", "pp3", "pp4", "pp5"].iter().map(|b| j(&format!("{b}.{side}"))).collect());
+            }
+            // They pass the kneecap and go on to the shin
+            if has(&["Vastus"]) {
+                return Bind::Near(["femur", "patella", "tibia"].iter().map(|b| j(&format!("{b}.{side}"))).collect());
             }
             if has(&["ntercostal", "Transversus thoracis"]) {
                 return Bind::Near(join(vec![ribs(1, 12), vec![j("sternum")]]));
@@ -271,6 +398,55 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
                     v.extend(ribs(2, 9));
                 }
                 Bind::Near(v)
+            } else {
+                Bind::Auto
+            }
+        }
+        "joint" | "fascia" => {
+            let own = |b: &[&str]| b.iter().map(|n| rig.idx.get(&format!("{n}.{side}")).or_else(|| rig.idx.get(*n)).copied().unwrap()).collect::<Vec<_>>();
+            let near = |b: &[&str]| Bind::Near(own(b));
+            let on = |b: &str| Bind::Rigid(own(&[b])[0]);
+            let strap = |a: &str, b: &str, round: Round| Bind::Strap(Track { round, ..Default::default() }, own(&[a])[0], own(&[b])[0]);
+            if has(&["tibial collateral", "Fibular collateral", "cruciate", "Oblique popliteal"]) {
+                strap("femur", "tibia", Round::Nothing)
+            } else if has(&["iliofemoral", "Pubofemoral", "Ischiofemoral"]) {
+                strap("pelvis", "femur", Round::Joint("femur.l"))
+            } else if has(&["head of femur"]) {
+                strap("pelvis", "femur", Round::Nothing)
+            } else if has(&["glenohumeral ligament", "Coracohumeral"]) {
+                strap("scapula", "humerus", Round::Joint("humerus.l"))
+            } else if has(&["Ulnar collateral ligament", "Radial collateral ligament"]) && !has(&["wrist"]) {
+                strap("humerus", "ulna", Round::Nothing)
+            } else if has(&["Trapezoid ligament", "Conoid"]) {
+                strap("clavicle", "scapula", Round::Nothing)
+            } else if has(&["Costoclavicular"]) {
+                strap("rib1", "clavicle", Round::Nothing)
+            } else if has(&["Tibiocalcaneal", "Tibionavicular", "Calcaneofibular"]) {
+                strap("tibia", "foot", Round::Nothing)
+            } else if has(&["tibiotalar", "talofibular"]) {
+                strap("tibia", "talus", Round::Nothing)
+            } else if has(&["Meniscopatellar"]) {
+                strap("tibia", "patella", Round::Nothing)
+            } else if has(&["nfrapatellar fat", "Subcutaneous infrapatellar"]) {
+                near(&["patella", "tibia"])
+            } else if has(&["enisc", "Arcuate popliteal", "Popliteofibular", "Deep infrapatellar", "tuberosity of tibia"]) {
+                on("tibia")
+            } else if has(&["Glenoid labrum", "acromial bursa"]) {
+                on("scapula")
+            } else if has(&["Annular ligament of radius"]) {
+                on("ulna")
+            } else if has(&["cetabular"]) {
+                on("pelvis")
+            } else if has(&["Brachial fascia", "septum of arm"]) && !has(&["Ante"]) {
+                near(&["humerus", "ulna"])
+            } else if has(&["Deltoid fascia", "Subdeltoid"]) {
+                near(&["clavicle", "scapula", "humerus"])
+            } else if has(&["Clavipectoral"]) {
+                near(&["clavicle", "scapula", "humerus", "rib1", "rib2", "rib3", "rib4"])
+            } else if has(&["Pectoral fascia"]) {
+                near(&["clavicle", "sternum", "rib1", "rib2", "rib3", "rib4", "rib5", "rib6"])
+            } else if has(&["Investing abdominal", "Transversalis"]) {
+                Bind::Near(join(vec![ribs(5, 12), vec![j("sternum"), j("pelvis")], spine(0..5)]))
             } else {
                 Bind::Auto
             }

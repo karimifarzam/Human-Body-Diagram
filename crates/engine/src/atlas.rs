@@ -11,6 +11,7 @@ pub struct Manifest {
     pub parts: Vec<PartDesc>,
     pub joints: Vec<JointDesc>,
     pub dofs: Vec<DofDesc>,
+    pub glides: Vec<GlideDesc>,
     pub lines: LinesDesc,
     #[serde(rename = "lodError")]
     pub lod_error: [f32; 3],
@@ -27,6 +28,21 @@ pub struct SysDesc {
 pub struct LevelDesc {
     pub verts: usize,
     pub indices: usize,
+}
+
+/// A ball, or a ball drawn out along the three axes, that a muscle slides over
+#[derive(Deserialize)]
+pub struct OverDesc {
+    /// the stretch after this pin
+    pub pin: usize,
+    pub on: u8,
+    pub o: [f32; 3],
+    pub axes: [f32; 3],
+    pub r: f32,
+    /// direction the muscle cannot pass
+    pub shut: [f32; 3],
+    /// distance the middle of the muscle keeps from the centre
+    pub clear: f32,
 }
 
 #[derive(Deserialize)]
@@ -49,9 +65,28 @@ pub struct PartDesc {
     /// belly centreline stations: x, y, z, joints, weights
     #[serde(default)]
     pub q: Vec<Station>,
-    /// origin and insertion anchors of muscles that follow their line of pull
+    /// where bones hold the track of a muscle, origin first
     #[serde(default)]
     pub u: Vec<Station>,
+    /// how far along each of these is, 0 at the first station and 1 at the last
+    #[serde(default)]
+    pub uf: Vec<f32>,
+    /// how broad the muscle is at each
+    #[serde(default)]
+    pub ub: Vec<f32>,
+    /// stations on the track: x, y, z, share of belly, and the direction in which the muscle is broad,
+    /// its length from 0 for a round belly to 1 for a sheet
+    #[serde(default)]
+    pub us: Vec<[f32; 7]>,
+    /// what the stretch after one of the pins slides over
+    #[serde(default)]
+    pub uw: Option<OverDesc>,
+    /// for a strip of a sheet: which one it is, and the parts that make up the sheet
+    #[serde(default)]
+    pub ug: Option<(usize, [usize; 3])>,
+    /// the tendon that carries its far end
+    #[serde(default)]
+    pub uo: Option<usize>,
 }
 
 pub type Station = (f32, f32, f32, [u8; 4], [f32; 4]);
@@ -63,6 +98,16 @@ pub struct JointDesc {
     pub pivot: [f32; 3],
     #[serde(default)]
     pub orient: Option<usize>,
+}
+
+/// A bone that slides on a rounded body: two of its points stay on the surface
+#[derive(Deserialize)]
+pub struct GlideDesc {
+    pub j: usize,
+    pub on: usize,
+    pub o: [f32; 3],
+    pub axes: [f32; 3],
+    pub p: [[f32; 3]; 2],
 }
 
 #[derive(Deserialize, Clone)]

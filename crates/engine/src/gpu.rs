@@ -133,10 +133,11 @@ impl Gpu {
 
         let uniform = |label: &str, size: u64| device.create_buffer(&BufferDescriptor { label: Some(label), size, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, mapped_at_creation: false });
         let frame = uniform("frame", size_of::<Frame>() as u64);
-        let joints = uniform("joints", 1024 * 16);
+        let joints = uniform("joints", 136 * 4 * 16);
         let parts = device.create_texture(&TextureDescriptor {
             label: Some("parts"),
-            size: Extent3d { width: 1024, height: 16, depth_or_array_layers: 1 },
+            // Four texels a part, then the stations of all tracks
+            size: Extent3d { width: 1024, height: 24, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
@@ -358,16 +359,22 @@ impl Gpu {
         self.queue.write_buffer(&self.sys[s].as_ref().unwrap().idx, first as u64 * 4, d);
     }
 
-    pub fn write_joints(&self, j: &[Vec4]) {
+    /// Joints, and eight rows of stations
+    pub fn write_joints(&self, j: &[Vec4], tracks: &[Vec4]) {
         self.queue.write_buffer(&self.joints, 0, bytemuck::cast_slice(j));
+        self.write_rows(16, 8, bytemuck::cast_slice(tracks));
     }
 
     pub fn write_parts(&self) {
+        self.write_rows(0, 16, bytemuck::cast_slice(&self.part_data));
+    }
+
+    fn write_rows(&self, first: u32, n: u32, bytes: &[u8]) {
         self.queue.write_texture(
-            TexelCopyTextureInfo { texture: &self.parts, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
-            bytemuck::cast_slice(&self.part_data),
-            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(1024 * 16), rows_per_image: Some(16) },
-            Extent3d { width: 1024, height: 16, depth_or_array_layers: 1 },
+            TexelCopyTextureInfo { texture: &self.parts, mip_level: 0, origin: Origin3d { x: 0, y: first, z: 0 }, aspect: TextureAspect::All },
+            bytes,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(1024 * 16), rows_per_image: Some(n) },
+            Extent3d { width: 1024, height: n, depth_or_array_layers: 1 },
         );
     }
 

@@ -35,3 +35,7 @@ console_error_panic_hook = "0.1"
 [[example]]
 name = "shot"
 required-features = ["native"]
+
+[[example]]
+name = "strain"
+required-features = ["native"]
