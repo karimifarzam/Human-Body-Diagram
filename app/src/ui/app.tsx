@@ -124,6 +124,7 @@ function Wide({ mode, low }: { mode: Mode; low: boolean }) {
   const e = useSelected()
   return (
     <>
+      {mode === 'move' && !low && <i className="scrim start" />}
       <aside className="left" data-dock="left" data-pad="8">
         {mode === 'explore' && <Depth />}
         {mode === 'move' && !low && <div className="scroll"><MovementList /></div>}

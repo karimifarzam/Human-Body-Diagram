@@ -21,6 +21,8 @@ export interface Scene {
 }
 
 const EYE = 15, CLEAR = 19
+/** Sheets and bands beside the muscles: as clear shells they are only a film over the parts that matter */
+const FILM = /aponeurosis|retinaculum|ligament/i
 
 /** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain,
  *  and the spleen and thymus with the organs as well as with the lymph */
@@ -68,7 +70,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
     if (!picked || s.around === 'solid' || firm.has(sys)) {
       out[at] = 1
       out[at + 3] = picked ? 0.28 : 0
-    } else if (s.around === 'clear') out[at + 1] = 1
+    } else if (s.around === 'clear' && !(sys === 'muscle' && FILM.test(atlas.raw(i).n))) out[at + 1] = 1
   }
   return out
 }

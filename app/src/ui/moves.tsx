@@ -1,5 +1,5 @@
 // Move: pick a movement, watch it, and read what every muscle does along the way.
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { openMovement, select, theDirector } from '../actions.ts'
 import { MOVEMENTS, REGIONS, type Movement } from '../move/library.ts'
 import { STEPS, type Row } from '../move/player.ts'
@@ -15,8 +15,11 @@ export const useMovement = (): Movement | undefined => {
 
 export function MovementList({ onPick }: { onPick?(): void }) {
   const now = use((s) => s.movement)
+  const list = useRef<HTMLElement>(null)
+  // A movement opened from a link, the search or a muscle may lie further down the list
+  useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [now])
   return (
-    <nav className="moves" aria-label="Movements">
+    <nav className="moves" aria-label="Movements" ref={list}>
       {REGIONS.map((r) => (
         <section key={r}>
           <h2>{r}</h2>

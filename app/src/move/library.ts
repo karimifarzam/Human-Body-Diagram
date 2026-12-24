@@ -50,6 +50,7 @@ const HEAD = ['Frontal bone', 'Mandible', 'Occipital bone', 'Scapula', 'Manubriu
 const GIRDLE = ['Scapula', 'Clavicle', 'Humerus', 'Mandible', 'Vertebra T9']
 const ARM = ['Scapula', 'Clavicle', 'Humerus', 'Ulna', 'Third metacarpal bone', 'Distal phalanx of third finger of hand']
 const ELBOW = ['Scapula', 'Humerus', 'Ulna', 'Radius', 'Third metacarpal bone', 'Distal phalanx of third finger of hand']
+const FOREARM = ['Ulna', 'Radius', 'Third metacarpal bone', 'Distal phalanx of third finger of hand']
 const HAND = ['Radius', 'Third metacarpal bone', 'Distal phalanx of third finger of hand', 'Distal phalanx of first finger of hand']
 const TRUNK = ['Hip bone', 'Manubrium of sternum', 'Frontal bone', 'Scapula', 'Femur']
 const CHEST = ['Hip bone', 'Manubrium of sternum', 'Scapula', 'Hyoid bone']
@@ -203,43 +204,43 @@ export const MOVEMENTS: Movement[] = [
   // ---- Wrist and hand ----
   {
     id: 'wrist-bend', name: 'Bend the wrist', also: 'wrist flexion wrist curl', region: 'Wrist and hand', sides: 'one', say: 'Bring the palm toward the forearm.',
-    from: { 'elbow.flex': 70, 'wrist.flex': -20, ...fist(0.5) }, to: { 'elbow.flex': 70, 'wrist.flex': 68, ...fist(0.5) }, load: 'steady', against: 'a weight in the hand', view: [40, 24], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 70, 'wrist.flex': -20, ...fist(0.5) }, to: { 'elbow.flex': 70, 'wrist.flex': 68, ...fist(0.5) }, load: 'steady', against: 'a weight in the hand', view: [40, 24], frame: FOREARM,
     work: { 'Flexor carpi radialis': 1, 'Flexor carpi ulnaris': 1, 'Palmaris longus': 0.6, 'Flexor digitorum superficialis': 0.6, 'Flexor digitorum profundus': 0.4 },
     yield: ['Extensor carpi radialis longus', 'Extensor carpi radialis brevis', 'Extensor carpi ulnaris', 'Extensor digitorum'],
   },
   {
     id: 'wrist-back', name: 'Bend the wrist back', also: 'wrist extension', region: 'Wrist and hand', sides: 'one', say: 'Lift the back of the hand, as when you rev a motorcycle.',
-    from: { 'elbow.flex': 70, 'forearm.pronate': 140, 'wrist.flex': 25, ...fist(0.6) }, to: { 'elbow.flex': 70, 'forearm.pronate': 140, 'wrist.flex': -62, ...fist(0.6) }, load: 'steady', against: 'a weight in the hand', view: [64, 26], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 70, 'forearm.pronate': 140, 'wrist.flex': 25, ...fist(0.6) }, to: { 'elbow.flex': 70, 'forearm.pronate': 140, 'wrist.flex': -62, ...fist(0.6) }, load: 'steady', against: 'a weight in the hand', view: [64, 26], frame: FOREARM,
     work: { 'Extensor carpi radialis brevis': 1, 'Extensor carpi radialis longus': 0.9, 'Extensor carpi ulnaris': 0.9, 'Extensor digitorum': 0.5, 'Extensor indicis': 0.25, 'Extensor digiti minimi': 0.25 },
     yield: ['Flexor carpi radialis', 'Flexor carpi ulnaris', 'Palmaris longus'],
   },
   {
     id: 'wrist-thumbward', name: 'Tilt the hand toward the thumb', also: 'radial deviation', region: 'Wrist and hand', sides: 'one', say: 'Tip the hand to the thumb side.',
-    from: { 'elbow.flex': 70, 'wrist.radial': -12 }, to: { 'elbow.flex': 70, 'wrist.radial': 20 }, load: 'range', against: 'the stretch of the other side', view: [24, 30], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 70, 'wrist.radial': -12 }, to: { 'elbow.flex': 70, 'wrist.radial': 20 }, load: 'range', against: 'the stretch of the other side', view: [24, 30], frame: FOREARM,
     work: { 'Extensor carpi radialis longus': 1, 'Flexor carpi radialis': 0.85, 'Abductor pollicis longus': 0.6, 'Extensor carpi radialis brevis': 0.5, 'Extensor pollicis brevis': 0.5 },
     yield: ['Flexor carpi ulnaris', 'Extensor carpi ulnaris'],
   },
   {
     id: 'wrist-outward', name: 'Tilt the hand toward the little finger', also: 'ulnar deviation', region: 'Wrist and hand', sides: 'one', say: 'Tip the hand to the little-finger side, as when you swing a hammer.',
-    from: { 'elbow.flex': 70, 'wrist.radial': 12 }, to: { 'elbow.flex': 70, 'wrist.radial': -30 }, load: 'range', against: 'the stretch of the other side', view: [24, 30], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 70, 'wrist.radial': 12 }, to: { 'elbow.flex': 70, 'wrist.radial': -30 }, load: 'range', against: 'the stretch of the other side', view: [24, 30], frame: FOREARM,
     work: { 'Flexor carpi ulnaris': 1, 'Extensor carpi ulnaris': 1 },
     yield: ['Flexor carpi radialis', 'Extensor carpi radialis longus', 'Abductor pollicis longus'],
   },
   {
     id: 'fist', name: 'Make a fist', also: 'grip grasp finger flexion', region: 'Wrist and hand', sides: 'one', say: 'Close the hand hard. The muscles on the back of the forearm brace the wrist, so they work too.',
-    from: { 'elbow.flex': 78, 'forearm.pronate': 60 }, to: { 'elbow.flex': 78, 'forearm.pronate': 60, 'wrist.flex': -18, ...fist(1) }, load: 'range', against: 'a handle', view: [30, 26], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 78, 'forearm.pronate': 60 }, to: { 'elbow.flex': 78, 'forearm.pronate': 60, 'wrist.flex': -18, ...fist(1) }, load: 'range', against: 'a handle', view: [30, 26], frame: FOREARM,
     work: { 'Flexor digitorum profundus': 1, 'Flexor digitorum superficialis': 0.9, 'Flexor pollicis longus': 0.8, 'Flexor pollicis brevis': 0.6, 'Adductor pollicis': 0.6, 'Extensor carpi radialis brevis': 0.55, 'Dorsal interossei of the hand': 0.5, 'Palmar interossei': 0.5, 'Extensor carpi radialis longus': 0.4, 'Extensor carpi ulnaris': 0.4, 'Opponens pollicis': 0.4 },
     yield: ['Extensor digitorum', 'Extensor pollicis longus', 'Extensor indicis'],
   },
   {
     id: 'open-hand', name: 'Open the hand', also: 'finger extension', region: 'Wrist and hand', sides: 'one', say: 'Straighten and spread the fingers.',
-    from: { 'elbow.flex': 78, 'forearm.pronate': 130, ...fist(0.75) }, to: { 'elbow.flex': 78, 'forearm.pronate': 130, 'finger2.mcp': -18, 'finger3.mcp': -18, 'finger4.mcp': -18, 'finger5.mcp': -18, 'finger2.ip': -4, 'finger3.ip': -4, 'finger4.ip': -4, 'finger5.ip': -4, 'finger2.spread': 12, 'finger4.spread': 10, 'finger5.spread': 14, 'thumb.flex': -18, 'thumb.ip': -10 }, load: 'range', against: 'an elastic band', view: [58, 30], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 78, 'forearm.pronate': 130, ...fist(0.75) }, to: { 'elbow.flex': 78, 'forearm.pronate': 130, 'finger2.mcp': -18, 'finger3.mcp': -18, 'finger4.mcp': -18, 'finger5.mcp': -18, 'finger2.ip': -4, 'finger3.ip': -4, 'finger4.ip': -4, 'finger5.ip': -4, 'finger2.spread': 12, 'finger4.spread': 10, 'finger5.spread': 14, 'thumb.flex': -18, 'thumb.ip': -10 }, load: 'range', against: 'an elastic band', view: [58, 30], frame: FOREARM,
     work: { 'Extensor digitorum': 1, 'Extensor pollicis longus': 0.8, 'Extensor indicis': 0.8, 'Extensor digiti minimi': 0.8, 'Extensor pollicis brevis': 0.6, 'Abductor pollicis longus': 0.6 },
     yield: ['Flexor digitorum profundus', 'Flexor digitorum superficialis', 'Flexor pollicis longus'],
   },
   {
     id: 'knuckles', name: 'Bend at the knuckles', also: 'lumbrical grip tabletop hand intrinsic plus', region: 'Wrist and hand', sides: 'one', say: 'Bend the knuckles and keep the fingers straight, the way you hold a plate. The long flexors would curl the fingers, so the small muscles inside the hand do this.',
-    from: { 'elbow.flex': 78, 'forearm.pronate': 60, 'finger2.mcp': -8, 'finger3.mcp': -8, 'finger4.mcp': -8, 'finger5.mcp': -8 }, to: { 'elbow.flex': 78, 'forearm.pronate': 60, 'finger2.mcp': 74, 'finger3.mcp': 76, 'finger4.mcp': 78, 'finger5.mcp': 80, 'finger2.ip': -2, 'finger3.ip': -2, 'finger4.ip': -2, 'finger5.ip': -2, 'thumb.palmar': 24 }, load: 'range', against: 'a plate held flat', view: [30, 26], frame: ELBOW.slice(1),
+    from: { 'elbow.flex': 78, 'forearm.pronate': 80, 'finger2.mcp': -8, 'finger3.mcp': -8, 'finger4.mcp': -8, 'finger5.mcp': -8 }, to: { 'elbow.flex': 78, 'forearm.pronate': 80, 'finger2.mcp': 74, 'finger3.mcp': 76, 'finger4.mcp': 78, 'finger5.mcp': 80, 'finger2.ip': -2, 'finger3.ip': -2, 'finger4.ip': -2, 'finger5.ip': -2, 'thumb.palmar': 24 }, load: 'range', against: 'a plate held flat', view: [-10, 52], frame: HAND.slice(1),
     work: { 'Lumbricals of the hand': 1, 'Dorsal interossei of the hand': 0.9, 'Palmar interossei': 0.9, 'Flexor digiti minimi of the hand': 0.7 },
     yield: ['Extensor digitorum', 'Extensor indicis', 'Extensor digiti minimi'],
   },
