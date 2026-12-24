@@ -91,7 +91,7 @@ export class Director {
     this.draw()
     early.end()
     set({ loaded: 2 })
-    await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'lymph', 'patch', 'fascia', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
+    await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
     if (s.gone) return
     if (view) {
       this.update(get(), { ...BLANK, theme: get().theme, quality: get().quality })
@@ -116,7 +116,7 @@ export class Director {
     if (s.mode === 'move') ['muscle', 'bone', 'joint', 'brain'].forEach((k) => keys.add(k))
     if (s.mode === 'blood') ['heart', 'bone', 'organ'].forEach((k) => keys.add(k))
     if (s.mode === 'signals') ['brain', 'muscle', 'bone'].forEach((k) => keys.add(k))
-    if (s.selected !== null) this.entity(s.selected).left.forEach((i) => keys.add(this.stage.atlas.system[i]))
+    if (s.selected !== null) this.stage.atlas.ids(this.entity(s.selected), 'l', s.shown.includes('fascia')).forEach((i) => keys.add(this.stage.atlas.system[i]))
     if (s.mode === 'explore') s.shown.flatMap((k) => systemInfo(k).solid).forEach((k) => keys.add(PACK[k] ?? k))
     void this.stage.refine([...keys])
   }
@@ -139,7 +139,7 @@ export class Director {
     if (changed('mode', 'contract', 'way', 'turn', 'selected', 'side', 'pumping')) this.applyHand(now, was)
     if (changed('mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
     if (changed('mode', 'target', 'side')) this.applySignal(now, was)
-    if (changed('mode', 'shown', 'peel', 'fascia', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target')) this.draw()
+    if (changed('mode', 'shown', 'peel', 'deep', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target')) this.draw()
     if (changed('mode', 'shown', 'selected')) this.wanted()
     this.stage.wake()
   }
@@ -148,10 +148,11 @@ export class Director {
   draw(snap = false) {
     if (this.stage.gone) return
     const s = get(), { atlas } = this.stage
-    const scene: Scene = { shown: s.shown, peel: s.peel, fascia: s.fascia, focus: [], cast: [], around: s.around, reveal: this.reveal, firm: [], patches: [] }
+    const scene: Scene = { shown: s.shown, peel: s.peel, deep: s.deep, focus: [], cast: [], around: s.around, reveal: this.reveal, firm: [], patches: [] }
     if (s.mode === 'explore' && s.selected !== null) {
       const e = this.entity(s.selected)
-      scene.focus = atlas.ids(e, s.side)
+      const sheet = s.shown.includes('fascia')
+      scene.focus = atlas.ids(e, s.side, sheet)
       const deep = e.kind === 'Bone' || e.kind === 'Joint'
       if (!deep) scene.firm = ['bone', 'joint']
       // A whole joint shows best between the bones it joins
@@ -159,6 +160,11 @@ export class Director {
       if (e.kind === 'Organ' || e.kind === 'Heart' || e.kind === 'Brain and senses') scene.firm = []
       if (e.muscle && s.around !== 'solid') scene.patches = this.patchesOf(e, s.side)
       if (s.shown.includes('muscle')) scene.cast = this.crew
+      // One fascia taken out of the sheet lies on the muscles that it wraps
+      if (sheet && s.around !== 'solid') {
+        scene.shown = [...s.shown, 'muscle']
+        if (s.around === 'clear') scene.firm = [...scene.firm, 'muscle', 'eye']
+      }
     }
     if (s.mode === 'move') {
       scene.shown = ['muscle']
@@ -491,6 +497,6 @@ export class Director {
     const { atlas } = this.stage
     const [yaw, pitch] = atlas.view(e, side)
     const small = e.size < 0.05
-    this.stage.frame(atlas.ids(e, side), yaw, pitch, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
+    this.stage.frame(atlas.ids(e, side, get().shown.includes('fascia')), yaw, pitch, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
   }
 }

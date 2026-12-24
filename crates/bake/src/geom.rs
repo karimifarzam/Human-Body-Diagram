@@ -189,20 +189,7 @@ pub struct Fibre {
 /// tendons exactly as fascicles do.
 pub fn fibre(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, s0: &[u32], s1: &[u32], rep: Vec2) -> Fibre {
     let nv = pos.len();
-    let mut w: HashMap<(u32, u32), f32> = HashMap::with_capacity(tri.len() * 2);
-    for t in tri {
-        for k in 0..3 {
-            let (i, j, o) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
-            let a = pos[i as usize] - pos[o as usize];
-            let b = pos[j as usize] - pos[o as usize];
-            let cot = (a.dot(b) / a.cross(b).length().max(1e-12)).clamp(0.03, 12.0);
-            *w.entry((i.min(j), i.max(j))).or_default() += 0.5 * cot;
-        }
-    }
-    let ew = |i: u32, j: u32| w[&(i.min(j), i.max(j))];
-    // CSR weights aligned with adjacency
-    let cw: Vec<f32> = (0..nv).flat_map(|i| adj.of(i).iter().map(move |&j| (i as u32, j))).map(|(i, j)| ew(i, j)).collect();
-
+    let w = Cot::new(pos, tri, adj);
     let mut fixed = vec![f32::NAN; nv];
     for &i in s0 {
         fixed[i as usize] = 0.0;
@@ -216,98 +203,15 @@ pub fn fibre(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, s0: &[u32], s1: &[u32], 
         .map(|i| if fixed[i].is_nan() { d0[i] / (d0[i] + d1[i]).max(1e-9) } else { fixed[i] })
         .map(|v| if v.is_finite() { v } else { 0.5 })
         .collect();
-    let diag: Vec<f32> = (0..nv).map(|i| cw[adj.off[i] as usize..adj.off[i + 1] as usize].iter().sum::<f32>().max(1e-9)).collect();
-    let mul = |x: &[f32], free_only: bool| -> Vec<f32> {
-        (0..nv)
-            .map(|i| {
-                if !fixed[i].is_nan() {
-                    return 0.0;
-                }
-                let r = adj.off[i] as usize..adj.off[i + 1] as usize;
-                let mut s = diag[i] * x[i];
-                for (k, &j) in r.clone().zip(&adj.nb[r]) {
-                    if !free_only || fixed[j as usize].is_nan() {
-                        s -= cw[k] * x[j as usize];
-                    }
-                }
-                s
-            })
-            .collect()
-    };
-    let mut r: Vec<f32> = mul(&x, false).iter().map(|v| -v).collect();
-    let mut z: Vec<f32> = r.iter().zip(&diag).map(|(a, d)| a / d).collect();
-    let mut p = z.clone();
-    let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (*x as f64) * (*y as f64)).sum::<f64>();
-    let mut rz = dot(&r, &z);
-    let rz0 = rz;
-    for _ in 0..900 {
-        if rz <= rz0 * 1e-9 || rz < 1e-16 {
-            break;
-        }
-        let ap = mul(&p, true);
-        let a = (rz / dot(&p, &ap).max(1e-30)) as f32;
-        for i in 0..nv {
-            x[i] += a * p[i];
-            r[i] -= a * ap[i];
-        }
-        for i in 0..nv {
-            z[i] = r[i] / diag[i];
-        }
-        let rz1 = dot(&r, &z);
-        let b = (rz1 / rz) as f32;
-        rz = rz1;
-        for i in 0..nv {
-            p[i] = z[i] + b * p[i];
-        }
-    }
+    w.solve(adj, &fixed, &vec![0.0; nv], &mut x, 900);
     let t: Vec<f32> = x.iter().map(|v| v.clamp(0.0, 1.0)).collect();
-
-    // Edge -> faces, then integrate the conjugate form over faces.
-    let mut ef: HashMap<(u32, u32), [u32; 2]> = HashMap::with_capacity(tri.len() * 2);
-    for (f, tr) in tri.iter().enumerate() {
-        for k in 0..3 {
-            let (i, j) = (tr[k], tr[(k + 1) % 3]);
-            let e = ef.entry((i.min(j), i.max(j))).or_insert([u32::MAX; 2]);
-            if e[0] == u32::MAX {
-                e[0] = f as u32
-            } else {
-                e[1] = f as u32
-            }
-        }
-    }
-    let across = |f: u32, k: usize| -> Option<(u32, f32)> {
-        let tr = tri[f as usize];
-        let (i, j) = (tr[k], tr[(k + 1) % 3]);
-        let e = ef[&(i.min(j), i.max(j))];
-        let g = if e[0] == f { e[1] } else { e[0] };
-        (g != u32::MAX && g != f).then(|| (g, ew(i, j) * (x[j as usize] - x[i as usize])))
-    };
-    let nf = tri.len();
-    let mut phi = vec![f32::NAN; nf];
-    let mut q = std::collections::VecDeque::new();
-    for s in 0..nf {
-        if !phi[s].is_nan() {
-            continue;
-        }
-        phi[s] = 0.0;
-        q.push_back(s as u32);
-        while let Some(f) = q.pop_front() {
-            for k in 0..3 {
-                if let Some((g, d)) = across(f, k) {
-                    if phi[g as usize].is_nan() {
-                        phi[g as usize] = phi[f as usize] + d;
-                        q.push_back(g);
-                    }
-                }
-            }
-        }
-    }
+    let phi = w.conjugate(tri, &x);
     // Flux through a level set is the period of phi around the muscle.
     let flux: f32 = s0
         .iter()
         .flat_map(|&i| adj.of(i as usize).iter().map(move |&j| (i, j)))
         .filter(|&(_, j)| fixed[j as usize] != 0.0)
-        .map(|(i, j)| ew(i, j) * (x[j as usize] - x[i as usize]))
+        .map(|(i, j)| w.edge(i, j) * (x[j as usize] - x[i as usize]))
         .sum::<f32>()
         .abs()
         .max(1e-6);
@@ -323,46 +227,182 @@ pub fn fibre(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, s0: &[u32], s1: &[u32], 
     let m = (circ / rep.x).round().max(1.0);
     let ku = m / flux;
     let kv = length / rep.y;
+    let corner = tri.iter().zip(&phi).map(|(tr, u)| std::array::from_fn(|k| Vec2::new(u[k] * ku, t[tr[k] as usize] * kv))).collect();
+    Fibre { t, corner, length }
+}
 
-    // Per-corner phi: average over the vertex fan, expressed relative to each face's branch.
-    let mut vf: Vec<Vec<u32>> = vec![vec![]; nv];
-    for (f, tr) in tri.iter().enumerate() {
-        for &i in tr {
-            vf[i as usize].push(f as u32);
+/// Coordinates for a surface whose lines run from sources to sinks: `b` says how many repeats of the
+/// texture spring from each vertex and must sum to zero. As every loop around a source counts a whole
+/// number of them, the texture closes without a seam. Across and along come out equally scaled.
+pub fn stream(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, b: &[f32]) -> Vec<[Vec2; 3]> {
+    let w = Cot::new(pos, tri, adj);
+    let mut x = vec![0.0; pos.len()];
+    w.solve(adj, &vec![f32::NAN; pos.len()], b, &mut x, 6000);
+    let low = x.iter().copied().fold(f32::MAX, f32::min);
+    let phi = w.conjugate(tri, &x);
+    tri.iter().zip(&phi).map(|(t, u)| std::array::from_fn(|k| Vec2::new(u[k], x[t[k] as usize] - low))).collect()
+}
+
+/// Cotangent weights of a mesh
+struct Cot {
+    w: HashMap<(u32, u32), f32>,
+    /// the same, in the order of the neighbour lists
+    row: Vec<f32>,
+    diag: Vec<f32>,
+}
+
+impl Cot {
+    fn new(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj) -> Cot {
+        let nv = pos.len();
+        let mut w: HashMap<(u32, u32), f32> = HashMap::with_capacity(tri.len() * 2);
+        for t in tri {
+            for k in 0..3 {
+                let (i, j, o) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                let a = pos[i as usize] - pos[o as usize];
+                let b = pos[j as usize] - pos[o as usize];
+                let cot = (a.dot(b) / a.cross(b).length().max(1e-12)).clamp(0.03, 12.0);
+                *w.entry((i.min(j), i.max(j))).or_default() += 0.5 * cot;
+            }
+        }
+        let row: Vec<f32> = (0..nv).flat_map(|i| adj.of(i).iter().map(move |&j| (i as u32, j))).map(|(i, j)| w[&(i.min(j), i.max(j))]).collect();
+        let diag = (0..nv).map(|i| row[adj.off[i] as usize..adj.off[i + 1] as usize].iter().sum::<f32>().max(1e-9)).collect();
+        Cot { w, row, diag }
+    }
+
+    fn edge(&self, i: u32, j: u32) -> f32 {
+        self.w[&(i.min(j), i.max(j))]
+    }
+
+    /// Conjugate gradients on `L x = b` for every vertex that is not `fixed`
+    fn solve(&self, adj: &Adj, fixed: &[f32], b: &[f32], x: &mut [f32], rounds: usize) {
+        let (nv, cw, diag) = (x.len(), &self.row, &self.diag);
+        let mul = |x: &[f32], free_only: bool| -> Vec<f32> {
+            (0..nv)
+                .map(|i| {
+                    if !fixed[i].is_nan() {
+                        return 0.0;
+                    }
+                    let r = adj.off[i] as usize..adj.off[i + 1] as usize;
+                    let mut s = diag[i] * x[i];
+                    for (k, &j) in r.clone().zip(&adj.nb[r]) {
+                        if !free_only || fixed[j as usize].is_nan() {
+                            s -= cw[k] * x[j as usize];
+                        }
+                    }
+                    s
+                })
+                .collect()
+        };
+        let mut r: Vec<f32> = mul(x, false).iter().zip(b).map(|(v, b)| b - v).collect();
+        let mut z: Vec<f32> = r.iter().zip(diag).map(|(a, d)| a / d).collect();
+        let mut p = z.clone();
+        let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (*x as f64) * (*y as f64)).sum::<f64>();
+        let mut rz = dot(&r, &z);
+        let rz0 = rz;
+        for _ in 0..rounds {
+            if rz <= rz0 * 1e-9 || rz < 1e-16 {
+                break;
+            }
+            let ap = mul(&p, true);
+            let a = (rz / dot(&p, &ap).max(1e-30)) as f32;
+            for i in 0..nv {
+                x[i] += a * p[i];
+                r[i] -= a * ap[i];
+            }
+            for i in 0..nv {
+                z[i] = r[i] / diag[i];
+            }
+            let rz1 = dot(&r, &z);
+            let b = (rz1 / rz) as f32;
+            rz = rz1;
+            for i in 0..nv {
+                p[i] = z[i] + b * p[i];
+            }
         }
     }
-    let mut corner = vec![[Vec2::ZERO; 3]; nf];
-    let mut rel: HashMap<u32, f32> = HashMap::new();
-    for v in 0..nv as u32 {
-        let fan = &vf[v as usize];
-        if fan.is_empty() {
-            continue;
-        }
-        rel.clear();
-        rel.insert(fan[0], 0.0);
-        let mut st = vec![fan[0]];
-        while let Some(f) = st.pop() {
+
+    /// The other half of a harmonic field: integrated from face to face, it counts the lines crossed.
+    /// One value for every corner of every triangle, as it need not close around a loop.
+    fn conjugate(&self, tri: &[[u32; 3]], x: &[f32]) -> Vec<[f32; 3]> {
+        let mut ef: HashMap<(u32, u32), [u32; 2]> = HashMap::with_capacity(tri.len() * 2);
+        for (f, tr) in tri.iter().enumerate() {
             for k in 0..3 {
-                let tr = tri[f as usize];
-                if tr[k] != v && tr[(k + 1) % 3] != v {
-                    continue;
+                let (i, j) = (tr[k], tr[(k + 1) % 3]);
+                let e = ef.entry((i.min(j), i.max(j))).or_insert([u32::MAX; 2]);
+                if e[0] == u32::MAX {
+                    e[0] = f as u32
+                } else {
+                    e[1] = f as u32
                 }
-                if let Some((g, d)) = across(f, k) {
-                    if !rel.contains_key(&g) {
-                        rel.insert(g, rel[&f] + d);
-                        st.push(g);
+            }
+        }
+        let across = |f: u32, k: usize| -> Option<(u32, f32)> {
+            let tr = tri[f as usize];
+            let (i, j) = (tr[k], tr[(k + 1) % 3]);
+            let e = ef[&(i.min(j), i.max(j))];
+            let g = if e[0] == f { e[1] } else { e[0] };
+            (g != u32::MAX && g != f).then(|| (g, self.edge(i, j) * (x[j as usize] - x[i as usize])))
+        };
+        let nf = tri.len();
+        let mut phi = vec![f32::NAN; nf];
+        let mut q = std::collections::VecDeque::new();
+        for s in 0..nf {
+            if !phi[s].is_nan() {
+                continue;
+            }
+            phi[s] = 0.0;
+            q.push_back(s as u32);
+            while let Some(f) = q.pop_front() {
+                for k in 0..3 {
+                    if let Some((g, d)) = across(f, k) {
+                        if phi[g as usize].is_nan() {
+                            phi[g as usize] = phi[f as usize] + d;
+                            q.push_back(g);
+                        }
                     }
                 }
             }
         }
-        let mean = rel.values().sum::<f32>() / rel.len() as f32;
-        for &f in fan {
-            let k = tri[f as usize].iter().position(|&i| i == v).unwrap();
-            let u = phi[f as usize] + mean - rel.get(&f).copied().unwrap_or(mean);
-            corner[f as usize][k] = Vec2::new(u * ku, t[v as usize] * kv);
+        // Average over the fan of faces around a vertex, expressed relative to each face's branch.
+        let nv = x.len();
+        let mut vf: Vec<Vec<u32>> = vec![vec![]; nv];
+        for (f, tr) in tri.iter().enumerate() {
+            for &i in tr {
+                vf[i as usize].push(f as u32);
+            }
         }
+        let mut corner = vec![[0f32; 3]; nf];
+        let mut rel: HashMap<u32, f32> = HashMap::new();
+        for v in 0..nv as u32 {
+            let fan = &vf[v as usize];
+            if fan.is_empty() {
+                continue;
+            }
+            rel.clear();
+            rel.insert(fan[0], 0.0);
+            let mut st = vec![fan[0]];
+            while let Some(f) = st.pop() {
+                for k in 0..3 {
+                    let tr = tri[f as usize];
+                    if tr[k] != v && tr[(k + 1) % 3] != v {
+                        continue;
+                    }
+                    if let Some((g, d)) = across(f, k) {
+                        if !rel.contains_key(&g) {
+                            rel.insert(g, rel[&f] + d);
+                            st.push(g);
+                        }
+                    }
+                }
+            }
+            let mean = rel.values().sum::<f32>() / rel.len() as f32;
+            for &f in fan {
+                let k = tri[f as usize].iter().position(|&i| i == v).unwrap();
+                corner[f as usize][k] = phi[f as usize] + mean - rel.get(&f).copied().unwrap_or(mean);
+            }
+        }
+        corner
     }
-    Fibre { t, corner, length }
 }
 
 /// Algebraic sphere fit.

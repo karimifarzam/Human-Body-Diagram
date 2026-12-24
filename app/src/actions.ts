@@ -22,16 +22,18 @@ export function select(e: Entity, { side, fly = true, around }: { side?: Side; f
   const where = side ?? s.side
   const parts = e.left.length ? e.left : e.right
   const systems = new Set(parts.map((i) => atlas.system[i]))
-  const home = HOME[atlas.system[parts[0]]]
+  // Where it can be seen: in what is on show, or else where most of it belongs
+  const homes = parts.map((i) => HOME[atlas.system[i]])
+  const share = (k: System) => homes.filter((h) => h === k).length
+  const home = homes.find((h) => s.shown.includes(h)) ?? homes.reduce((a, b) => (share(b) > share(a) ? b : a))
   const visible = s.mode === 'explore' && s.shown.some((k) => k === home || (k === 'muscle' && (systems.has('bone') || systems.has('joint'))))
   const shown: System[] = visible ? s.shown : [home]
   // Where no muscles are drawn, bones and whole joints stand free, save for a few deep inside the skull
-  const free = (e.kind === 'Bone' || (e.kind === 'Joint' && e.group)) && !shown.includes('muscle') && !shown.includes('skin')
-  const buried = free ? INNER.test(e.name) : atlas.cover(e) > 0.3 || shown.includes('skin')
+  const free = (e.kind === 'Bone' || (e.kind === 'Joint' && e.group)) && !shown.includes('muscle')
+  const buried = free ? INNER.test(e.name) : atlas.cover(e) > 0.3 || home === 'skin'
   const layer = e.kind === 'Muscle' ? Math.min(...parts.map((i) => atlas.layer[i])) : atlas.layers
   set({
-    mode: 'explore', selected: e.index, side: where, shown: shown.filter((k) => k !== 'skin' || home === 'skin').length ? shown.filter((k) => k !== 'skin' || home === 'skin') : [home],
-    around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel: Math.min(s.peel, layer), solo: null,
+    mode: 'explore', selected: e.index, side: where, shown, around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel: Math.min(s.peel, layer), solo: null,
   })
   if (fly) d.focus(e, where)
 }
@@ -67,23 +69,23 @@ export function showSystem(k: System, add = get().combine) {
   let shown: System[]
   if (add) shown = s.shown.includes(k) ? (s.shown.length > 1 ? s.shown.filter((x) => x !== k) : s.shown) : [...s.shown, k]
   else shown = [k]
-  set({ mode: 'explore', shown, peel: k === 'muscle' && !add ? 0 : s.peel, selected: null, ...STILL, around: 'solid' })
+  set({ mode: 'explore', shown, peel: (k === 'muscle' || k === 'fascia') && !add ? 0 : s.peel, selected: null, ...STILL, around: 'solid' })
 }
 
-/** Depth from the skin (0) through the muscle layers to the bones (layers + 1) */
+/** Depth from the skin (0) over the fascia (1) and through the muscle layers to the bones (layers + 2) */
 export function depthOf(layers: number, s = get()): number | null {
   if (s.shown.includes('skin')) return 0
-  if (s.shown.includes('muscle')) return 1 + s.peel
-  if (s.shown.includes('bone')) return 1 + layers
+  if (s.shown.includes('fascia')) return 1
+  if (s.shown.includes('muscle')) return 2 + s.peel
+  if (s.shown.includes('bone')) return 2 + layers
   return null
 }
 
 export function setDepth(d: number, layers: number) {
   const s = get()
-  const rest = s.shown.filter((k) => k !== 'skin' && k !== 'muscle' && k !== 'bone')
-  if (d <= 0) set({ shown: ['skin', ...rest], peel: 0 })
-  else if (d > layers) set({ shown: ['bone', ...rest], peel: 0 })
-  else set({ shown: ['muscle', ...rest], peel: d - 1 })
+  const rest = s.shown.filter((k) => !['skin', 'fascia', 'muscle', 'bone'].includes(k))
+  const at = d <= 0 ? 'skin' : d < 2 ? 'fascia' : d < 2 + layers ? 'muscle' : 'bone'
+  set({ shown: [at, ...rest], peel: at === 'muscle' ? d - 2 : 0 })
 }
 
 export function openMode(mode: Mode) {

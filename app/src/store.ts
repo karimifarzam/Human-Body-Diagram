@@ -20,7 +20,8 @@ export interface State {
   combine: boolean
   /** muscle layers taken off */
   peel: number
-  fascia: boolean
+  /** sheets between the muscles, bursae and tendon sheaths are drawn as well */
+  deep: boolean
   /** index of the selected structure */
   selected: number | null
   side: Side
@@ -65,7 +66,7 @@ const saved = (): Partial<State> => {
 }
 
 let state: State = {
-  loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
+  loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, deep: false, selected: null, side: 'l', around: 'solid',
   contract: null, way: 0, turn: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
   target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }

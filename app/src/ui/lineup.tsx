@@ -1,10 +1,10 @@
-// The line-up: eight small bodies, one per system. Tapping one shows it on the stage.
+// The line-up: nine small bodies, one per system. Tapping one shows it on the stage.
 import { SYSTEMS } from '../body/systems.ts'
 import { setDepth, showSystem, depthOf, theDirector } from '../actions.ts'
 import { set, use } from '../store.ts'
 import { Range } from './bits.tsx'
 
-export function Lineup() {
+export function Lineup({ short = false }: { short?: boolean }) {
   const shown = use((s) => s.shown)
   const combine = use((s) => s.combine)
   return (
@@ -13,7 +13,7 @@ export function Lineup() {
         {SYSTEMS.map((s, i) => (
           <button key={s.key} className="figure" aria-pressed={shown.includes(s.key)} aria-keyshortcuts={`${i + 1}`} onClick={(e) => showSystem(s.key, combine || e.shiftKey || e.metaKey || e.ctrlKey)}>
             <img src={`${import.meta.env.BASE_URL}figures/${s.key}.webp`} alt="" width="66" height="180" draggable={false} />
-            <span>{s.name}</span>
+            <span>{(short && s.short) || s.name}</span>
           </button>
         ))}
       </div>
@@ -27,13 +27,13 @@ export function Depth() {
   const layers = d?.stage.atlas.layers ?? 6
   const at = use((s) => depthOf(layers, s))
   if (at === null || !d) return null
-  const name = at === 0 ? 'Skin' : at > layers ? 'Bones' : at === 1 ? 'All muscles' : `${at - 1} ${at === 2 ? 'layer' : 'layers'} off`
-  const max = layers + 1
+  const max = layers + 2
+  const name = ['Skin', 'Fascia', 'All muscles', '1 layer off'][at] ?? (at === max ? 'Bones' : `${at - 2} layers off`)
   return (
     <div className="depth">
       <span className="depth-end">Skin</span>
       <div className="depth-rail">
-        <Range label="Depth" vertical value={max - at} min={0} max={max} onChange={(v) => setDepth(max - v, layers)} text={name} tag={at === 0 || at > layers ? '' : name} />
+        <Range label="Depth" vertical value={max - at} min={0} max={max} onChange={(v) => setDepth(max - v, layers)} text={name} tag={at === 0 || at === max ? '' : name} />
       </div>
       <span className="depth-end">Bones</span>
     </div>

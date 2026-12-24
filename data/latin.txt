@@ -34,3 +34,10 @@ Opponens digiti minimi of the hand: Musculus opponens digiti minimi manus
 Lumbricals of the hand: Musculi lumbricales manus
 Dorsal interossei of the hand: Musculi interossei dorsales manus
 Palmar interossei: Musculi interossei palmares
+Superficial musculoaponeurotic system: Systema musculoaponeuroticum superficiale
+Superficial investing cervical fascia: Lamina superficialis fasciae cervicalis
+Gluteal fascia: Fascia glutea
+Gluteal aponeurosis: Aponeurosis glutea
+Thenar fascia: Fascia thenaris
+Hypothenar fascia: Fascia hypothenaris
+Medial and lateral plantar fascia: Fascia plantaris

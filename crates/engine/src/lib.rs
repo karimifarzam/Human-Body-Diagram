@@ -51,6 +51,8 @@ fn slender(mat: u8) -> Option<f32> {
     match mat {
         4..=6 => Some(-0.45),
         11 => Some(-1.1),
+        // The sheet rides just clear of the muscles, whose outline is coarser from afar
+        20 => Some(-0.8),
         _ => None,
     }
 }
@@ -147,7 +149,7 @@ impl Engine {
         let name = |i: usize| atlas.man.parts[atlas.parts[i].src].n.as_str();
         let tint = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
-        let depth = |i: &usize| match atlas.man.parts[*i].s.as_str() { "skin" => 0, "muscle" => 1, "fascia" => 2, _ => 3 };
+        let depth = |i: &usize| match atlas.man.parts[*i].s.as_str() { "skin" => 0, "fascia" => 1, "muscle" => 2, "deep" => 3, _ => 4 };
         let mut order: Vec<usize> = (0..atlas.man.parts.len()).collect();
         order.sort_by_key(depth);
         let mut e = Engine {

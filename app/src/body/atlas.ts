@@ -80,7 +80,7 @@ export interface Entity {
 export type Kind = 'Muscle' | 'Tendon and fascia' | 'Bone' | 'Joint' | 'Artery' | 'Vein' | 'Nerve' | 'Brain and senses' | 'Heart' | 'Organ' | 'Lymph' | 'Skin'
 
 const KINDS: Record<string, Kind> = {
-  muscle: 'Muscle', fascia: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
+  muscle: 'Muscle', fascia: 'Tendon and fascia', deep: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
 }
 
 const FINGERS = ['thumb', 'index finger', 'middle finger', 'ring finger', 'little finger']
@@ -171,9 +171,16 @@ export class Atlas {
     const taken = new Set<number>()
     for (const m of content.muscles) {
       const names = new Set(m.p.map((i) => parts[i].n))
-      const ids = [...names].flatMap((n) => stored.get(`muscle|${n}`) ?? stored.get(`fascia|${n}`) ?? [])
+      const ids = [...names].flatMap((n) => stored.get(`muscle|${n}`) ?? stored.get(`deep|${n}`) ?? [])
       ids.forEach((i) => taken.add(i))
       this.add(m.n, m.n, 'Muscle', ids, { muscle: m, also: [...(m.also ?? []), ...[...names].map(readable).filter((n) => n !== m.n)] })
+    }
+    // Some tendons of the muscle layer are also part of the sheet that covers it: one thing in two shapes
+    for (const [k, ids] of [...stored]) {
+      const tendon = k.startsWith('fascia|') && stored.get(k.replace('fascia', 'muscle'))
+      if (!tendon || tendon.some((i) => taken.has(i))) continue
+      tendon.push(...ids)
+      stored.delete(k)
     }
     for (const [k, ids] of stored) {
       const n = k.slice(k.indexOf('|') + 1)
@@ -255,11 +262,11 @@ export class Atlas {
     return e.right.length > 0 && e.left.some((i) => this.sideOf[i] === 1)
   }
 
-  /** Parts of an entity on one side, or both */
-  ids(e: Entity, side: Side | 'both'): number[] {
-    if (!this.paired(e)) return [...e.left, ...e.right]
-    if (side === 'both') return [...e.left, ...e.right]
-    return side === 'l' ? e.left : [...e.left.filter((i) => this.sideOf[i] === 0), ...e.right]
+  /** Parts of an entity on one side, or both. `sheet`: as part of the fascia under the skin, where it is that too */
+  ids(e: Entity, side: Side | 'both', sheet = false): number[] {
+    const ids = !this.paired(e) || side === 'both' ? [...e.left, ...e.right] : side === 'l' ? e.left : [...e.left.filter((i) => this.sideOf[i] === 0), ...e.right]
+    const some = ids.filter((i) => (this.system[i] === 'fascia') === sheet)
+    return some.length ? some : ids
   }
 
   /** Muscles lying over an entity, largest share first */
@@ -320,7 +327,7 @@ export class Atlas {
     }
     let top = 0
     parts.forEach((p, i) => {
-      if (p.s !== 'muscle' && p.s !== 'fascia') return
+      if (p.s !== 'muscle' && p.s !== 'deep') return
       const d = Math.min(5, depth(i, new Set()))
       this.layer[i] = d
       if (p.x !== undefined) this.layer[p.x] = d

@@ -15,6 +15,7 @@ SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "target", 
 FRAME = [f"w={W * K}", f"h={H * K}", "n=30", "lights=2", "level=1", "x=0", "y=0.868", "z=-0.01", "yaw=8", "pitch=1", "inset=0,0,0,0", f"span={0.905 * W / H:.4f}"]
 FIGURES = {
     "skin": ["show=skin,eye", "load=brain", "yaw=196"],
+    "fascia": ["show=fascia,eye", "load=brain"],
     "muscle": ["show=bone,joint,muscle,eye", "load=brain"],
     "bone": ["show=bone,joint"],
     "joint": ["show=joint", "ghost=bone"],

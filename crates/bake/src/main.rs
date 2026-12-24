@@ -3,6 +3,7 @@
 //!     bake <raw dir> <out dir> [--fast]
 mod bvh;
 mod classify;
+mod fascia;
 mod flow;
 mod geom;
 mod rig;
@@ -64,6 +65,8 @@ pub struct Part {
     uv: Vec<Vec2>,
     ao: Vec<[f32; 2]>,
     thick: Vec<f32>,
+    /// fascia: from a film that muscle shines through to a tendinous sheet. Takes the place of the thickness
+    dense: Vec<f32>,
     skin: Vec<Skin>,
     lod: [Vec<u32>; 3],
     // muscles
@@ -358,6 +361,13 @@ fn main() {
     }
     lap("fibre fields");
     parts.par_iter_mut().for_each(|p| p.lines.iter_mut().for_each(|l| *l = flow::thin(l, 0.00014)));
+    fascia::build(&mut parts, &rg, &jb);
+    lap("fascia");
+    let gone: Vec<bool> = parts.iter().map(|p| p.sys == sys("deep") && fascia::REPLACED.contains(&p.name.as_str())).collect();
+    let mut k = gone.iter();
+    parts.retain(|_| !k.next().unwrap());
+    let mut k = gone.iter().chain(std::iter::repeat(&false));
+    ts.retain(|_| !k.next().unwrap());
     flow::supplement(&mut parts);
     flow::motor_pathway(&mut parts, &rg);
     ts.resize(parts.len(), vec![]);
@@ -370,7 +380,7 @@ fn main() {
     lap("skin weights");
 
     // ---- Levels of detail as nested vertex subsets ----
-    let whole = [sys("skin"), sys("brain")];
+    let whole = [sys("skin"), sys("fascia"), sys("brain")];
     parts.par_iter_mut().filter(|p| !p.tri.is_empty() && !whole.contains(&p.sys)).for_each(lods);
     for s in whole {
         lods_joined(&mut parts, s);
@@ -400,6 +410,7 @@ fn main() {
         (sys("brain"), occ(&|p| p.sys == sys("brain") && !hollow(p) && !p.name.contains("White matter of tel"))),
         (sys("heart"), occ(&|p| p.sys == sys("heart"))),
         (sys("skin"), occ(&|p| p.sys == sys("skin"))),
+        (sys("fascia"), occ(&|p| p.sys == sys("fascia"))),
     ]
     .into();
     let rays = if fast { 16 } else { 72 };
@@ -438,6 +449,9 @@ fn main() {
             }
         }
         geom::smooth(&mut p.thick, &adj, 4);
+        if !p.dense.is_empty() {
+            p.thick = p.dense.iter().map(|d| d * 0.05).collect();
+        }
         if p.name == "Iris" {
             p.ao.fill([0.9; 2]);
         }
@@ -813,6 +827,9 @@ fn auto(q: Vec3, side: &str, rg: &rig::Rig, jb: &[Bvh]) -> Vec<(usize, f32)> {
 }
 
 fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
+    if !p.skin.is_empty() {
+        return;
+    }
     let k = SYS[p.sys];
     if k == "patch" {
         let (n, s) = p.bone.rsplit_once('.').filter(|x| x.1.len() == 1).unwrap_or((&p.bone, ""));
@@ -921,16 +938,16 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
         }
         Bind::Auto => p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect(),
     };
-    p.skin = even(p, &w, iters).into_iter().map(top4).collect();
+    p.skin = even(&p.pos, &p.tri, &w, iters).into_iter().map(top4).collect();
 }
 
 /// Smooth weights over the surface so neighbouring vertices never tear apart
-fn even(p: &Part, w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)>> {
+fn even(pos: &[Vec3], tri: &[[u32; 3]], w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)>> {
     let mut js: Vec<usize> = w.iter().flatten().map(|x| x.0).collect();
     js.sort_unstable();
     js.dedup();
     let n = js.len();
-    let mut m = vec![0f32; p.pos.len() * n];
+    let mut m = vec![0f32; pos.len() * n];
     for (i, w) in w.iter().enumerate() {
         for &(j, x) in w {
             m[i * n + js.binary_search(&j).unwrap()] += x;
@@ -938,12 +955,12 @@ fn even(p: &Part, w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)
     }
     let q = |v: Vec3| ((v.x * 1e5).round() as i32, (v.y * 1e5).round() as i32, (v.z * 1e5).round() as i32);
     let mut rep: HashMap<(i32, i32, i32), u32> = HashMap::new();
-    let id: Vec<u32> = (0..p.pos.len()).map(|i| *rep.entry(q(p.pos[i])).or_insert(i as u32)).collect();
-    let tri: Vec<[u32; 3]> = p.tri.iter().map(|t| t.map(|i| id[i as usize])).collect();
-    let adj = geom::Adj::new(p.pos.len(), &tri);
+    let id: Vec<u32> = (0..pos.len()).map(|i| *rep.entry(q(pos[i])).or_insert(i as u32)).collect();
+    let tri: Vec<[u32; 3]> = tri.iter().map(|t| t.map(|i| id[i as usize])).collect();
+    let adj = geom::Adj::new(pos.len(), &tri);
     for _ in 0..iters {
         let old = m.clone();
-        for i in 0..p.pos.len() {
+        for i in 0..pos.len() {
             let nb = adj.of(i);
             if nb.is_empty() {
                 continue;
@@ -954,7 +971,7 @@ fn even(p: &Part, w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)
             }
         }
     }
-    (0..p.pos.len()).map(|i| js.iter().enumerate().map(|(c, &j)| (j, m[id[i] as usize * n + c])).collect()).collect()
+    (0..pos.len()).map(|i| js.iter().enumerate().map(|(c, &j)| (j, m[id[i] as usize * n + c])).collect()).collect()
 }
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -1110,7 +1127,7 @@ fn track(p: &mut Part, t: &[f32], tr: &classify::Track, rg: &rig::Rig, jb: &[Bvh
             grip(&p.ends[k], *q)
         })
         .collect();
-    let bones = even(p, &bones, 4);
+    let bones = even(&p.pos, &p.tri, &bones, 4);
     let blade = p.name.contains("trapezius").then(|| p.ends[1].iter().copied().find(|&j| rg.joints[j].name.starts_with("scapula")).unwrap());
     p.skin = bones
         .into_iter()
@@ -1426,9 +1443,12 @@ fn lods_joined(parts: &mut [Part], s: usize) {
     let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
     let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
     let lock = vec![false; pos.len()];
+    // The fascia is smooth to begin with, and its texture runs on evenly
+    let film = s == sys("fascia");
     for l in 0..3 {
         let nw = [0.00004, 0.0003, 0.0009][l];
-        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, nw * 1.2, nw * 1.2], 24, &lock, 0, LOD_ERR[l], meshopt::SimplifyOptions::ErrorAbsolute, None);
+        let (e, uw) = (LOD_ERR[l] * if film && l == 0 { 2.0 } else { 1.0 }, nw * if film { 0.12 } else { 1.2 });
+        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &lock, 0, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
         let mut out: Vec<Vec<u32>> = vec![vec![]; ids.len()];
         for t in idx.chunks_exact(3) {
             out[owner[t[0] as usize].0 as usize].extend(t.iter().map(|&v| owner[v as usize].1));

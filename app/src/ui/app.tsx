@@ -159,7 +159,7 @@ function Narrow({ mode }: { mode: Mode }) {
     <>
       {mode === 'explore' && !e && <aside className="left"><Depth /></aside>}
       <footer className="bottom" data-dock="bottom" data-pad="8" style={mode !== 'explore' || e ? { height: peek + 58, visibility: 'hidden' } : undefined}>
-        {mode === 'explore' && !e && <Lineup />}
+        {mode === 'explore' && !e && <Lineup short />}
       </footer>
       <Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
         {mode === 'explore' && e && <article className="inspector"><Heading e={e} /><Control e={e} /><Details e={e} /></article>}
@@ -234,7 +234,7 @@ function useKeys() {
         e.preventDefault()
         if (s.mode === 'move') set({ playing: !s.playing })
         else if (s.mode === 'explore') pump()
-      } else if (/^[1-8]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
+      } else if (/^[1-9]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)

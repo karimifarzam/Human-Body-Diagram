@@ -21,7 +21,7 @@ function Toggle({ name, on, change }: { name: string; on: boolean; change(v: boo
 export function Settings() {
   const theme = use((s) => s.theme)
   const labels = use((s) => s.labels)
-  const fascia = use((s) => s.fascia)
+  const deep = use((s) => s.deep)
   const quality = use((s) => s.quality)
   const [about, setAbout] = useState(false)
   const gpu = theDirector()?.stage.gpu
@@ -35,7 +35,7 @@ export function Settings() {
               <div className="setting"><span>Background</span><Choice<Theme> small label="Background" value={theme} onChange={(v) => set({ theme: v })} options={[{ value: 'dark', name: 'Black' }, { value: 'light', name: 'White' }]} /></div>
               <div className="setting"><span>Detail</span><Choice<State['quality']> small label="Detail" value={quality} onChange={(v) => set({ quality: v })} options={[{ value: 'auto', name: 'Auto' }, { value: 'fine', name: 'Finest' }, { value: 'light', name: 'Lighter' }]} /></div>
               <Toggle name="Labels where muscles attach" on={labels} change={(v) => set({ labels: v })} />
-              <Toggle name="Fascia, bursae and tendon sheaths" on={fascia} change={(v) => set({ fascia: v })} />
+              <Toggle name="Bursae, tendon sheaths and deep fascia" on={deep} change={(v) => set({ deep: v })} />
               <Popover.Close className="text-button" onClick={() => setAbout(true)}>Sources and licences</Popover.Close>
               {HOME && <a className="text-button" href={HOME.url}>More projects by {HOME.name}</a>}
               {gpu && <p className="quiet">Drawing with {gpu === 'webgpu' ? 'WebGPU' : 'WebGL 2'}</p>}

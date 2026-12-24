@@ -6,7 +6,8 @@ import { systemInfo, type System } from './systems.ts'
 export interface Scene {
   shown: System[]
   peel: number
-  fascia: boolean
+  /** the sheets between muscles, bursae and tendon sheaths too */
+  deep: boolean
   /** structures being looked at */
   focus: number[]
   /** other structures that stay solid beside the focus, such as the rest of a working group */
@@ -21,6 +22,8 @@ export interface Scene {
 }
 
 const EYE = 15, CLEAR = 19
+/** Coverings of the whole body, from outside in */
+const WRAPS: System[] = ['skin', 'fascia']
 /** Sheets and bands beside the muscles: as clear shells they are only a film over the parts that matter */
 const FILM = /aponeurosis|retinaculum|ligament/i
 
@@ -35,11 +38,18 @@ export function kindOf(atlas: Atlas, i: number): string {
 
 export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array {
   const solid = new Set<string>(), ghost = new Set<string>()
+  // Over anything that lies deeper, skin and fascia turn to glass
+  const deepest = Math.max(...s.shown.map((k) => WRAPS.indexOf(k)).map((i) => (i < 0 ? WRAPS.length : i)))
   for (const k of s.shown) {
+    const wrap = WRAPS.indexOf(k)
+    if (wrap >= 0 && wrap < deepest) {
+      ghost.add(k)
+      continue
+    }
     systemInfo(k).solid.forEach((x) => solid.add(x))
     systemInfo(k).ghost.forEach((x) => ghost.add(x))
   }
-  if (s.fascia && solid.has('muscle')) solid.add('fascia')
+  if (s.deep && solid.has('muscle')) solid.add('deep')
   const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
   const picked = focus.size + cast.size > 0
   // A joint in hand is seen between its bones, not in thin air
@@ -62,7 +72,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       continue
     }
     if (atlas.raw(i).n === 'Motor branch') continue
-    const muscle = sys === 'muscle' || sys === 'fascia'
+    const muscle = sys === 'muscle' || sys === 'deep'
     let on = solid.has(sys)
     if (muscle && (atlas.layer[i] < s.peel || atlas.layers - 1 - atlas.layer[i] >= s.reveal)) on = false
     if (!on) {

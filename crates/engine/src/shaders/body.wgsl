@@ -216,6 +216,26 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.n = bump(n0, cb.gba, 0.22);
       s.rough = 0.34; s.sss = 0.9;
     }
+    case 20u: {
+      // Fascia: two layers of collagen crossing over whatever lies below, joined by strong lengthwise
+      // cords where the sheet is dense. Seen edge-on there is more of it in the way.
+      let dense = v.aux.w;
+      let a = v.uv.x + 3.0 * v.uv.y; let b = v.uv.x - 3.0 * v.uv.y;
+      let fa = textureSample(fibre, rep, vec2f(a, v.uv.y));
+      let fb = textureSample(fibre, rep, vec2f(b, v.uv.y));
+      let strap = smoothstep(0.55, 0.95, dense);
+      let cord = f.r * 0.6 + f.b * 0.4;
+      let weave = mix(max(fa.r * fa.r, fb.r * fb.r), cord, strap);
+      let below = mix(vec3f(0.60, 0.43, 0.23), vec3f(0.36, 0.085, 0.055), smoothstep(0.05, 0.75, mask)) * (0.84 + 0.32 * ca.r);
+      let veil = clamp(0.10 + 0.62 * dense + (weave - 0.42) * mix(0.62, 0.75, strap) * (1.0 - 0.30 * dense) + 0.34 * (ca.r - 0.5) + 0.16 * (cb.r - 0.5), 0.02, 0.97);
+      let nv = clamp(dot(n0, normalize(F.eye.xyz - v.wpos)), 0.22, 1.0);
+      let film = vec3f(0.80, 0.725, 0.65) * mix(0.86 + 0.20 * weave, 0.60 + 0.72 * weave, strap);
+      s.c = mix(below, film, 1.0 - pow(1.0 - veil, 1.0 / nv));
+      let ga = grad_u(v.wpos, a, n0) * (fa.g - 0.5); let gb = grad_u(v.wpos, b, n0) * (fb.g - 0.5);
+      s.n = ridge(n0, mix(ga + gb, gu * (f.g - 0.5) * 3.2, strap) * 0.0050);
+      s.n = bump(s.n, cb.gba, 0.10);
+      s.rough = 0.35 + 0.12 * (cb.r - 0.5) - 0.06 * strap; s.sss = 0.5;
+    }
     case 4u, 5u: {
       s.c = base * (0.86 + 0.28 * cb.r);
       s.n = bump(n0, cb.gba, 0.10);

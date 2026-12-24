@@ -19,6 +19,8 @@ pub struct Bvh {
 
 pub struct Hit {
     pub t: f32,
+    /// triangle, as numbered on the way in
+    pub tri: u32,
 }
 
 impl Bvh {
@@ -99,7 +101,7 @@ impl Bvh {
                     if let Some(t) = isect(&self.tri[k as usize], o, d) {
                         if t < best {
                             best = t;
-                            hit = Some(Hit { t });
+                            hit = Some(Hit { t, tri: self.prim[k as usize] });
                         }
                     }
                 }
@@ -128,10 +130,15 @@ impl Bvh {
     }
 
     pub fn closest_point(&self, p: Vec3A, limit: f32) -> (f32, Vec3A) {
+        self.closest(p, limit).map_or((limit, p), |(d, at, _)| (d, at))
+    }
+
+    /// The closest point within `limit`: how far, where, and on which triangle.
+    pub fn closest(&self, p: Vec3A, limit: f32) -> Option<(f32, Vec3A, u32)> {
         if self.nodes.is_empty() {
-            return (limit, p);
+            return None;
         }
-        let mut at = p;
+        let mut hit = None;
         let mut best = limit * limit;
         let mut stack = [(0u32, 0f32); 64];
         stack[0] = (0, box_d2(&self.nodes[0], p));
@@ -150,7 +157,7 @@ impl Bvh {
                     let d = (c - p).length_squared();
                     if d < best {
                         best = d;
-                        at = c;
+                        hit = Some((c, self.prim[k as usize]));
                     }
                 }
             } else {
@@ -167,7 +174,7 @@ impl Bvh {
                 sp += 2;
             }
         }
-        (best.sqrt(), at)
+        hit.map(|(at, k)| (best.sqrt(), at, k))
     }
 
     /// Every triangle crossed by the segment, unsorted.

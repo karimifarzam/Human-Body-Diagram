@@ -15,6 +15,20 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
       ['Philtrum', 'The groove above the lip'],
     ],
   },
+  fascia: {
+    title: 'One long wrapping',
+    say: 'A sheet of crossing fibres covers every muscle, thin as film in some places and tough as strap in others. Pick a stretch of it, or tap it on the body.',
+    list: [
+      ['Fascia lata', 'A tight stocking around the thigh'],
+      ['Iliotibial tract', 'The strap down the outer thigh, sore in many runners'],
+      ['Posterior layer of thoracolumbar fascia', 'Ties the back and arms to the hips'],
+      ['Crural fascia', 'Packs the calf, so each step pumps blood home'],
+      ['Plantar aponeurosis', 'The bowstring under the arch of the foot'],
+      ['Flexor retinaculum of wrist', 'The roof of the carpal tunnel'],
+      ['Palmar aponeurosis', 'Holds the skin of the palm still when you grip'],
+      ['Epicranial aponeurosis', 'Slides over the skull when you raise your brows'],
+    ],
+  },
   muscle: {
     title: 'Under the surface',
     say: 'Pick a muscle you cannot see from outside, or tap anything on the body.',

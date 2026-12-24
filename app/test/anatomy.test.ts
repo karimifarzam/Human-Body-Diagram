@@ -55,11 +55,23 @@ test('suggestions lead somewhere', () => {
   for (const s of SYSTEMS) for (const [n] of IDEAS[s.key].list) {
     const e = atlas.named(n)
     assert.ok(e, `${s.key}: ${n}`)
-    assert.equal(HOME[atlas.system[e.left[0]]], s.key, `${n} belongs to ${s.key}`)
+    assert.ok(e.left.some((i) => HOME[atlas.system[i]] === s.key), `${n} belongs to ${s.key}`)
   }
   for (const n of TRY) assert.ok(atlas.named(n), n)
   for (const [n] of WAYS) assert.equal(atlas.named(n)?.kind, 'Artery', n)
   for (const [n] of PICKS) assert.ok(hasSignal(atlas, atlas.named(n)!), n)
+})
+
+test('the fascia is one described sheet, and shares its tendons with the muscles', () => {
+  const sheet = man.parts.filter((p) => p.s === 'fascia')
+  assert.equal(new Set(sheet.map((p) => p.n)).size, sheet.length, 'each region once')
+  for (const p of sheet) assert.ok(p.x !== undefined && about[p.n]?.t, p.n)
+  for (const n of ['Iliotibial tract', 'Plantar aponeurosis', 'Epicranial aponeurosis']) {
+    const e = atlas.named(n)!
+    assert.deepEqual(new Set(atlas.ids(e, 'l').map((i) => atlas.system[i])), new Set(['muscle']), n)
+    assert.deepEqual(new Set(atlas.ids(e, 'l', true).map((i) => atlas.system[i])), new Set(['fascia']), n)
+    assert.equal(atlas.entities.filter((x) => x.name === n).length, 1, n)
+  }
 })
 
 test('the main movers are known for well-known muscles', () => {

@@ -1,8 +1,9 @@
 //! Which system a structure belongs to, how it shades, and which bones may move it.
 use crate::rig::{self, Rig, SPINE};
 
-pub const SYS: [&str; 13] =
-    ["bone", "joint", "muscle", "fascia", "heart", "brain", "organ", "lymph", "skin", "patch", "artery", "vein", "nerve"];
+/// `fascia` is the sheet under the skin; the ones between the muscles, with bursae and tendon sheaths, are `deep`
+pub const SYS: [&str; 14] =
+    ["bone", "joint", "muscle", "fascia", "deep", "heart", "brain", "organ", "lymph", "skin", "patch", "artery", "vein", "nerve"];
 
 pub fn sys(k: &str) -> usize {
     SYS.iter().position(|s| *s == k).unwrap()
@@ -30,6 +31,8 @@ pub mod mat {
     pub const BURSA: u8 = 18;
     /// Transparent tissue of the eye
     pub const CLEAR: u8 = 19;
+    /// The sheet under the skin, with what lies below shining through
+    pub const FILM: u8 = 20;
 }
 
 const VEINY: [&str; 6] = ["vein", "vena", "sinus", "venous", "veins", "Vein"];
@@ -63,13 +66,13 @@ pub fn classify(key: &str, name: &str, path: &[String], curve: bool) -> (usize, 
         }
         "4" => {
             if has(&["ursa"]) {
-                (sys("fascia"), mat::BURSA)
+                (sys("deep"), mat::BURSA)
             } else if has(&["sheath"]) {
-                (sys("fascia"), mat::BURSA)
+                (sys("deep"), mat::BURSA)
             } else if has(&["ascia", "septum", "arch of"]) && !has(&["fasciae latae", "Posterior layer of thoracolumbar"]) {
-                (sys("fascia"), mat::FASCIA)
+                (sys("deep"), mat::FASCIA)
             } else if has(&PALM) {
-                (sys("fascia"), mat::LIGAMENT)
+                (sys("deep"), mat::LIGAMENT)
             } else if has(&["poneurosis", "igament", "etinaculum", "Linea", "tract", "endon", "tarsus", "ring", "Trochlea", "Posterior layer"]) {
                 (sys("muscle"), mat::LIGAMENT)
             } else {
@@ -402,7 +405,7 @@ pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> 
                 Bind::Auto
             }
         }
-        "joint" | "fascia" => {
+        "joint" | "deep" => {
             let own = |b: &[&str]| b.iter().map(|n| rig.idx.get(&format!("{n}.{side}")).or_else(|| rig.idx.get(*n)).copied().unwrap()).collect::<Vec<_>>();
             let near = |b: &[&str]| Bind::Near(own(b));
             let on = |b: &str| Bind::Rigid(own(&[b])[0]);

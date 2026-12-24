@@ -1,9 +1,11 @@
-// The eight ways to look at the body offered in the line-up.
-export type System = 'skin' | 'muscle' | 'bone' | 'joint' | 'vessel' | 'nerve' | 'organ' | 'lymph'
+// The nine ways to look at the body offered in the line-up.
+export type System = 'skin' | 'fascia' | 'muscle' | 'bone' | 'joint' | 'vessel' | 'nerve' | 'organ' | 'lymph'
 
 export interface SystemInfo {
   key: System
   name: string
+  /** where there is little room */
+  short?: string
   /** atlas systems drawn solid */
   solid: string[]
   /** atlas systems drawn as a clear shell for orientation */
@@ -12,8 +14,9 @@ export interface SystemInfo {
 
 export const SYSTEMS: SystemInfo[] = [
   { key: 'skin', name: 'Skin', solid: ['skin', 'eye'], ghost: [] },
+  { key: 'fascia', name: 'Fascia', solid: ['fascia', 'eye'], ghost: [] },
   { key: 'muscle', name: 'Muscles', solid: ['muscle', 'bone', 'joint', 'eye'], ghost: [] },
-  { key: 'bone', name: 'Skeleton', solid: ['bone', 'joint'], ghost: [] },
+  { key: 'bone', name: 'Skeleton', short: 'Bones', solid: ['bone', 'joint'], ghost: [] },
   { key: 'joint', name: 'Joints', solid: ['joint'], ghost: ['bone'] },
   { key: 'vessel', name: 'Vessels', solid: ['artery', 'vein', 'heart'], ghost: ['bone'] },
   { key: 'nerve', name: 'Nerves', solid: ['nerve', 'brain', 'eye'], ghost: ['bone'] },
@@ -35,5 +38,5 @@ export const PACK: Record<string, string> = { eye: 'brain', clear: 'brain', sple
 
 /** Which view shows a given atlas system */
 export const HOME: Record<string, System> = {
-  skin: 'skin', muscle: 'muscle', fascia: 'muscle', bone: 'bone', joint: 'joint', artery: 'vessel', vein: 'vessel', heart: 'vessel', nerve: 'nerve', brain: 'nerve', organ: 'organ', lymph: 'lymph',
+  skin: 'skin', fascia: 'fascia', muscle: 'muscle', deep: 'muscle', bone: 'bone', joint: 'joint', artery: 'vessel', vein: 'vessel', heart: 'vessel', nerve: 'nerve', brain: 'nerve', organ: 'organ', lymph: 'lymph',
 }
