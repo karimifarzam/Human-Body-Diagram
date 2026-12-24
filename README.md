@@ -1,1 +1,133 @@
-# Human-Body-Diagram
+# Human body
+
+A 3D atlas of the human body that runs in the browser, on a computer or a phone. Peel it from skin to bone, search for any muscle or bone, contract a muscle that lies out of sight, play a movement and read how hard each muscle works, follow a heartbeat, or trace a command from the brain to a muscle.
+
+![The muscles of the whole body, with the systems to choose from below](docs/open.webp)
+
+## Run it
+
+You need Node 22.18 or newer.
+
+```bash
+cd app
+npm install
+npm run dev
+```
+
+`npm run build` writes the finished site to `app/dist`. It is a folder of static files that any web host can serve. Opening `index.html` straight from disk does not work, because browsers do not let such pages load their own data.
+
+## What it does
+
+**Explore.** Skin, muscles, skeleton, joints, vessels, nerves, organs and lymph, one at a time or combined. A slider takes the muscles off layer by layer, from skin to bone. Tap any structure to select it, or press `/` and type: search knows everyday words (collarbone, six pack, ACL) as well as the English and Latin names.
+
+**One muscle up close.** Whatever covers the muscle turns to glass, and the places where it starts and ends are marked on the bone. Drag *Contraction* from 0 to 100% and the body makes the movement the muscle is best known for, while the panel says how much shorter the muscle has become.
+
+![Levator scapulae, a muscle under the trapezius, fully contracted](docs/levator.webp)
+
+**Move.** 57 movements, from a shrug to walking. Each lists the muscles at work, how hard each one works at that moment, and whether it is shortening, lengthening or holding. Pause, drag through the movement, slow it down, or add weight.
+
+![Halfway through a squat](docs/squat.webp)
+
+**Blood.** A beating heart that sends a pulse out through the arteries with every beat. Change the heart rate, drag through one beat, or follow the blood to one place.
+
+![The circulation, held in the middle of a heartbeat](docs/blood.webp)
+
+**Signals.** Pick a muscle and watch the command leave the motor cortex, cross over, run down the cord and out along the nerves, with the distance and the milliseconds for every stretch.
+
+![A command on its way from the brain to the front of the shin](docs/signals.webp)
+
+On a phone the panels become a sheet that you drag up from the bottom edge.
+
+![The body, one muscle and a squat on a phone](docs/phone.webp)
+
+Every structure, movement and route has its own address, such as `#levator-scapulae`, `#move-squat` or `#signals-tibialis-anterior`, so a view can be bookmarked or shared.
+
+## How it works
+
+**The engine** is written in Rust with [wgpu](https://github.com/gfx-rs/wgpu) and compiled to WebAssembly. It draws with WebGPU (0.2 MB to download) and falls back to WebGL 2 (1.1 MB) where that is missing.
+
+**The light** follows cinematic rendering of CT scans. While the body moves, six softboxes are worked out in closed form, with one soft shadow and ambient occlusion. As soon as it rests, every frame adds real shadowed light samples, several hundred in the end, so that soft shadows, light caught between muscles and light glowing through thin tissue settle into a finished picture. CT cinematic rendering traces rays through a scanned volume; this reaches a similar look on surfaces that can still be peeled apart and moved.
+
+**The model** has 1,793 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (2.1, 4.9 and 13.6 MB in total), so the first picture needs about 1.6 MB of shapes and finer ones follow.
+
+**Movement** runs on 135 joints. The shoulder blade glides on the ribs, and muscles lie on tracks that are held by bones and bend around joints. A muscle that shortens gets thicker, because its volume stays the same.
+
+**Nerve routes** are found on the nerves of the model itself: from the right level of the spinal cord, along the named nerves, to the place where the nerve enters the muscle.
+
+**The interface** is React with [Base UI](https://base-ui.com).
+
+| Folder | What is in it |
+| --- | --- |
+| `app/` | The site: interface, movements, heart, signals, tests |
+| `crates/engine/` | The renderer, for the browser and for test pictures |
+| `crates/bake/` | Turns the source models into small packs, with muscle tracks, joints and baked shade |
+| `pipeline/` | Downloads and prepares the source models |
+| `data/` | What the app says about muscles, nerves, names and structures, as plain text |
+
+## Change it
+
+Movements are in `app/src/move/library.ts` and need nothing but `npm run dev`.
+
+After a change in `crates/engine`, compile the engine for the browser. This needs Rust with the `wasm32-unknown-unknown` target, `wasm-bindgen`, and `npm install` in `app`.
+
+```bash
+./build.sh webgpu webgl
+```
+
+After a change in `data` or `crates/bake`, rebuild the packs. The first command downloads about 230 MB of source models. The second needs Rust and a Python with `bpy`, `numpy` and `scipy`, which you can name in `$PYTHON`.
+
+```bash
+pipeline/fetch.sh ../anatomy
+```
+
+```bash
+pipeline/run.sh ../anatomy
+```
+
+## Check it
+
+`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, and that the heart keeps to physiology.
+
+A second check bends the body through every movement and lists the soft parts that drift from the skeleton, come apart or stretch the most, so you know where to look after a change:
+
+```bash
+node app/test/poses.ts > poses.json
+```
+
+```bash
+cargo run --release -p engine --features native --example strain -- app/public/atlas poses.json
+```
+
+Every mode has been walked through in Chromium, with WebGPU and with WebGL, in windows from a 320-pixel phone to a 1920-pixel monitor. That was done on a machine without a graphics card. Frame rates on real phones and computers have not been measured, and Safari and Firefox have not been tried.
+
+## What is measured and what is estimated
+
+- How much a muscle shortens is measured on this model, along the muscle's track.
+- How hard each muscle works is a teaching estimate, set by hand for each movement. It is not a recording of a person.
+- Joint ranges and rhythms follow published values. Heart output, pulse and nerve speeds are typical adult values.
+- Some structures are missing from the source model and were drawn along their textbook course: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through brain and cord, and the last branch from each nerve into its muscle. Brows, lashes and the inner walls of lids and nostrils were added too.
+- The inner ear is missing, because its model may not be used commercially.
+
+This is a learning tool, not medical advice.
+
+## Licences and thanks
+
+The body is adapted from [Z-Anatomy](https://www.z-anatomy.com) by Gauthier Kervyn and contributors ([source](https://github.com/Z-Anatomy/Models-of-human-anatomy)), shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The adapted model in `app/public/atlas` and the pictures in this repository are shared under the same licence. Commercial use is allowed if you credit the source and share alike.
+
+Z-Anatomy's own licence notes add that building the model into an app "requires sharing the modified model and the code of this app". Keep that in mind before you publish this app with closed code.
+
+Z-Anatomy in turn builds on:
+
+- [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), © The Database Center for Life Science, CC BY 4.0. Both kidneys here come straight from it (files FJ3145 and FJ3147).
+- Brainder and White matter, University of Washington
+- Cranial Nerves and Foramina, University of Dundee, CAHID, CC BY 4.0
+
+Descriptions marked Wikipedia are shortened from English Wikipedia, CC BY-SA 4.0. The typefaces are Schibsted Grotesk and Newsreader, both under the SIL Open Font License.
+
+## Reading behind it
+
+- Light that builds up from shadow maps: [Web3D 2020](https://doi.org/10.1145/3424616.3424697)
+- Cinematic anatomy with Gaussian splats, which look superb but cannot be peeled or moved: [arXiv 2404.11285](https://arxiv.org/abs/2404.11285)
+- WebGPU in today's browsers: [web.dev](https://web.dev/blog/webgpu-supported-major-browsers), [Chrome 146](https://developer.chrome.com/blog/new-in-webgpu-146)
+- Small meshes: [meshoptimizer 1.0](https://zeux.io/2025/12/09/meshoptimizer-v1/)
+- How the shoulder blade follows the arm: [PMC2841046](https://pmc.ncbi.nlm.nih.gov/articles/PMC2841046/), [PMC2657311](https://pmc.ncbi.nlm.nih.gov/articles/PMC2657311/)
