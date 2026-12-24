@@ -155,6 +155,47 @@ pub enum Bind {
     Diaphragm,
 }
 
+/// Attachments the source mislabels or leaves out, as joints at the origin and at the insertion.
+/// `spine` stands for any vertebra, the skull or the pelvis, and also takes in the edge of the
+/// muscle that runs along the midline.
+pub fn ends(name: &str, side: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let (o, e): (&[&str], &[&str]) = match name {
+        "Descending part of trapezius muscle" => (&["spine"], &["clavicle.l", "scapula.l"]),
+        "Transverse part of trapezius muscle" | "Ascending part of trapezius muscle" | "Rhomboid major muscle" | "Rhomboid minor muscle" => (&["spine"], &["scapula.l"]),
+        "Latissimus dorsi muscle" => (&["spine"], &["humerus.l"]),
+        "Sternocostal head of pectoralis major muscle" => (&["sternum", "rib2.l", "rib3.l", "rib4.l", "rib5.l", "rib6.l", "rib7.l"], &["humerus.l"]),
+        "Rectus abdominis muscle" => (&["pelvis"], &["rib5.l", "rib6.l", "rib7.l", "sternum"]),
+        "External abdominal oblique muscle" => (&["rib5.l", "rib6.l", "rib7.l", "rib8.l", "rib9.l", "rib10.l", "rib11.l", "rib12.l"], &["pelvis"]),
+        "Internal abdominal oblique muscle" => (&["pelvis"], &["rib10.l", "rib11.l", "rib12.l"]),
+        "Psoas major muscle" => (&["T12", "L1", "L2", "L3", "L4", "L5"], &["femur.l"]),
+        "Short head of biceps brachii" => (&["scapula.l"], &["radius.l"]),
+        "Lateral pterygoid muscle" | "Inferior head of lateral pterygoid muscle" | "Superior head of lateral pterygoid muscle" => (&["skull"], &["jaw"]),
+        "Dorsal interossei muscles of hand" => (&["mc1.l", "mc2.l", "mc3.l", "mc4.l", "mc5.l"], &["pp2.l", "pp3.l", "pp4.l"]),
+        "Palmar interossei muscles" => (&["mc2.l", "mc4.l", "mc5.l"], &["pp2.l", "pp4.l", "pp5.l"]),
+        "Lumbrical muscles of foot" => (&["foot.l"], &["tp2.l", "tp3.l", "tp4.l", "tp5.l"]),
+        "Flexor digitorum brevis muscle" => (&["foot.l"], &["td2.l", "td3.l", "td4.l", "td5.l"]),
+        "Oblique head of adductor hallucis" | "Transverse head of adductor hallucis" => (&["foot.l"], &["tp1.l"]),
+        "Medial head of gastrocnemius" | "Lateral head of gastrocnemius" => (&["femur.l"], &["tibia.l"]),
+        "Soleus muscle" => (&["tibia.l"], &["foot.l"]),
+        "Tensor fasciae latae" => (&["pelvis"], &["femur.l"]),
+        _ => return None,
+    };
+    let f = |v: &[&str]| v.iter().map(|j| if side == "r" { j.replace(".l", ".r") } else { j.to_string() }).collect();
+    Some((f(o), f(e)))
+}
+
+/// Muscles that stop short of the bone because a shared tendon carries on, and what they join.
+pub const TAILS: [(&str, &str); 8] = [
+    ("Short head of biceps brachii", "Long head of biceps brachii"),
+    ("Radial head of flexor digitorum superficialis", "Humero-ulnar head of flexor digitorum superficialis"),
+    ("Ulnar head of flexor carpi ulnaris", "Humeral head of flexor carpi ulnaris"),
+    ("Medial head of gastrocnemius", "Calcaneal tendon"),
+    ("Lateral head of gastrocnemius", "Calcaneal tendon"),
+    ("Soleus muscle", "Calcaneal tendon"),
+    ("Tensor fasciae latae", "Iliotibial tract"),
+    ("Extensor digitorum longus", "Tendon of extensor digitorum longus"),
+];
+
 pub fn bind(sys_k: &str, name: &str, side: &str, path: &[String], rig: &Rig) -> Bind {
     let j = |n: &str| rig.idx[n];
     let has = |l: &[&str]| l.iter().any(|w| name.contains(w));

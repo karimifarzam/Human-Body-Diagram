@@ -1,0 +1,141 @@
+# Plain-language descriptions for the structures people look up most. The rest fall back to Wikipedia extracts.
+# Several structures may share one line, separated by semicolons.
+Frontal bone: The forehead and the roof of the eye sockets. It holds the frontal sinuses, which ache when they are blocked.
+Parietal bone: One of the two curved plates that form the sides and roof of the skull. They meet along the midline at the sagittal suture.
+Occipital bone: The back and base of the skull. The spinal cord passes through its large opening, and two smooth bumps beside that opening rest on the first neck vertebra.
+Temporal bone: The side and base of the skull around the ear. It houses the organs of hearing and balance, and forms the socket of the jaw joint.
+Sphenoid bone: A butterfly-shaped bone at the centre of the skull base. It touches every other bone of the braincase and cradles the pituitary gland.
+Ethmoid bone: A light, honeycombed bone between the eyes. The nerves of smell pass through its roof.
+Maxilla: The upper jaw. It holds the upper teeth, forms most of the hard palate, and contains the largest sinus.
+Mandible: The lower jaw, the strongest bone of the face and the only skull bone that moves freely.
+Zygomatic bone: The cheekbone. It forms the outer wall of the eye socket and gives the masseter its anchor.
+Nasal bone: The bridge of the nose, and the most often broken bone of the face.
+Hyoid bone: A small horseshoe in the throat that touches no other bone. Muscles and ligaments hold it up, and the tongue is anchored to it.
+Thyroid cartilage: The largest cartilage of the voice box. Its front edge is the Adam's apple, and the vocal cords attach just behind it.
+Cricoid cartilage: The ring at the bottom of the voice box, and the only complete ring of cartilage in the airway.
+Atlas (C1): The first neck vertebra, a ring with no body. The skull rocks on it when you nod.
+Axis (C2): The second neck vertebra. The atlas turns around its upright peg, which gives about half of the neck's rotation.
+Vertebra C3; Vertebra C4; Vertebra C5; Vertebra C6: A neck vertebra. The hole in each side carries the vertebral artery up to the brain.
+Vertebra C7: The last neck vertebra. Its long spine is the bump you can feel at the base of the neck.
+Vertebra T1; Vertebra T2; Vertebra T3; Vertebra T4; Vertebra T5; Vertebra T6; Vertebra T7; Vertebra T8; Vertebra T9; Vertebra T10; Vertebra T11; Vertebra T12: A vertebra of the upper back. Each carries a pair of ribs, which limits bending but allows some twist.
+Vertebra L1; Vertebra L2; Vertebra L3; Vertebra L4; Vertebra L5: A vertebra of the lower back. These are the largest, because they carry the weight of everything above.
+Sacrum: Five fused vertebrae wedged between the hip bones. It passes the weight of the trunk to the legs.
+Coccyx: The tailbone, three to five small fused vertebrae. It anchors the pelvic floor and part of gluteus maximus.
+Manubrium of sternum: The top of the breastbone. It meets the collarbones and the first ribs.
+Body of sternum: The long middle part of the breastbone. Ribs two to seven join its edges through cartilage.
+Xiphoid process: The small tip of the breastbone. It starts as cartilage and turns to bone in adult life.
+First rib: The shortest and most curved rib. The main vessels and nerves of the arm cross over it.
+Clavicle: The collarbone, the only bony link between the arm and the trunk. It props the shoulder out to the side, and is often broken in falls.
+Scapula: The shoulder blade, a flat triangle that slides over the ribs. Its shallow socket holds the head of the humerus, and seventeen muscles attach to it.
+Humerus: The upper arm bone. Its round head turns in the shoulder socket, and its lower end forms the elbow with the ulna and radius.
+Ulna: The forearm bone on the little-finger side. Its hooked upper end grips the humerus and makes the hinge of the elbow; its tip is the point of the elbow.
+Radius: The forearm bone on the thumb side. It rolls around the ulna when you turn the palm, and carries most of the load from the hand.
+Scaphoid bone: The wrist bone at the base of the thumb, and the one most often broken in a fall on an outstretched hand.
+Lunate bone: A crescent-shaped wrist bone that sits against the radius. It is the wrist bone most often dislocated.
+Trapezium bone: The wrist bone under the thumb. Its saddle shape is what lets the thumb swing across the palm.
+Hip bone: Half of the pelvis: ilium, ischium and pubis, fused into one by the late teens. The three meet in the socket of the hip.
+Femur: The longest and strongest bone in the body. Its round head turns deep in the hip socket, and its lower end rests on the tibia at the knee.
+Patella: The kneecap, a bone that grows inside the quadriceps tendon. It holds the tendon away from the joint and so gives the muscle more leverage.
+Tibia: The shin bone. It carries nearly all the weight between knee and ankle, and its front edge lies just under the skin.
+Fibula: The thin bone on the outside of the shin. It bears little weight, anchors many muscles, and forms the outer bump of the ankle.
+Talus: The bone the shin stands on. No muscle attaches to it, so it moves only as its neighbours push it.
+Calcaneus: The heel bone, the largest bone of the foot. The Achilles tendon pulls on the back of it.
+Navicular bone: The keystone of the inner arch of the foot. The main tendon of tibialis posterior holds it up.
+Anterior cruciate ligament: A ligament inside the knee that stops the shin from sliding forward and from twisting too far. It often tears in sports with sudden stops and turns.
+Posterior cruciate ligament: The strongest ligament inside the knee. It stops the shin from sliding back under the thigh.
+Superficial part of tibial collateral ligament; Deep part of tibial collateral ligament: The band on the inner side of the knee. It stops the joint from opening inward when the knee is hit from outside.
+Fibular collateral ligament: A cord on the outer side of the knee, from femur to fibula. It stops the joint from opening outward.
+Medial meniscus: A C-shaped pad of cartilage on the inner side of the knee. It spreads load and deepens the joint. It is fixed firmly, so it tears more often than the outer one.
+Lateral meniscus: A nearly circular pad of cartilage on the outer side of the knee. It spreads load, and moves more freely than the inner one.
+Anterior talofibular ligament: A short band at the front of the outer ankle, and the one usually injured in a sprain.
+Calcaneal tendon: The Achilles tendon, the thickest in the body. It joins gastrocnemius and soleus to the heel and can carry several times body weight in a run.
+Iliotibial tract: A long, strong band down the outer thigh. It takes the pull of tensor fasciae latae and gluteus maximus to the shin, and steadies the knee when you stand.
+Plantar aponeurosis: A tough sheet under the sole that ties heel to toes. It tightens as the toes bend up and lifts the arch.
+Left ventricle: The strongest chamber of the heart. It drives blood into the aorta and around the whole body, at about five times the pressure of the right side.
+Right ventricle: The chamber at the front of the heart. It pumps blood the short way, through the lungs.
+Left atrium: Receives fresh blood from the lungs through four veins, then tops up the left ventricle just before it contracts.
+Right atrium: Receives used blood from the body through the two caval veins. The heart's natural pacemaker sits in its wall.
+Pulmonary trunk: The large artery from the right ventricle to the lungs. Unlike every other artery outside the lungs, it carries blood low in oxygen.
+Left coronary artery: Supplies most of the left ventricle. It splits within a few centimetres into the anterior interventricular and circumflex arteries.
+Right coronary artery: Runs in the groove between the right chambers. It feeds the right side and, in most people, the back of the heart and its pacemakers.
+Anterior interventricular artery: Runs down the front of the heart and feeds the front of the left ventricle and most of the wall between the ventricles. A blockage here is especially dangerous.
+Circumflex artery of heart: Curves around the left side of the heart and feeds its outer and back wall.
+Ascending aorta: The first stretch of the body's largest artery, straight out of the left ventricle. The coronary arteries leave from its root.
+Aortic arch: The bend of the aorta over the root of the left lung. The arteries of the head and arms rise from it.
+Thoracic aorta: The aorta as it runs down the back of the chest beside the spine, giving a pair of branches at each rib.
+Abdominal aorta: The aorta below the diaphragm. It feeds the gut, liver, kidneys and spleen, then splits in two for the legs.
+Left common carotid artery; Right common carotid artery: The main artery to one side of the head and neck. You can feel its pulse beside the windpipe.
+Internal carotid artery: Climbs through the skull base to feed the eye and the front two thirds of the brain.
+External carotid artery: Feeds the face, scalp, jaw and throat.
+Vertebral artery: Climbs through holes in the neck vertebrae. The two sides join to feed the brainstem, cerebellum and back of the brain.
+Brachial artery: The main artery of the upper arm. This is where blood pressure is usually measured.
+Radial artery: Runs down the thumb side of the forearm. It is the pulse at the wrist.
+Ulnar artery: The larger artery of the forearm, on the little-finger side. It supplies most of the palm.
+Femoral artery: The main artery of the thigh. Its pulse can be felt in the middle of the groin.
+Popliteal artery: The femoral artery as it passes behind the knee.
+Coeliac trunk: A short, thick branch of the aorta that feeds the stomach, liver, spleen and pancreas.
+Superior mesenteric artery: Feeds the small intestine and the first half of the large intestine.
+Superior vena cava: Returns blood from the head, arms and chest to the heart.
+Inferior vena cava (abdominal part); Inferior vena cava (thoracic part): The largest vein. It returns blood from the legs, pelvis and abdomen to the heart.
+Internal jugular vein: The main vein of the brain and face. It runs beside the carotid artery.
+External jugular vein: Lies just under the skin of the neck and can stand out when you strain.
+Great saphenous vein: The longest vein, from the inner ankle to the groin just under the skin. Surgeons often use it for bypass grafts.
+Median cubital vein: Crosses the front of the elbow just under the skin, which makes it the usual place to draw blood.
+Hepatic portal vein: Carries blood from the gut, pancreas and spleen to the liver, so that food is processed before it reaches the rest of the body.
+Sciatic nerve: The thickest nerve in the body. It leaves the pelvis under piriformis, runs down the back of the thigh, and divides above the knee into the tibial and common fibular nerves.
+Tibial nerve: The larger branch of the sciatic nerve. It drives the calf and the muscles of the sole, and carries feeling from the sole.
+Common fibular nerve: The branch of the sciatic nerve that winds around the neck of the fibula, where a knock or a tight cast can damage it and cause foot drop.
+Femoral nerve: Drives the muscles that straighten the knee, and carries feeling from the front of the thigh and the inner shin.
+Obturator nerve: Passes through the obturator canal to the inner thigh and drives the adductors.
+Median nerve: Drives most of the forearm flexors and the thumb muscles. It passes through the carpal tunnel, where pressure on it causes tingling in the thumb and first fingers.
+Ulnar nerve: Runs behind the inner elbow, where a bump gives the "funny bone" jolt. It drives most of the small muscles of the hand.
+Radial nerve: Winds around the back of the humerus. It drives every muscle that straightens the elbow, wrist and fingers.
+Musculocutaneous nerve: Pierces coracobrachialis, drives the muscles that bend the elbow, and ends as skin sensation along the forearm.
+Axillary nerve: Curls around the neck of the humerus to the deltoid. A dislocated shoulder can injure it.
+Phrenic nerve: Runs from the neck to the diaphragm, over the surface of the heart. "C3, 4 and 5 keep the diaphragm alive."
+Vagus nerve (X): The wanderer: it runs from the brainstem to the throat, heart, lungs and most of the gut. It slows the heart and stirs digestion.
+Trigeminal nerve (V): Carries feeling from the face, teeth and tongue in three branches, and drives the chewing muscles.
+Facial nerve (VII): Drives every muscle of facial expression, and carries taste from the front of the tongue.
+Optic nerve (II): Carries sight from the retina. Half of its fibres cross to the other side just above the pituitary gland.
+Cauda equina: The bundle of nerve roots that hangs below the end of the spinal cord like a horse's tail.
+Sympathetic trunk: A chain of nerve clusters beside the spine. It speeds the heart, opens the airways and tightens blood vessels under stress.
+Precentral gyrus: The motor cortex. Commands to move start here, on the opposite side to the muscle, laid out like a map of the body.
+Postcentral gyrus: The first stop for touch in the cortex, laid out as a map of the opposite side of the body.
+Cerebellum; Tonsil of cerebellum; Tuber of vermis; Lingula of cerebellum: The cerebellum compares what you meant to do with what is happening, and smooths and times your movements.
+Medulla oblongata: The lowest part of the brainstem. It runs breathing, heart rate and blood pressure, and most motor fibres cross sides here.
+Pons: The middle of the brainstem. It links the cerebrum to the cerebellum and helps set the rhythm of breathing.
+Corpus callosum: Some 200 million fibres that join the two halves of the cerebrum.
+Hippocampus: A curled ridge in the temporal lobe that forms new memories and maps the places you know.
+Amygdaloid body: An almond-shaped cluster that attaches emotion, fear above all, to what you see and remember.
+Hypothalamus: A small region that keeps temperature, hunger, thirst and hormones in balance.
+Corticospinal tract: The main road from the motor cortex to the spinal cord. Most of it crosses to the other side at the base of the medulla.
+Liver: The largest gland, at about 1.5 kg. It processes everything absorbed from the gut, stores sugar, makes bile and clears toxins.
+Stomach: A muscular bag that churns food with acid for two to five hours before passing it on.
+Duodenum: The first 25 cm of the small intestine. Bile and pancreatic juice join the food here.
+Jejunum: The small intestine, several metres of folded tube where most food is absorbed.
+Ascending colon; Transverse colon; Descending colon: The large intestine. It draws out water and salts, and houses trillions of bacteria that ferment what you could not digest.
+Sigmoid colon: The S-shaped last stretch of the colon, where stool waits before it reaches the rectum.
+Vermiform appendix: A narrow, closed tube at the start of the large intestine, rich in immune tissue.
+Gallbladder: Stores bile from the liver and squeezes it out when fat reaches the gut.
+Pancreas: Makes the juices that digest fat, protein and starch, and the insulin that controls blood sugar.
+Spleen: Filters blood, removes worn-out red cells and helps fight infection. It lies under the left lower ribs.
+Kidney: Filters about 180 litres of blood plasma a day and returns all but one or two litres. It also controls blood pressure and salt balance.
+Suprarenal gland: Sits on top of the kidney. It makes adrenaline, cortisol and the hormone that holds on to salt.
+Ureter: A thin muscular tube that squeezes urine from the kidney to the bladder in waves.
+Urinary bladder: A stretchy, muscular bag that holds about half a litre of urine.
+Trachea: The windpipe. Its C-shaped rings of cartilage keep it open, and the gap at the back lets food bulge past in the gullet.
+Oesophagus: A muscular tube that squeezes food from throat to stomach in about ten seconds.
+Superior lobe of left lung; Inferior lobe of left lung: Part of the left lung, which has two lobes and leaves room for the heart.
+Superior lobe of right lung; Middle lobe of right lung; Inferior lobe of right lung: Part of the right lung, which has three lobes and takes slightly more air than the left.
+Thyroid gland: Wraps the windpipe below the voice box. Its hormones set how fast the body burns energy.
+Epiglottis: A leaf-shaped flap that folds over the airway when you swallow.
+Tongue: A bundle of muscles that work against each other, with no bone of its own. It moves food, shapes speech and carries most taste buds.
+Adenohypophysis; Neurohypophysis: Part of the pituitary gland, which hangs under the brain and directs most other hormone glands.
+Left lobe of thymus; Right lobe of thymus: The thymus trains immune cells. It is largest in childhood and slowly turns to fat.
+Palatine tonsil: Immune tissue at the back of the throat that samples what you eat and breathe.
+Popliteal vein: Collects blood from the lower leg behind the knee. Clots that form during long periods of sitting often start here.
+Prostate: A gland around the urethra below the bladder. It adds fluid to semen, and often grows with age.
+Cornea: The clear front of the eye. It does about two thirds of the focusing.
+Lens: Fine-tunes focus by changing shape. It stiffens with age, which is why people come to need reading glasses.
+Retina: The light-sensitive layer at the back of the eye. It turns the picture into nerve signals.
+Iris: The coloured ring that opens and closes the pupil.

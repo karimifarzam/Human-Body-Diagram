@@ -1,0 +1,153 @@
+# What people call things. One structure (or group) per line, as named in the atlas, then everyday names.
+Clavicle: collarbone
+Scapula: shoulder blade
+Humerus: upper arm bone
+Ulna: forearm bone
+Radius: forearm bone
+Femur: thigh bone
+Patella: kneecap
+Tibia: shin bone; shinbone
+Fibula: calf bone
+Mandible: jawbone; lower jaw
+Maxilla: upper jaw
+Zygomatic bone: cheekbone
+Hip bone: pelvis; pelvic bone; ilium; ischium; pubis
+Sacrum: tailbone base
+Coccyx: tailbone
+Calcaneus: heel bone
+Talus: ankle bone
+Manubrium of sternum: breastbone
+Body of sternum: breastbone; sternum
+Xiphoid process: tip of the breastbone
+Frontal bone: forehead bone; skull
+Parietal bone: skull
+Occipital bone: back of the skull; skull
+Temporal bone: skull; temple
+Sphenoid bone: skull
+Hyoid bone: tongue bone
+Thyroid cartilage: Adam's apple; voice box; larynx
+Cricoid cartilage: voice box; larynx
+Atlas (C1): first neck vertebra
+Axis (C2): second neck vertebra
+Cervical vertebrae: neck bones
+Thoracic vertebrae: upper back bones
+Lumbar vertebrae: lower back bones
+Vertebral column: spine; backbone
+Scaphoid bone: wrist bone
+Lunate bone: wrist bone
+Triquetrum bone: wrist bone
+Pisiform bone: wrist bone
+Trapezium bone: wrist bone; thumb joint
+Trapezoid bone: wrist bone
+Capitate bone: wrist bone
+Hamate bone: wrist bone
+Tarsal bones: ankle bones
+Ribs: rib cage
+Teeth: teeth
+Anterior cruciate ligament: ACL; knee ligament
+Posterior cruciate ligament: PCL; knee ligament
+Superficial part of tibial collateral ligament: MCL; medial collateral ligament; knee ligament
+Fibular collateral ligament: LCL; lateral collateral ligament; knee ligament
+Medial meniscus: knee cartilage; meniscus
+Lateral meniscus: knee cartilage; meniscus
+Anterior talofibular ligament: ATFL; ankle sprain ligament
+Calcaneofibular ligament: ankle ligament
+Calcaneal tendon: Achilles tendon
+Iliotibial tract: IT band; iliotibial band; ITB
+Plantar aponeurosis: plantar fascia
+Heart: heart
+Left ventricle: heart
+Right ventricle: heart
+Left atrium: heart
+Right atrium: heart
+Pulmonary trunk: main pulmonary artery
+Oesophagus: esophagus; gullet; food pipe
+Trachea: windpipe
+Stomach: tummy
+Liver: liver
+Gallbladder: gall bladder
+Pancreas: pancreas
+Spleen: spleen
+Kidney: kidneys; renal
+Suprarenal gland: adrenal gland
+Urinary bladder: bladder
+Duodenum: small intestine; small bowel
+Jejunum: small intestine; small bowel; ileum
+Ascending colon: large intestine; large bowel
+Transverse colon: large intestine; large bowel
+Descending colon: large intestine; large bowel
+Sigmoid colon: large intestine; large bowel
+Vermiform appendix: appendix
+Superior lobe of left lung: lungs; left lung
+Inferior lobe of left lung: lungs; left lung
+Superior lobe of right lung: lungs; right lung
+Middle lobe of right lung: lungs; right lung
+Inferior lobe of right lung: lungs; right lung
+Thyroid gland: thyroid
+Adenohypophysis: pituitary gland
+Neurohypophysis: pituitary gland
+Pineal gland: pineal body
+Epiglottis: windpipe lid
+Soft palate: roof of the mouth
+Uvula of palate: uvula
+Palatine tonsil: tonsils
+Left lobe of thymus: thymus
+Right lobe of thymus: thymus
+Parotid gland: salivary gland; spit gland
+Submandibular gland: salivary gland; spit gland
+Sublingual gland: salivary gland; spit gland
+Testis: testicle
+Epididymis: sperm store
+Ductus deferens: vas deferens
+Pleura: lung lining
+Ascending aorta: aorta
+Aortic arch: aorta; arch of aorta
+Thoracic aorta: aorta; descending aorta
+Abdominal aorta: aorta
+Left common carotid artery: neck pulse; carotid
+Right common carotid artery: neck pulse; carotid
+Internal carotid artery: carotid
+External carotid artery: carotid
+Radial artery: wrist pulse
+Femoral artery: groin pulse; superficial femoral artery
+Dorsalis pedis artery: foot pulse
+Anterior interventricular artery: LAD; left anterior descending; widowmaker; heart attack
+Circumflex artery of heart: LCX; circumflex artery
+Left coronary artery: left main; heart artery
+Right coronary artery: RCA; heart artery
+Superior vena cava: SVC
+Inferior vena cava (abdominal part): IVC
+Inferior vena cava (thoracic part): IVC
+Internal jugular vein: jugular
+External jugular vein: jugular
+Great saphenous vein: long saphenous vein; varicose veins
+Small saphenous vein: short saphenous vein
+Median cubital vein: blood draw vein
+Hepatic portal vein: portal vein
+Sciatic nerve: sciatica
+Ulnar nerve: funny bone
+Median nerve: carpal tunnel
+Vagus nerve (X): vagus; rest and digest nerve
+Facial nerve (VII): Bell's palsy
+Trigeminal nerve (V): face feeling nerve
+Optic nerve (II): eye nerve; sight
+Olfactory nerve (I): smell nerve
+Vestibulocochlear nerve (VIII): hearing nerve; balance nerve
+Phrenic nerve: diaphragm nerve; breathing nerve
+Lateral femoral cutaneous nerve: meralgia paraesthetica
+Common fibular nerve: common peroneal nerve; foot drop
+Deep fibular nerve: deep peroneal nerve
+Superficial fibular nerve: superficial peroneal nerve
+Cauda equina: horse's tail; spinal nerves
+Cerebellum: little brain
+Medulla oblongata: brainstem
+Pons: brainstem
+Corpus callosum: brain bridge
+Hippocampus: memory
+Precentral gyrus: motor cortex; movement area
+Postcentral gyrus: sensory cortex; touch area
+Superior temporal gyrus (Lateral part): hearing area
+Opercular part of inferior frontal gyrus: speech area; Broca's area
+Eyeball: eye
+Cornea: front of the eye
+Iris: eye colour

@@ -4,8 +4,7 @@
 // Weights are the share of a muscle's maximum it is asked for at the hardest point of a heavy
 // repetition, set from published electromyography and standard kinesiology texts. They are
 // teaching estimates, not measurements of a person.
-import type { Pose } from './body'
-import { arm, reach, stance, toes, fist, hang } from './body'
+import { arm, fist, hang, reach, stance, toes, walk, type Pose } from './pose'
 
 /** Side of the body for one-sided work: `l` is the moving side, `r` the other */
 export type Weights = Record<string, number>
@@ -24,6 +23,8 @@ export interface Movement {
   /** Joint curves over a repeating cycle, instead of `from` and `to` */
   cycle?: (t: number) => Pose
   seconds?: number
+  /** Keep the feet on the floor: 1 by the ankles, 2 by the balls of the feet, 3 by the lowest point */
+  feet?: 1 | 2 | 3
   /** Muscles that work, at the hardest point */
   work: Weights
   /** For one-sided or turning movements: muscles that work on the opposite side */
@@ -45,17 +46,17 @@ export const REGIONS: Region[] = ['Whole body', 'Neck', 'Shoulder blade', 'Shoul
 
 const HEAD = ['Frontal bone', 'Mandible', 'Occipital bone', 'Scapula', 'Manubrium of sternum']
 const GIRDLE = ['Scapula', 'Clavicle', 'Humerus', 'Mandible', 'Vertebra T9']
-const ARM = ['Scapula', 'Clavicle', 'Humerus', 'Ulna', 'Third metacarpal bone', 'Distal phalanx of middle finger of hand']
-const ELBOW = ['Scapula', 'Humerus', 'Ulna', 'Radius', 'Third metacarpal bone', 'Distal phalanx of middle finger of hand']
-const HAND = ['Radius', 'Third metacarpal bone', 'Distal phalanx of middle finger of hand', 'Distal phalanx of thumb']
+const ARM = ['Scapula', 'Clavicle', 'Humerus', 'Ulna', 'Third metacarpal bone', 'Distal phalanx of third finger of hand']
+const ELBOW = ['Scapula', 'Humerus', 'Ulna', 'Radius', 'Third metacarpal bone', 'Distal phalanx of third finger of hand']
+const HAND = ['Radius', 'Third metacarpal bone', 'Distal phalanx of third finger of hand', 'Distal phalanx of first finger of hand']
 const TRUNK = ['Hip bone', 'Manubrium of sternum', 'Frontal bone', 'Scapula', 'Femur']
 const CHEST = ['Hip bone', 'Manubrium of sternum', 'Scapula', 'Hyoid bone']
 const HIPS = ['Hip bone', 'Femur', 'Tibia', 'Vertebra L1']
-const LEG = ['Hip bone', 'Femur', 'Tibia', 'Calcaneus', 'Distal phalanx of great toe']
-const FOOT = ['Tibia', 'Calcaneus', 'Distal phalanx of great toe']
-const CALF = ['Femur', 'Tibia', 'Calcaneus', 'Distal phalanx of great toe']
+const LEG = ['Hip bone', 'Femur', 'Tibia', 'Calcaneus', 'Distal phalanx of first finger of foot']
+const FOOT = ['Tibia', 'Calcaneus', 'Distal phalanx of first finger of foot']
+const CALF = ['Femur', 'Tibia', 'Calcaneus', 'Distal phalanx of first finger of foot']
 const FACE = ['Frontal bone', 'Mandible', 'Hyoid bone', 'Occipital bone']
-const ALL = ['Frontal bone', 'Hip bone', 'Scapula', 'Tibia', 'Calcaneus', 'Distal phalanx of great toe', 'Distal phalanx of middle finger of hand']
+const ALL = ['Frontal bone', 'Hip bone', 'Scapula', 'Tibia', 'Calcaneus', 'Distal phalanx of first finger of foot', 'Distal phalanx of third finger of hand']
 
 const GRIP: Weights = { 'Flexor digitorum profundus': 0.5, 'Flexor digitorum superficialis': 0.45 }
 
@@ -95,13 +96,13 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'squeeze-back', name: 'Draw the shoulder blades back', region: 'Shoulder blade', sides: 'both', say: 'Pull the shoulder blades together behind you.',
-    from: { 'clavicle.forward': 14, 'scapula.in': 8 }, to: { 'clavicle.forward': -23, 'scapula.in': -10 }, load: 'range', against: 'a cable or band', view: [172, 6], frame: GIRDLE,
+    from: { 'clavicle.forward': 12, 'scapula.in': -3 }, to: { 'clavicle.forward': -17, 'scapula.in': -19 }, load: 'range', against: 'a cable or band', view: [172, 6], frame: GIRDLE,
     work: { 'Middle trapezius': 1, 'Rhomboid major': 0.85, 'Rhomboid minor': 0.8, 'Lower trapezius': 0.5, 'Rear deltoid': 0.25, 'Levator scapulae': 0.2 },
     yield: ['Serratus anterior', 'Pectoralis minor', 'Upper pectoralis major', 'Lower pectoralis major'],
   },
   {
     id: 'reach', name: 'Reach forward', region: 'Shoulder blade', sides: 'both', say: 'Hold the arms out and push the hands farther forward without bending the elbows.',
-    from: { ...reach(88), 'clavicle.forward': -14, 'scapula.in': -6 }, to: { ...reach(88), 'clavicle.forward': 23, 'scapula.in': 12 }, load: 'range', against: 'a cable or band', view: [98, 10], frame: ARM,
+    from: { ...reach(88), 'clavicle.forward': -12, 'scapula.in': -12 }, to: { ...reach(88), 'clavicle.forward': 21, 'scapula.in': -4 }, load: 'range', against: 'a cable or band', view: [98, 10], frame: ARM,
     work: { 'Serratus anterior': 1, 'Pectoralis minor': 0.6, 'Front deltoid': 0.5, 'Upper pectoralis major': 0.45, 'Lower pectoralis major': 0.35, Infraspinatus: 0.3 },
     yield: ['Rhomboid major', 'Rhomboid minor', 'Middle trapezius'],
   },
@@ -126,31 +127,31 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'draw-back', name: 'Draw the arm back', region: 'Shoulder', sides: 'one', say: 'Swing the arm behind you with the elbow straight.',
-    from: reach(20), to: { 'shoulder.forward': -48, 'scapula.tilt': -8, 'clavicle.forward': -8 }, load: 'range', against: 'a cable or band', view: [128, 6], frame: ARM,
+    from: reach(20), to: { 'shoulder.forward': -48, 'scapula.tilt': -8, 'clavicle.forward': -9, 'scapula.in': -10 }, load: 'range', against: 'a cable or band', view: [128, 6], frame: ARM,
     work: { 'Latissimus dorsi': 1, 'Rear deltoid': 0.9, 'Teres major': 0.8, 'Triceps, long head': 0.5, 'Middle trapezius': 0.35, 'Rhomboid major': 0.35 },
     yield: ['Front deltoid', 'Upper pectoralis major', 'Coracobrachialis', 'Biceps brachii'],
   },
   {
     id: 'pull-down', name: 'Pull down from overhead', region: 'Shoulder', sides: 'both', say: 'Bring the hands from overhead to the chest, as in a pull-up.',
-    from: { ...arm(162), 'forearm.pronate': 90, 'elbow.flex': 8, ...fist(0.9) }, to: { ...arm(30), 'shoulder.twist': -48, 'clavicle.lift': -4, 'clavicle.forward': -14, 'elbow.flex': 134, 'forearm.pronate': 90, ...fist(0.9) }, load: 'steady', against: 'body weight or a cable', view: [168, 8], frame: ARM.concat('Hip bone'),
+    from: { ...arm(162), 'forearm.pronate': 90, 'elbow.flex': 8, ...fist(0.9) }, to: { ...arm(30), 'shoulder.twist': -48, 'clavicle.lift': -4, 'clavicle.forward': -13, 'scapula.in': -14, 'elbow.flex': 134, 'forearm.pronate': 90, ...fist(0.9) }, load: 'steady', against: 'body weight or a cable', view: [168, 8], frame: ARM.concat('Hip bone'),
     work: { 'Latissimus dorsi': 1, 'Teres major': 0.8, 'Biceps brachii': 0.65, 'Lower trapezius': 0.6, 'Rhomboid major': 0.6, Brachialis: 0.6, 'Rear deltoid': 0.5, 'Middle trapezius': 0.5, 'Lower pectoralis major': 0.45, Brachioradialis: 0.45, Infraspinatus: 0.35, 'Triceps, long head': 0.25, ...GRIP },
     yield: ['Middle deltoid', 'Upper trapezius'],
   },
   {
     id: 'hug', name: 'Bring the arm across', region: 'Shoulder', sides: 'one', say: 'With the arm raised to shoulder height, swing it across the chest.',
-    from: { ...arm(88), 'shoulder.across': -24 }, to: { ...arm(88), 'shoulder.across': 112, 'clavicle.forward': 16, 'scapula.in': 8 }, load: 'steady', against: 'a cable or band', view: [22, 14], frame: ARM.concat('Manubrium of sternum'),
+    from: { ...arm(88), 'shoulder.across': -24 }, to: { ...arm(88), 'shoulder.across': 112, 'clavicle.forward': 16, 'scapula.in': -4 }, load: 'steady', against: 'a cable or band', view: [22, 14], frame: ARM.concat('Manubrium of sternum'),
     work: { 'Lower pectoralis major': 1, 'Upper pectoralis major': 1, 'Front deltoid': 0.75, Coracobrachialis: 0.5, 'Serratus anterior': 0.5, Subscapularis: 0.4, 'Biceps brachii': 0.25 },
     yield: ['Rear deltoid', 'Infraspinatus', 'Teres minor', 'Middle trapezius', 'Rhomboid major'],
   },
   {
     id: 'open-arms', name: 'Open the arms wide', region: 'Shoulder', sides: 'both', say: 'From arms in front, sweep them out and back.',
-    from: { ...arm(88), 'shoulder.across': 84, 'clavicle.forward': 10 }, to: { ...arm(88), 'shoulder.across': -18, 'clavicle.forward': -18, 'scapula.in': -8 }, load: 'range', against: 'a cable or band', view: [160, 14], frame: ARM,
+    from: { ...arm(88), 'shoulder.across': 84, 'clavicle.forward': 10 }, to: { ...arm(88), 'shoulder.across': -18, 'clavicle.forward': -14, 'scapula.in': -15 }, load: 'range', against: 'a cable or band', view: [160, 14], frame: ARM,
     work: { 'Rear deltoid': 1, 'Middle trapezius': 0.85, 'Rhomboid major': 0.75, 'Rhomboid minor': 0.7, Infraspinatus: 0.65, 'Teres minor': 0.55, 'Middle deltoid': 0.5, 'Lower trapezius': 0.4 },
     yield: ['Upper pectoralis major', 'Lower pectoralis major', 'Front deltoid', 'Serratus anterior'],
   },
   {
     id: 'turn-out', name: 'Turn the arm outward', region: 'Shoulder', sides: 'one', say: 'Elbow bent at your side, swing the hand away from the belly.',
-    from: { 'elbow.flex': 90, 'forearm.pronate': 80, 'shoulder.twist': 55 }, to: { 'elbow.flex': 90, 'forearm.pronate': 80, 'shoulder.twist': -62, 'scapula.in': -6 }, load: 'steady', against: 'a cable or band', view: [158, 12], frame: ELBOW.concat('Clavicle'),
+    from: { 'elbow.flex': 90, 'forearm.pronate': 80, 'shoulder.twist': 55 }, to: { 'elbow.flex': 90, 'forearm.pronate': 80, 'shoulder.twist': -62, 'clavicle.forward': -6, 'scapula.in': -7 }, load: 'steady', against: 'a cable or band', view: [158, 12], frame: ELBOW.concat('Clavicle'),
     work: { Infraspinatus: 1, 'Teres minor': 0.85, 'Rear deltoid': 0.4, 'Rhomboid major': 0.25, 'Middle trapezius': 0.25, Supraspinatus: 0.2 },
     yield: ['Subscapularis', 'Lower pectoralis major', 'Teres major', 'Latissimus dorsi'],
   },
@@ -168,7 +169,7 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'push', name: 'Push forward', region: 'Shoulder', sides: 'both', say: 'Straighten the arms in front of the chest, as in a push-up or a bench press.',
-    from: { ...arm(66), 'shoulder.across': -26, 'shoulder.twist': 4, 'elbow.flex': 102, 'forearm.pronate': 120, 'wrist.flex': -30, 'clavicle.forward': -14 }, to: { ...arm(84), 'shoulder.across': 78, 'elbow.flex': 6, 'forearm.pronate': 120, 'wrist.flex': -30, 'clavicle.forward': 14 }, load: 'steady', against: 'body weight or a bar', view: [40, 16], frame: ARM.concat('Manubrium of sternum'),
+    from: { ...arm(66), 'shoulder.across': -26, 'shoulder.twist': 4, 'elbow.flex': 102, 'forearm.pronate': 120, 'wrist.flex': -30, 'clavicle.forward': -13, 'scapula.in': -14 }, to: { ...arm(84), 'shoulder.across': 78, 'elbow.flex': 6, 'forearm.pronate': 120, 'wrist.flex': -30, 'clavicle.forward': 14, 'scapula.in': -3 }, load: 'steady', against: 'body weight or a bar', view: [40, 16], frame: ARM.concat('Manubrium of sternum'),
     work: { 'Lower pectoralis major': 1, 'Upper pectoralis major': 0.85, 'Triceps, short heads': 0.85, 'Front deltoid': 0.8, 'Triceps, long head': 0.6, 'Serratus anterior': 0.6, Anconeus: 0.4, Coracobrachialis: 0.35, Subscapularis: 0.3 },
     yield: ['Rear deltoid', 'Middle trapezius', 'Rhomboid major', 'Biceps brachii'],
   },
@@ -261,7 +262,7 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'side-bend', name: 'Bend to the side', region: 'Trunk and breathing', sides: 'one', say: 'Slide one hand down the thigh.',
-    from: { 'trunk.side': -4 }, to: { 'trunk.side': 33, 'neck.side': 12 }, load: 'range', against: 'a cable or band', view: [170, 2], frame: TRUNK,
+    from: { 'trunk.side': -4 }, to: { 'trunk.side': 33, 'neck.side': 12, 'shoulder.out': 12, 'shoulder.out.o': -26 }, load: 'range', against: 'a cable or band', view: [170, 2], frame: TRUNK,
     work: { 'Internal oblique': 1, 'External oblique': 0.9, 'Quadratus lumborum': 0.9, Iliocostalis: 0.7, Longissimus: 0.5, 'Latissimus dorsi': 0.35, 'Rectus abdominis': 0.3, 'Psoas major': 0.3, Intertransversarii: 0.3 },
     yield: [],
   },
@@ -327,7 +328,7 @@ export const MOVEMENTS: Movement[] = [
   // ---- Knee ----
   {
     id: 'knee-straight', name: 'Straighten the knee', region: 'Knee', sides: 'one', say: 'Sitting, lift the foot until the leg is level. It is hardest at the top.',
-    from: { 'hip.flex': 84, 'knee.flex': 92 }, to: { 'hip.flex': 84, 'knee.flex': 0, 'ankle.dorsiflex': 6 }, load: { sine: 'shin' }, against: 'a weight at the ankle', view: [52, 8], frame: LEG,
+    from: { 'hip.flex': 84, 'knee.flex': 92, 'hip.flex.o': 84, 'knee.flex.o': 88 }, to: { 'hip.flex': 84, 'knee.flex': 0, 'ankle.dorsiflex': 6, 'hip.flex.o': 84, 'knee.flex.o': 88 }, load: { sine: 'shin' }, against: 'a weight at the ankle', view: [52, 8], frame: LEG,
     work: { 'Vastus lateralis': 1, 'Vastus medialis': 1, 'Vastus intermedius': 0.95, 'Rectus femoris': 0.9, 'Psoas major': 0.2, Iliacus: 0.2 },
     yield: ['Biceps femoris', 'Semitendinosus', 'Semimembranosus', 'Gastrocnemius'],
   },
@@ -341,7 +342,7 @@ export const MOVEMENTS: Movement[] = [
   // ---- Ankle and foot ----
   {
     id: 'heel-raise', name: 'Rise onto the toes', region: 'Ankle and foot', sides: 'both', say: 'Lift the heels and stand on the balls of the feet.',
-    cycle: undefined, from: toes(0), to: toes(40), load: 'steady', against: 'body weight', view: [146, 2], frame: CALF,
+    from: toes(0), to: toes(36), feet: 2, load: 'steady', against: 'body weight', view: [146, 2], frame: CALF,
     work: { Gastrocnemius: 1, Soleus: 0.95, 'Tibialis posterior': 0.5, 'Fibularis longus': 0.5, 'Fibularis brevis': 0.5, 'Flexor hallucis longus': 0.45, 'Flexor digitorum longus': 0.4, 'Abductor hallucis': 0.35, 'Flexor hallucis brevis': 0.35, Plantaris: 0.3 },
     yield: ['Tibialis anterior', 'Extensor digitorum longus', 'Extensor hallucis longus'],
   },
@@ -365,7 +366,7 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'toe-curl', name: 'Curl the toes', region: 'Ankle and foot', sides: 'one', say: 'Grip the ground with the toes.',
-    from: { 'toes.flex': -10, 'toe1.flex': -10 }, to: { 'toes.flex': 40, 'toe1.flex': 40 }, load: 'range', against: 'a towel under the foot', view: [104, -14], frame: FOOT,
+    from: { 'toes.flex': -10, 'toe1.flex': -10 }, to: { 'toes.flex': 34, 'toe1.flex': 30, 'toes.curl': 48, 'toe1.curl': 36 }, load: 'range', against: 'a towel under the foot', view: [104, -14], frame: FOOT,
     work: { 'Flexor digitorum longus': 1, 'Flexor hallucis longus': 1, 'Flexor digitorum brevis': 0.8, 'Flexor hallucis brevis': 0.7, 'Quadratus plantae': 0.6, 'Lumbricals of the foot': 0.5, 'Flexor digiti minimi of the foot': 0.5, 'Plantar interossei': 0.4 },
     yield: ['Extensor digitorum longus', 'Extensor hallucis longus', 'Extensor digitorum brevis'],
   },
@@ -398,7 +399,7 @@ export const MOVEMENTS: Movement[] = [
   // ---- Whole body ----
   {
     id: 'walk', name: 'Walk', region: 'Whole body', sides: 'whole', say: 'Each muscle works in a short burst. Follow the calf as it pushes off and the shin as it lifts the toes.',
-    cycle: undefined, seconds: 1.5, load: 'steady', against: 'body weight', view: [58, 4], frame: ALL,
+    cycle: walk, seconds: 1.6, feet: 3, load: 'steady', against: 'body weight', view: [58, 4], frame: ALL,
     work: {
       Soleus: 0.75, Gastrocnemius: 0.7, 'Gluteus medius': 0.4, 'Gluteus minimus': 0.35, 'Tibialis anterior': 0.45, 'Vastus lateralis': 0.35, 'Vastus medialis': 0.35, 'Gluteus maximus': 0.35,
       'Biceps femoris, long head': 0.4, Semitendinosus: 0.4, Semimembranosus: 0.4, 'Psoas major': 0.45, Iliacus: 0.45, 'Rectus femoris': 0.25, 'Tibialis posterior': 0.4, 'Fibularis longus': 0.35, 'Adductor magnus': 0.35, 'Adductor longus': 0.3,
@@ -416,13 +417,13 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'squat', name: 'Squat', region: 'Whole body', sides: 'whole', say: 'Sit down between the heels and stand up again. The deeper you go, the harder the thighs and hips pull.',
-    from: stance({ knee: 0, ankle: 0, lean: 0 }), to: stance({ knee: 112, ankle: 26, lean: 40, out: 14 }), load: { sine: 'thigh' }, against: 'body weight and a bar', view: [52, 4], frame: ALL,
+    from: stance({ knee: 0, ankle: 0, lean: 0, out: 12 }), to: { ...stance({ knee: 112, ankle: 25, lean: 40, out: 12 }), ...reach(76) }, feet: 1, load: { sine: 'thigh' }, against: 'body weight and a bar', view: [52, 4], frame: ALL,
     work: { 'Vastus lateralis': 1, 'Vastus medialis': 1, 'Vastus intermedius': 0.95, 'Gluteus maximus': 0.85, 'Adductor magnus': 0.75, 'Rectus femoris': 0.55, Longissimus: 0.5, Iliocostalis: 0.45, Multifidus: 0.45, Soleus: 0.4, Semimembranosus: 0.35, Semitendinosus: 0.35, 'Biceps femoris, long head': 0.35, 'Gluteus medius': 0.35, 'Transversus abdominis': 0.3, Gastrocnemius: 0.25 },
     yield: [],
   },
   {
     id: 'hinge', name: 'Hinge and lift', region: 'Whole body', sides: 'whole', say: 'Bend at the hips with a flat back to pick something up, then stand tall. This is a deadlift.',
-    from: { ...stance({ knee: 0, ankle: 0, lean: 0 }), ...fist(0.9) }, to: { ...stance({ knee: 34, ankle: 6, lean: 70, arms: false }), ...hang(70), ...fist(0.9) }, load: { sine: 'lean', plus: 8 }, against: 'a bar in the hands', view: [122, 4], frame: ALL,
+    from: { ...stance({ knee: 0, ankle: 0, lean: 0 }), ...fist(0.9), 'forearm.pronate': 90 }, to: { ...stance({ knee: 34, ankle: 6, lean: 70 }), ...hang(70), ...fist(0.9), 'forearm.pronate': 90 }, feet: 1, load: { sine: 'lean', plus: 8 }, against: 'a bar in the hands', view: [122, 4], frame: ALL,
     work: { 'Gluteus maximus': 1, 'Biceps femoris, long head': 0.9, Semitendinosus: 0.9, Semimembranosus: 0.9, Longissimus: 0.9, Iliocostalis: 0.9, Multifidus: 0.7, 'Adductor magnus': 0.7, Spinalis: 0.6, 'Flexor digitorum profundus': 0.6, 'Flexor digitorum superficialis': 0.5, 'Vastus lateralis': 0.45, 'Vastus medialis': 0.45, 'Latissimus dorsi': 0.4, 'Upper trapezius': 0.4, 'Middle trapezius': 0.4, 'Transversus abdominis': 0.35 },
     yield: [],
   },

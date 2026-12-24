@@ -125,7 +125,7 @@ fn main() {
     let (c, r) = if lo.x < hi.x { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) } else { (Vec3::new(0.0, 0.875, -0.01), 0.9) };
     let fit = list("fit");
     if !fit.is_empty() {
-        let ids: Vec<usize> = (0..e.atlas.parts.len()).filter(|&i| { let d = &parts[e.atlas.parts[i].src]; fit.iter().any(|f| d["n"] == **f || d["s"] == **f) }).collect();
+        let ids: Vec<usize> = (0..e.atlas.parts.len()).filter(|&i| { let d = &parts[e.atlas.parts[i].src]; fit.iter().any(|f| d["n"] == **f || d["s"] == **f || f.strip_suffix(".l").is_some_and(|n| d["n"] == *n && e.atlas.parts[i].centre.x > -0.01)) }).collect();
         let (yaw, pitch) = (num("yaw", 20.0).to_radians(), num("pitch", 4.0).to_radians());
         e.settle();
         let v = e.cam.fit(e.extent(&ids, yaw, pitch), yaw, pitch, num("margin", 1.06));

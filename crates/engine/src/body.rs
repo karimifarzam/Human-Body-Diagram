@@ -138,7 +138,7 @@ impl Engine {
             }
             _ => {
                 let mut low = f32::MAX;
-                for (part, end, j) in [("Calcaneus", -0.8, "foot"), ("Distal phalanx of great toe", 0.9, "td1"), ("Fifth metatarsal bone", 0.9, "foot"), ("First metatarsal bone", 0.9, "foot"), ("Distal phalanx of third toe", 0.9, "td3")] {
+                for (part, end, j) in [("Calcaneus", -0.8, "foot"), ("Distal phalanx of first finger of foot", 0.9, "td1"), ("Fifth metatarsal bone", 0.9, "foot"), ("First metatarsal bone", 0.9, "foot"), ("Distal phalanx of third finger of foot", 0.9, "td3")] {
                     let Some(i) = self.atlas.man.parts.iter().position(|p| p.n == part && p.s == "bone") else { continue };
                     let (c, h) = (self.atlas.parts[i].centre, self.atlas.parts[i].half);
                     let q = Vec3::new(c.x, c.y - h.y, c.z + h.z * end);
@@ -380,8 +380,10 @@ impl Engine {
     /// Light one route from the motor cortex to `muscle`.
     ///
     /// `nerves` are the parts the route may use; the first `last` of them may give off the final
-    /// branch, and 0 means the first nerve itself ends in the muscle. `segments` counts cord segments from C1 = 0; empty for cranial nerves. `tract` is the
-    /// place on the motor map: 0 leg, 1 arm, 2 face. Returns x, y, z, distance and part per point.
+    /// branch, and 0 means the first nerve itself ends in the muscle. With none, the branch leaves
+    /// the spinal root. `segments` counts cord segments from C1 = 0; empty for cranial nerves.
+    /// `tract` is the place on the motor map: 0 leg, 1 arm, 2 face. Returns x, y, z, distance and
+    /// part per point.
     pub fn signal(&mut self, nerves: &[usize], last: usize, segments: &[usize], muscle: usize, tract: usize) -> Vec<[f32; 5]> {
         let man = &self.atlas.man.parts;
         let flip = self.atlas.parts[muscle].src != muscle;
@@ -393,6 +395,9 @@ impl Engine {
         let segs: Vec<_> = segments.iter().filter_map(|&s| roots.get(s.max(1) - 1).copied()).collect();
         // Lines on offer: named nerves, the roots of these segments, and the long strand below the cord
         let mut use_: Vec<usize> = (0..self.lines.lines.len()).filter(|&i| own.contains(&self.lines.lines[i].part)).collect();
+        // Muscles beside the spine have no nerve modelled: their branch leaves the root itself
+        let direct = own.is_empty();
+        let mine = |k: usize, l: &crate::tubes::Line| k >= l.first && k < l.first + l.len;
         use_.extend(segs.iter().map(|r| r.0));
         let low = segments.iter().any(|&s| s >= 22);
         let axis = if low { cauda } else { None };
@@ -480,9 +485,10 @@ impl Engine {
         let q = &man[src].q;
         let belly: Vec<Vec3> = q.iter().map(|s| Vec3::new(s.0, s.1, s.2)).collect();
         let belly = if belly.is_empty() { vec![self.atlas.parts[src].centre] } else { belly };
-        let give: Vec<usize> = own[..last.clamp(1, own.len())].to_vec();
+        let give: Vec<usize> = own[..last.clamp(1, own.len().max(1)).min(own.len())].to_vec();
+        let may_give = |k: usize| if direct { segs.iter().any(|r| mine(k, &lines[r.0])) } else { lines.iter().any(|l| give.contains(&l.part) && mine(k, l)) };
         let mut best = (f32::MAX, 0, 0);
-        if last == 0 {
+        if last == 0 && !direct {
             // This nerve already ends inside its muscle
             for i in (0..n).filter(|&i| dist[i] < f32::MAX && lines.iter().any(|l| l.part == own[0] && node[i] >= l.first && node[i] < l.first + l.len)) {
                 if -dist[i] < best.0 {
@@ -491,7 +497,7 @@ impl Engine {
             }
         }
         for i in 0..if last == 0 { 0 } else { n } {
-            if dist[i] == f32::MAX || !lines.iter().any(|l| give.contains(&l.part) && node[i] >= l.first && node[i] < l.first + l.len) {
+            if dist[i] == f32::MAX || !may_give(node[i]) {
                 continue;
             }
             for (b, p) in belly.iter().enumerate() {
@@ -575,7 +581,7 @@ impl Engine {
         for (i, &k) in path.iter().enumerate() {
             tau[k] = out[i][3];
         }
-        if last == 0 {
+        if last == 0 && !direct {
             // every branch of it carries the signal
             let lead = out.last().unwrap()[3] - dist[best.1];
             for i in (0..n).filter(|&i| dist[i] < f32::MAX) {

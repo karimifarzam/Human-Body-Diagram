@@ -1,9 +1,9 @@
 // Muscles whose parts pull in different directions are followed part by part.
 // Everything else is followed as one unit under its own name.
 export const UNITS: Record<string, string[]> = {
-  'Upper trapezius': ['Ascending part of trapezius muscle'],
+  'Upper trapezius': ['Descending part of trapezius muscle'],
   'Middle trapezius': ['Transverse part of trapezius muscle'],
-  'Lower trapezius': ['Descending part of trapezius muscle'],
+  'Lower trapezius': ['Ascending part of trapezius muscle'],
   'Front deltoid': ['Clavicular part of deltoid muscle'],
   'Middle deltoid': ['Acromial part of deltoid muscle'],
   'Rear deltoid': ['Scapular spinal part of deltoid muscle'],

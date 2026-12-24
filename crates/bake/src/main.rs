@@ -104,6 +104,14 @@ fn main() {
     let vat = |i: usize| Vec3::new(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]);
     let cat = |i: usize| (Vec3::new(curves[i * 4], curves[i * 4 + 1], curves[i * 4 + 2]), curves[i * 4 + 3]);
 
+    // The source calls the fibres that climb to the skull "ascending"; the accepted names go by the
+    // direction of pull from the spine, so the upper fibres are the descending part.
+    for r in &mut raw.structures {
+        if r.name.contains("part of trapezius muscle") {
+            r.name = if r.name.contains("Ascending") { r.name.replace("Ascending", "Descending") } else { r.name.replace("Descending", "Ascending") };
+        }
+    }
+
     // ---- A few one-sided structures reached us without their side ----
     let mid_x = |r: &Raw| if r.kind == "mesh" { (0..r.v[1]).map(|k| vat(r.v[0] + k).x).sum::<f32>() / r.v[1].max(1) as f32 } else { let v: Vec<f32> = r.splines.iter().flat_map(|s| (0..s[1]).map(|k| cat(s[0] + k).0.x)).collect(); v.iter().sum::<f32>() / v.len().max(1) as f32 };
     let sides: HashSet<(String, String, String, String)> = raw.structures.iter().map(|r| (r.sys.clone(), r.name.clone(), r.patch.clone().unwrap_or_default(), r.side.clone())).collect();
@@ -290,6 +298,7 @@ fn main() {
     ts.resize(parts.len(), vec![]);
     parts.par_iter_mut().zip(&ts).for_each(|(p, t)| weights(p, t, &rg, &jb));
     parts.par_iter_mut().zip(&ts).for_each(|(p, t)| centreline(p, t));
+    tails(&mut parts);
     lap("skin weights");
 
     // ---- Levels of detail as nested vertex subsets ----
@@ -485,26 +494,50 @@ fn muscle_field(p: &Part, patches: &[(String, bool, String, Bvh)], rg: &rig::Rig
     let adj = geom::Adj::new(p.pos.len(), &p.tri);
     let (comp, nc) = geom::components(&adj);
     let mut ends = [HashSet::new(), HashSet::new()];
-    let near: Vec<[f32; 2]> = (0..p.pos.len())
-        .map(|i| {
-            let mut d = [0.03f32; 2];
-            for q in &mine {
-                let k = !q.1 as usize;
-                d[k] = d[k].min(q.3.distance(p.pos[i].into(), d[k]));
-            }
-            d
-        })
-        .collect();
     let joint_of = |b: &str| -> Option<usize> {
         let (n, s) = b.rsplit_once('.').filter(|x| x.1.len() == 1).unwrap_or((b, ""));
         let j = rig::bone_joint(n, s).or_else(|| rig::cartilage_rib(n).map(|r| format!("rib{r}.{s}")))?;
         rg.idx.get(&j).copied()
     };
-    for q in &mine {
+    // Which end each patch belongs to: as the source says, unless we know better
+    let known = classify::ends(&p.name, side);
+    let axial: Vec<usize> = rig::SPINE.iter().copied().chain(["skull", "pelvis"]).map(|n| rg.idx[n]).collect();
+    let spine = known.as_ref().is_some_and(|k| k.0[0] == "spine");
+    let end = |q: &(String, bool, String, Bvh)| -> Option<usize> {
+        let Some((o, e)) = &known else { return Some(!q.1 as usize) };
+        let j = joint_of(&q.2)?;
+        let n = &rg.joints[j].name;
+        if o.contains(n) || spine && axial.contains(&j) { Some(0) } else if e.contains(n) { Some(1) } else { None }
+    };
+    let mine: Vec<(usize, &(String, bool, String, Bvh))> = mine.into_iter().filter_map(|q| Some((end(q)?, q))).collect();
+    let mut near: Vec<[f32; 2]> = (0..p.pos.len())
+        .map(|i| {
+            let mut d = [0.03f32; 2];
+            for (k, q) in &mine {
+                d[*k] = d[*k].min(q.3.distance(p.pos[i].into(), d[*k]));
+            }
+            d
+        })
+        .collect();
+    for (k, q) in &mine {
         if let Some(j) = joint_of(&q.2) {
             // Midline bones list both sides; only count patches this muscle actually reaches.
             if p.pos.iter().step_by(3).any(|v| q.3.distance((*v).into(), 0.006) < 0.006) {
-                ends[!q.1 as usize].insert(j);
+                ends[*k].insert(j);
+            }
+        }
+    }
+    if let Some((o, e)) = &known {
+        for (k, v) in [(0, o), (1, e)] {
+            ends[k].extend(v.iter().filter_map(|n| rg.idx.get(n)));
+        }
+        if spine {
+            for (i, q) in p.pos.iter().enumerate().filter(|(_, q)| q.x.abs() < 0.007) {
+                let b = axial.iter().map(|&j| (jb[j].distance((*q).into(), 0.02), j)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+                if b.0 < 0.018 {
+                    near[i][0] = 0.0;
+                    ends[0].insert(b.1);
+                }
             }
         }
     }
@@ -751,6 +784,14 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
                             }
                         }
                         m.insert(PULL, t * (1.0 - near));
+                        if p.name.contains("trapezius") {
+                            // It lies on the shoulder blade and rides with it; the slack is taken up
+                            // between the blade and the spine
+                            let b = e.iter().copied().find(|&j| rg.joints[j].name.starts_with("scapula")).unwrap();
+                            let f = sm(0.034, 0.010, jb[b].distance((*q).into(), 0.04)) * sm(0.05, 0.4, t);
+                            m.values_mut().for_each(|x| *x *= 1.0 - f);
+                            *m.entry(b).or_default() += f;
+                        }
                         m.into_iter().collect()
                     })
                     .collect()
@@ -855,6 +896,37 @@ fn centreline(p: &mut Part, t: &[f32]) {
                 }
             }
             p.anchor[k] = (c / n.max(1.0), top4(m.into_iter().collect()));
+        }
+    }
+}
+
+/// Carry the centreline of muscles that end in a shared tendon on to the bone, so that moving the
+/// far joint changes their measured length.
+fn tails(parts: &mut [Part]) {
+    for (name, into) in classify::TAILS {
+        for i in 0..parts.len() {
+            if parts[i].name != name || parts[i].centre.is_empty() {
+                continue;
+            }
+            let Some(q) = parts.iter().find(|q| q.name == into && q.side == parts[i].side) else { panic!("{name}: no {into}") };
+            let end = parts[i].centre.last().unwrap().0;
+            let more: Vec<(Vec3, Skin)> = if q.centre.len() > 2 {
+                let k = (0..q.centre.len()).min_by(|&a, &b| q.centre[a].0.distance(end).total_cmp(&q.centre[b].0.distance(end))).unwrap();
+                q.centre[(k + 1).min(q.centre.len() - 1)..].to_vec()
+            } else {
+                // The far tip of the tendon: forward on the foot, otherwise down
+                let far = |v: &Vec3| if into.contains("digitorum") { v.z } else { -v.y };
+                let top = q.pos.iter().map(far).fold(f32::MIN, f32::max);
+                let tip: Vec<usize> = (0..q.pos.len()).filter(|&k| far(&q.pos[k]) > top - 0.012).collect();
+                let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+                for &k in &tip {
+                    for c in 0..4 {
+                        *m.entry(q.skin[k].j[c] as usize).or_default() += q.skin[k].w[c];
+                    }
+                }
+                vec![(tip.iter().map(|&k| q.pos[k]).sum::<Vec3>() / tip.len() as f32, top4(m.into_iter().collect()))]
+            };
+            parts[i].centre.extend(more);
         }
     }
 }

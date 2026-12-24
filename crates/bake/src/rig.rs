@@ -353,8 +353,9 @@ pub fn build(r: &HashMap<String, (Vec3, Vec3)>, f: &Fits) -> Rig {
     g.dof("thumb.roll.l", 0.0, 50.0, &[("mc1.l", td, 1.0)]);
 
     // Lower limb
-    g.dof("hip.out.l", -30.0, 50.0, &[("femur.l", z, 1.0)]);
+    // Flexion about the pelvis, then abduction, then rotation about the thigh (Grood & Suntay 1983)
     g.dof("hip.flex.l", -25.0, 125.0, &[("femur.l", -x, 1.0)]);
+    g.dof("hip.out.l", -30.0, 50.0, &[("femur.l", z, 1.0)]);
     g.dof("hip.twist.l", -45.0, 40.0, &[("femur.l", f.knee.0 - f.hip, 1.0)]);
     g.dof("knee.flex.l", 0.0, 145.0, &[("tibia.l", f.knee.1, 1.0), ("patella.l", f.knee.1, 0.62)]);
     g.dof("knee.twist.l", -25.0, 35.0, &[("tibia.l", -y, 1.0)]);
@@ -365,9 +366,13 @@ pub fn build(r: &HashMap<String, (Vec3, Vec3)>, f: &Fits) -> Rig {
     g.dof("foot.invert.l", -18.0, 32.0, &[("foot.l", -st, 1.0)]);
     let tp: Vec<String> = (1..=5).map(|i| format!("tp{i}.l")).collect();
     let tdn: Vec<String> = (1..=5).map(|i| format!("td{i}.l")).collect();
-    g.dof("toe1.flex.l", -65.0, 40.0, &[(&tp[0], x, 1.0), (&tdn[0], x, 0.5)]);
-    let v: Vec<(&str, Vec3, f32)> = (1..5).flat_map(|i| [(tp[i].as_str(), x, 1.0), (tdn[i].as_str(), x, 0.8)]).collect();
-    g.dof("toes.flex.l", -55.0, 40.0, &v);
+    // At the ball of the foot, then within the toes
+    let toes = |j: &[String], k: f32| j.iter().map(|j| (j.clone(), x, k)).collect::<Vec<_>>();
+    let mut add = |name: &str, lo: f32, hi: f32, v: Vec<(String, Vec3, f32)>| g.dof(name, lo, hi, &v.iter().map(|(j, a, k)| (j.as_str(), *a, *k)).collect::<Vec<_>>());
+    add("toe1.flex.l", -65.0, 40.0, toes(&tp[..1], 1.0));
+    add("toes.flex.l", -55.0, 40.0, toes(&tp[1..], 1.0));
+    add("toe1.curl.l", -10.0, 60.0, toes(&tdn[..1], 1.0));
+    add("toes.curl.l", -10.0, 60.0, toes(&tdn[1..], 1.0));
 
     g.mirror_right();
     let br: Vec<Drive> = right
