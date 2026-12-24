@@ -71,6 +71,10 @@ export class Stage {
   private paced = 0
   private lastMove = -1e9
   private lastFrame = 0
+  // How long each sample of a still takes, and how far samples have been lightened for it
+  private rest = 16
+  private rested = 0
+  private lighter = 0
 
   static async open(canvas: HTMLCanvasElement, tier: Tier): Promise<Stage> {
     const force = new URLSearchParams(location.search)
@@ -205,8 +209,19 @@ export class Stage {
     if (!drew) return
     if (!moved) {
       this.paced = 0
+      this.rest += (Math.min(gap, 400) - this.rest) * 0.15
+      // On a slow chip a still would take many seconds to finish, and hold up the next touch
+      if (gap > 1500) this.rested = 0
+      else if (++this.rested > 14 && this.rest > 38 && this.lighter < 2) {
+        this.lighter++
+        this.rested = 0
+        this.rest = 16
+        // Fewer lights in each sample first, then simpler shapes: the finished picture barely changes
+        this.body.lighten(Math.max(this.lighter > 1 ? 1.1 : 0, FULL[this.tier][0]), 1)
+      }
       return
     }
+    this.rested = 0
     const flowing = ms - this.lastMove < 250
     this.lastMove = ms
     if (!flowing) return
@@ -247,6 +262,7 @@ export class Stage {
 
   setTier(t: Tier) {
     this.tier = t
+    this.lighter = 0
     this.body.effort(...FULL[t])
     this.measure()
   }

@@ -1,7 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { openMode, theDirector } from '../actions.ts'
+import { openMode, showSystem, theDirector } from '../actions.ts'
+import { SYSTEMS } from '../body/systems.ts'
 import { get, set, use, type Mode } from '../store.ts'
 import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
 import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SignalTab, WholeIcon } from './icons.tsx'
@@ -233,7 +234,7 @@ function useKeys() {
         e.preventDefault()
         if (s.mode === 'move') set({ playing: !s.playing })
         else if (s.mode === 'explore' && s.selected !== null) set(s.pumping ? { pumping: false } : { pumping: true, contract: s.contract ?? 0 })
-      } else if (/^[1-8]$/.test(e.key) && s.mode === 'explore') void import('../body/systems.ts').then(({ SYSTEMS }) => import('../actions.ts').then((a) => a.showSystem(SYSTEMS[Number(e.key) - 1].key, e.shiftKey)))
+      } else if (/^[1-8]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)

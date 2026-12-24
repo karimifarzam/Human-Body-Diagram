@@ -1,5 +1,8 @@
 // Every solid structure: skinning, muscle bulge, tissue materials, shadow, ghost and pulse passes.
 override MIRROR: f32 = 0.0;
+// Parts that fade in or out are thinned pixel by pixel. All others use a version without `discard`,
+// so the GPU can reject what is hidden before shading it.
+override FADE: f32 = 0.0;
 const JOINTS = 136u;     // rig joints, then the same list mirrored, then line-of-pull frames
 const PULLS = 120u;
 
@@ -259,7 +262,7 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
 
 @fragment fn fs(v: Body, @builtin(front_facing) ff: bool) -> G {
   let st = part(v.id, 1u);
-  if (st.x < 0.999) {
+  if (FADE > 0.5) {
     if (st.x <= fract(ign(v.clip.xy) + F.mode.y * 0.61803)) { discard; }
   }
   let c = part(v.id, 0u);

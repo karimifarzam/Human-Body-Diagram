@@ -194,6 +194,14 @@ export class Body {
         return v2;
     }
     /**
+     * Cheaper samples from here on, without starting the picture over
+     * @param {number} error_px
+     * @param {number} lights
+     */
+    lighten(error_px, lights) {
+        wasm.body_lighten(this.__wbg_ptr, error_px, lights);
+    }
+    /**
      * @param {Uint8Array | number[]} bytes
      */
     lines(bytes) {

@@ -48,6 +48,10 @@ export class Body {
      * World position of a joint, or nothing
      */
     joint(name: string): Float32Array;
+    /**
+     * Cheaper samples from here on, without starting the picture over
+     */
+    lighten(error_px: number, lights: number): void;
     lines(bytes: Uint8Array | number[]): void;
     lit(): Uint32Array;
     /**
@@ -129,6 +133,7 @@ export interface InitOutput {
     readonly body_glow: (a: number, b: number, c: number) => void;
     readonly body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly body_joint: (a: number, b: number, c: number) => [number, number];
+    readonly body_lighten: (a: number, b: number, c: number) => void;
     readonly body_lines: (a: number, b: number, c: number) => void;
     readonly body_lit: (a: number) => [number, number];
     readonly body_looks: (a: number, b: number, c: number, d: number) => void;

@@ -67,6 +67,11 @@ impl Body {
         self.e.touch();
     }
 
+    /// Cheaper samples from here on, without starting the picture over
+    pub fn lighten(&mut self, error_px: f32, lights: usize) {
+        self.e.quality = Quality { error_px, lights, ..self.e.quality };
+    }
+
     pub fn chunk(&mut self, system: usize, level: usize, bytes: &[u8]) {
         self.e.chunk(system, level, bytes);
     }

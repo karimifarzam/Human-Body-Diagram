@@ -105,6 +105,10 @@ pub struct Engine {
     last: Option<Frame>,
     lo: Vec3,
     ext: Vec3,
+    /// source parts from the outside of the body inward, so what lies underneath is rejected early
+    order: Vec<usize>,
+    /// what the shadow maps cover: centre, radius
+    lamp: (Vec3, f32),
     /// muscles with a measured belly: part, resting length
     pub muscles: Vec<(usize, f32)>,
     /// which vessels and nerves carry the pulse overlay
@@ -139,7 +143,12 @@ impl Engine {
         let name = |i: usize| atlas.man.parts[atlas.parts[i].src].n.as_str();
         let tint = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
+        let depth = |i: &usize| match atlas.man.parts[*i].s.as_str() { "skin" => 0, "muscle" => 1, "fascia" => 2, _ => 3 };
+        let mut order: Vec<usize> = (0..atlas.man.parts.len()).collect();
+        order.sort_by_key(depth);
         let mut e = Engine {
+            order,
+            lamp: (Vec3::ZERO, 1.0),
             muscles: vec![],
             lit: vec![1.0; n],
             vitals: Default::default(),
@@ -408,7 +417,7 @@ impl Engine {
         if lo.x > hi.x { (Vec3::new(0.0, 0.88, 0.0), 0.9) } else { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) }
     }
 
-    fn build_lists(&mut self) {
+    fn build_lists(&mut self, f: &Frame, lights: usize) {
         let mut l = Lists::default();
         let eye = self.cam.eye();
         let (r, u, b) = self.cam.axes();
@@ -429,7 +438,7 @@ impl Engine {
             v.push((s, a..a + n));
         };
         for m in 0..2 {
-            for i in 0..self.atlas.man.parts.len() {
+            for &i in &self.order {
                 let id = if m == 0 { i } else { match self.atlas.parts[i].mirror { Some(x) => x, None => continue } };
                 let (p, k0) = (&self.atlas.parts[i], self.look[id]);
                 let Some(rg) = p.ranges else { continue };
@@ -440,7 +449,8 @@ impl Engine {
                 if !mem.loaded[0] {
                     continue;
                 }
-                let c = self.centre(id) - eye;
+                let at_c = self.centre(id);
+                let c = at_c - eye;
                 let rad = p.radius * grow;
                 let z = -c.dot(b);
                 // Outside the view: still needed for shadows, not for the image
@@ -463,11 +473,18 @@ impl Engine {
                 if k0.solid > 0.0 {
                     let two = !(tube || matches!(p.mat, 0 | 1 | 11 | 16 | 17));
                     if seen {
-                        push(&mut l.solid[m][two as usize], p.sys, a, n);
+                        push(&mut l.solid[m][two as usize][(k0.solid < 0.999) as usize], p.sys, a, n);
                     }
                     if k0.solid > 0.5 {
-                        let (a, n) = at(lod.max(if self.n > 0 { 1 } else { lod }).max(lod));
-                        push(&mut l.shadow[m], p.sys, a, n);
+                        // Only what stands between a light and the part of the body its map covers
+                        let (a, n) = at(lod.max(1));
+                        let d = at_c - self.lamp.0;
+                        for (k, s) in l.shadow.iter_mut().enumerate().take(lights) {
+                            let ray = f.ldir[k].truncate();
+                            if (d - ray * d.dot(ray)).length() < self.lamp.1 * std::f32::consts::SQRT_2 + rad {
+                                push(&mut s[m], p.sys, a, n);
+                            }
+                        }
                     }
                 }
                 if k0.ghost > 0.0 && seen {
@@ -548,11 +565,11 @@ impl Engine {
         let done = self.n > self.quality.samples;
         let sample = self.n > 0;
         let redraw = !done;
+        let lights = if sample { self.quality.lights } else { 1 };
+        let mut f = if redraw || self.last.is_none() { self.frame(sample) } else { self.last.unwrap() };
         if redraw {
-            self.build_lists();
+            self.build_lists(&f, lights);
         }
-        let f = if redraw || self.last.is_none() { self.frame(sample) } else { self.last.unwrap() };
-        let mut f = f;
         f.eye.w = self.time as f32;
         f.pulse = Vec4::new(self.phase[0], self.phase[1], self.glow_now[0], self.glow_now[1]);
         // Cross-fade from the moving image to the converged one
@@ -560,7 +577,6 @@ impl Engine {
         let (a, b) = (10.0f32.min(len * 0.2), 46.0f32.min(len * 0.6));
         let t = if sample { ((self.n as f32 - a) / (b - a)).clamp(0.0, 1.0) } else { 0.0 };
         f.opt.w = t * t * (3.0 - 2.0 * t);
-        let lights = if sample { self.quality.lights } else { 1 };
         self.gpu.render(out, &f, &self.lists, sample, redraw, lights, pulse);
         self.last = Some(f);
     }
@@ -581,6 +597,7 @@ impl Engine {
         // Shadow maps cover what the camera can see of the visible structures
         let reach = self.cam.now.span * (self.cam.size.max_element() / self.cam.size.min_element()).min(1.8) * 1.25;
         let (c, r) = if reach < sr { (self.cam.now.target, reach) } else { (sc, sr) };
+        self.lamp = (c, r);
         let count = if sample { self.quality.lights } else { 0 };
         let mut lvp = [Mat4::IDENTITY; 4];
         let mut ldir = [Vec4::ZERO; 4];

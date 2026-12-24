@@ -37,9 +37,10 @@ pub type Draw = (usize, Range<u32>);
 
 #[derive(Default)]
 pub struct Lists {
-    /// [mirror][double-sided]
-    pub solid: [[Vec<Draw>; 2]; 2],
-    pub shadow: [Vec<Draw>; 2],
+    /// [mirror][double-sided][fading]
+    pub solid: [[[Vec<Draw>; 2]; 2]; 2],
+    /// [light][mirror]
+    pub shadow: [[Vec<Draw>; 2]; 4],
     pub ghost: [Vec<Draw>; 2],
     pub pulse: [Vec<Draw>; 2],
 }
@@ -81,7 +82,7 @@ pub struct Gpu {
     light_layout: BindGroupLayout,
     post_layout: BindGroupLayout,
     scene_layout: BindGroupLayout,
-    solid: [[RenderPipeline; 2]; 2],
+    solid: [[[RenderPipeline; 2]; 2]; 2],
     shadow: [RenderPipeline; 2],
     ghost_z: [RenderPipeline; 2],
     ghost: [RenderPipeline; 2],
@@ -235,7 +236,8 @@ impl Gpu {
         const A3: [VertexAttribute; 1] = vertex_attr_array![5 => Unorm8x4];
         let vb = |stride: u64, attributes: &'static [VertexAttribute]| Some(VertexBufferLayout { array_stride: stride, step_mode: VertexStepMode::Vertex, attributes });
         let buffers = [vb(8, &A0), vb(8, &A1), vb(8, &A2), vb(4, &A3)];
-        let body_pipe = |label: &str, layout: &PipelineLayout, vs: &str, fsm: Option<(&str, &[Option<ColorTargetState>])>, mirror: usize, cull: bool, ds: DepthStencilState| {
+        let body_pipe = |label: &str, layout: &PipelineLayout, vs: &str, fsm: Option<(&str, &[Option<ColorTargetState>])>, mirror: usize, cull: bool, fade: usize, ds: DepthStencilState| {
+            let fading = [("FADE", fade as f64)];
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(layout),
@@ -243,7 +245,7 @@ impl Gpu {
                 primitive: PrimitiveState { front_face: if mirror == 1 { FrontFace::Cw } else { FrontFace::Ccw }, cull_mode: cull.then_some(Face::Back), ..Default::default() },
                 depth_stencil: Some(ds),
                 multisample: Default::default(),
-                fragment: fsm.map(|(e, t)| FragmentState { module: &body, entry_point: Some(e), compilation_options: Default::default(), targets: t }),
+                fragment: fsm.map(|(e, t)| FragmentState { module: &body, entry_point: Some(e), compilation_options: PipelineCompilationOptions { constants: &fading, ..Default::default() }, targets: t }),
                 multiview_mask: None,
                 cache: None,
             })
@@ -253,11 +255,11 @@ impl Gpu {
         let premul = [Some(ColorTargetState { format: HDR, blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: ColorWrites::COLOR })];
         let one = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
         let add = [Some(ColorTargetState { format: HDR, blend: Some(BlendState { color: one, alpha: one }), write_mask: ColorWrites::ALL })];
-        let solid = [0, 1].map(|m| [true, false].map(|c| body_pipe("solid", &body_pl, "vs", Some(("fs", &gbt)), m, c, ds(true, CompareFunction::GreaterEqual))));
-        let shadow = [0, 1].map(|m| body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, ds(true, CompareFunction::Less)));
-        let ghost_z = [0, 1].map(|m| body_pipe("ghost depth", &body_pl, "vs", None, m, false, ds(true, CompareFunction::Greater)));
-        let ghost = [0, 1].map(|m| body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, ds(false, CompareFunction::Equal)));
-        let pulse = [0, 1].map(|m| body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, ds(false, CompareFunction::GreaterEqual)));
+        let solid = [0, 1].map(|m| [true, false].map(|c| [0, 1].map(|f| body_pipe("solid", &body_pl, "vs", Some(("fs", &gbt)), m, c, f, ds(true, CompareFunction::GreaterEqual)))));
+        let shadow = [0, 1].map(|m| body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, 0, ds(true, CompareFunction::Less)));
+        let ghost_z = [0, 1].map(|m| body_pipe("ghost depth", &body_pl, "vs", None, m, false, 0, ds(true, CompareFunction::Greater)));
+        let ghost = [0, 1].map(|m| body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, 0, ds(false, CompareFunction::Equal)));
+        let pulse = [0, 1].map(|m| body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, 0, ds(false, CompareFunction::GreaterEqual)));
         let screen = |label: &str, m: &ShaderModule, layout: &PipelineLayout, e: &str, format: TextureFormat, blend: Option<BlendState>| {
             device.create_render_pipeline(&RenderPipelineDescriptor {
                 label: Some(label),
@@ -484,7 +486,7 @@ impl Gpu {
                     p.set_bind_group(1, &self.tile_bg[i], &[]);
                     for m in 0..2 {
                         p.set_pipeline(&self.shadow[m]);
-                        self.draw(&mut p, &lists.shadow[m]);
+                        self.draw(&mut p, &lists.shadow[i][m]);
                     }
                 }
             }
@@ -492,10 +494,10 @@ impl Gpu {
                 let c = [col(&t.gb[0], clear), col(&t.gb[1], clear), col(&t.gb[2], clear), col(&t.gb[3], clear)];
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("solid"), color_attachments: &c, depth_stencil_attachment: dep(&t.depth, LoadOp::Clear(0.0)), ..Default::default() });
                 p.set_bind_group(0, &self.body_bg, &[]);
-                for m in 0..2 {
-                    for d in 0..2 {
-                        p.set_pipeline(&self.solid[m][d]);
-                        self.draw(&mut p, &lists.solid[m][d]);
+                for (f, m, d) in [0, 1].into_iter().flat_map(|f| [(f, 0, 0), (f, 0, 1), (f, 1, 0), (f, 1, 1)]) {
+                    if !lists.solid[m][d][f].is_empty() {
+                        p.set_pipeline(&self.solid[m][d][f]);
+                        self.draw(&mut p, &lists.solid[m][d][f]);
                     }
                 }
             }

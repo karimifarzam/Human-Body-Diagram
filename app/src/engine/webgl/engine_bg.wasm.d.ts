@@ -18,6 +18,7 @@ export const body_frame: (a: number, b: number) => number;
 export const body_glow: (a: number, b: number, c: number) => void;
 export const body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const body_joint: (a: number, b: number, c: number) => [number, number];
+export const body_lighten: (a: number, b: number, c: number) => void;
 export const body_lines: (a: number, b: number, c: number) => void;
 export const body_lit: (a: number) => [number, number];
 export const body_looks: (a: number, b: number, c: number, d: number) => void;
