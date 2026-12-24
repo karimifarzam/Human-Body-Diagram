@@ -78,9 +78,12 @@ pub struct Engine {
     /// pulse overlay: blood glow, nerve glow
     pub glow: [f32; 2],
     glow_now: [f32; 2],
-    /// how far along the vessels and nerves the pulses have come, in metres
+    /// how far the pulses have come: in vessels as a share of a beat, along nerves in metres
     pub phase: [f32; 2],
-    pub flow_speed: [f32; 2],
+    /// the same as last drawn
+    drawn: [f32; 2],
+    /// metres per second along nerves
+    pub flow_speed: f32,
     mem: Vec<Mem>,
     lines: Lines,
     look: Vec<Look>,
@@ -162,7 +165,8 @@ impl Engine {
             glow: [0.0; 2],
             glow_now: [0.0; 2],
             phase: [0.0; 2],
-            flow_speed: [0.42, 0.55],
+            drawn: [0.0; 2],
+            flow_speed: 0.55,
             mem,
             lines: Lines::default(),
             look: vec![HIDDEN; n],
@@ -318,11 +322,16 @@ impl Engine {
 
     /// Whether `tick` would draw anything
     pub fn wants(&mut self, now: f64) -> bool {
-        let idle = self.n >= self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.vitals.on && self.glow == self.glow_now && self.glow == [0.0; 2];
+        let idle = self.n >= self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.flows();
         if idle {
             self.time = now;
         }
         !idle
+    }
+
+    /// Whether anything beats, breathes or travels along vessels and nerves
+    fn flows(&self) -> bool {
+        self.vitals.stirs() || self.glow != self.glow_now || self.phase != self.drawn || self.glow[1] > 0.0 && self.flow_speed != 0.0
     }
 
     /// Activation 0..1 of each measured muscle
@@ -567,8 +576,9 @@ impl Engine {
             if (self.glow_now[k] - self.glow[k]).abs() < 0.004 {
                 self.glow_now[k] = self.glow[k];
             }
-            self.phase[k] = (self.phase[k] + dt * self.flow_speed[k]) % 1000.0;
         }
+        self.phase[1] = (self.phase[1] + dt * self.flow_speed) % 1000.0;
+        self.drawn = self.phase;
         let pulse = self.glow_now[0] + self.glow_now[1] > 0.0;
         if moved {
             self.n = 0;

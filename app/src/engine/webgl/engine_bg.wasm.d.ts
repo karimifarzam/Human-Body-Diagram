@@ -16,6 +16,7 @@ export const body_fly: (a: number, b: number, c: number, d: number, e: number, f
 export const body_follow: (a: number, b: number, c: number, d: number) => void;
 export const body_frame: (a: number, b: number) => number;
 export const body_glow: (a: number, b: number, c: number) => void;
+export const body_heart: (a: number, b: number, c: number) => void;
 export const body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const body_joint: (a: number, b: number, c: number) => [number, number];
 export const body_lighten: (a: number, b: number, c: number) => void;
@@ -35,7 +36,7 @@ export const body_route: (a: number, b: number) => [number, number];
 export const body_samples: (a: number) => number;
 export const body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const body_signal_all: (a: number) => void;
-export const body_speed: (a: number, b: number, c: number) => void;
+export const body_speed: (a: number, b: number) => void;
 export const body_stations: (a: number, b: number) => [number, number];
 export const body_stretch: (a: number) => [number, number];
 export const body_theme: (a: number, b: number) => void;

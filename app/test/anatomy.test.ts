@@ -25,6 +25,14 @@ test('every muscle has a body, both ends described, and a nerve route that exist
   for (const [k, r] of Object.entries(content.routes)) assert.ok(r.p.every((i) => man.parts[i]), `route ${k}`)
 })
 
+test('the fleshy part of every muscle is known, so its nerve does not end in a tendon', () => {
+  for (const m of content.muscles) for (const i of m.p) {
+    const { q, qg, n } = atlas.raw(i) as { q?: unknown[]; qg?: [number, number]; n: string }
+    if (!q) continue
+    assert.ok(qg && qg[0] >= 0 && qg[0] < qg[1] && qg[1] <= q.length - 1, `${n} ${qg}`)
+  }
+})
+
 test('deep muscles lie under the ones that cover them', () => {
   const over = (n: string) => atlas.over(atlas.named(n)!).map((e) => e.title)
   assert.ok(over('Levator scapulae').includes('Trapezius'))

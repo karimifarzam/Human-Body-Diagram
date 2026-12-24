@@ -43,6 +43,10 @@ export class Body {
      */
     frame(seconds: number): boolean;
     glow(blood: number, nerve: number): void;
+    /**
+     * Share of the beat at which the ventricles start to squeeze, and to relax
+     */
+    heart(squeeze: number, relax: number): void;
     inset(l: number, t: number, r: number, b: number, snap: boolean): void;
     /**
      * World position of a joint, or nothing
@@ -90,9 +94,9 @@ export class Body {
     signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
     signal_all(): void;
     /**
-     * metres per second as displayed
+     * Metres per second along nerves, as displayed
      */
-    speed(blood: number, nerve: number): void;
+    speed(nerve: number): void;
     stations(part: number): Float32Array;
     /**
      * Present length of every measured muscle divided by its resting length
@@ -131,6 +135,7 @@ export interface InitOutput {
     readonly body_follow: (a: number, b: number, c: number, d: number) => void;
     readonly body_frame: (a: number, b: number) => number;
     readonly body_glow: (a: number, b: number, c: number) => void;
+    readonly body_heart: (a: number, b: number, c: number) => void;
     readonly body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly body_joint: (a: number, b: number, c: number) => [number, number];
     readonly body_lighten: (a: number, b: number, c: number) => void;
@@ -150,7 +155,7 @@ export interface InitOutput {
     readonly body_samples: (a: number) => number;
     readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly body_signal_all: (a: number) => void;
-    readonly body_speed: (a: number, b: number, c: number) => void;
+    readonly body_speed: (a: number, b: number) => void;
     readonly body_stations: (a: number, b: number) => [number, number];
     readonly body_stretch: (a: number) => [number, number];
     readonly body_theme: (a: number, b: number) => void;

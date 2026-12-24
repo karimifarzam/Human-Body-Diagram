@@ -88,7 +88,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let dir = &a[1];
     let only = a.get(3).cloned();
-    let json = std::fs::read(format!("{dir}/atlas.json")).unwrap();
+    let json = inflate(&format!("{dir}/atlas.bin"));
     let raw: serde_json::Value = serde_json::from_slice(&json).unwrap();
     let atlas = Atlas::new(&json).unwrap();
     let poses: serde_json::Value = serde_json::from_slice(&std::fs::read(&a[2]).unwrap()).unwrap();

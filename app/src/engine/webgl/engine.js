@@ -171,6 +171,14 @@ export class Body {
         wasm.body_glow(this.__wbg_ptr, blood, nerve);
     }
     /**
+     * Share of the beat at which the ventricles start to squeeze, and to relax
+     * @param {number} squeeze
+     * @param {number} relax
+     */
+    heart(squeeze, relax) {
+        wasm.body_heart(this.__wbg_ptr, squeeze, relax);
+    }
+    /**
      * @param {number} l
      * @param {number} t
      * @param {number} r
@@ -365,12 +373,11 @@ export class Body {
         wasm.body_signal_all(this.__wbg_ptr);
     }
     /**
-     * metres per second as displayed
-     * @param {number} blood
+     * Metres per second along nerves, as displayed
      * @param {number} nerve
      */
-    speed(blood, nerve) {
-        wasm.body_speed(this.__wbg_ptr, blood, nerve);
+    speed(nerve) {
+        wasm.body_speed(this.__wbg_ptr, nerve);
     }
     /**
      * @param {number} part

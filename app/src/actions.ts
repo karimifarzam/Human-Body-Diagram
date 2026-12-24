@@ -63,7 +63,7 @@ export function setDepth(d: number, layers: number) {
 export function openMode(mode: Mode) {
   const s = get()
   if (mode === s.mode) return
-  const patch = { mode, contract: null, pumping: false, search: false, hover: null, solo: null }
+  const patch = { mode, contract: null, pumping: false, held: false, search: false, hover: null, solo: null }
   if (mode === 'move') set({ ...patch, movement: s.movement ?? 'raise-side', playing: true, around: 'clear' })
   else set({ ...patch, around: s.selected !== null && mode === 'explore' ? s.around : 'solid' })
 }

@@ -1,5 +1,5 @@
 // Blood: the beating heart, the rate it beats at, and the way to any vessel.
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { focusVessel, theDirector } from '../actions.ts'
 import { WAYS } from './ideas.ts'
 import { BLOOD_SPEED, breathsFor, ecg, litresPerMinute, phaseAt, phases, PULSE_SPEED, RATES, strokeVolume, VEIN_SPEED } from '../flow/heart.ts'
@@ -7,13 +7,10 @@ import { set, use } from '../store.ts'
 import { Choice, Fact, Go, plot, Range, SideChoice, Track, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 
-const Pace = ({ after }: { after?(): void }) => {
+const Pace = () => {
   const slow = use((s) => s.slow)
   return (
-    <Choice small label="Speed" value={slow ? 'slow' : 'real'} onChange={(v) => {
-      set({ slow: v === 'slow' })
-      after?.()
-    }} options={[{ value: 'slow', name: 'Slow' }, { value: 'real', name: 'Real time' }]} />
+    <Choice small label="Speed" value={slow ? 'slow' : 'real'} onChange={(v) => set({ slow: v === 'slow', held: false })} options={[{ value: 'slow', name: 'Slow' }, { value: 'real', name: 'Real time' }]} />
   )
 }
 
@@ -31,8 +28,7 @@ export function BloodHeading({ pace }: { pace?: boolean }) {
 
 export function Beat({ bare }: { bare?: boolean }) {
   const bpm = use((s) => s.bpm)
-  const slow = use((s) => s.slow)
-  const [held, setHeld] = useState(false)
+  const held = use((s) => s.held)
   const d = theDirector()
   const curve = useMemo(() => {
     const path = plot((t) => ecg(t, bpm), 320, -0.34, 1.06)
@@ -40,19 +36,9 @@ export function Beat({ bare }: { bare?: boolean }) {
   }, [bpm])
   if (!d) return null
   const b = d.stage.body
-  const go = () => {
-    const k = slow ? 0.22 : 1
-    b.vitals(true, bpm * k, breathsFor(bpm) * k)
-    setHeld(false)
-    d.stage.wake()
-  }
   return (
     <div className="instrument">
-      <button className="play" aria-label={held ? 'Let the heart beat' : 'Hold the heart'} onClick={() => {
-        if (held) return go()
-        b.vitals(true, 0, 0)
-        setHeld(true)
-      }}>{held ? <PlayIcon /> : <PauseIcon />}</button>
+      <button className="play" aria-label={held ? 'Let the heart beat' : 'Hold the heart'} onClick={() => set({ held: !held })}>{held ? <PlayIcon /> : <PauseIcon />}</button>
       <Track
         path={curve.path} label="Place in the heartbeat" tone="var(--artery)" marks={phases(bpm).map((p) => ({ at: p.from, name: p.name }))}
         read={() => {
@@ -61,13 +47,12 @@ export function Beat({ bare }: { bare?: boolean }) {
         }}
         describe={(t) => phaseAt(t, bpm).name}
         scrub={(t) => {
-          b.vitals(true, 0, 0)
+          set({ held: true })
           b.beat(t)
-          setHeld(true)
           d.stage.wake()
         }}
       />
-      {!bare && <Pace after={() => setHeld(false)} />}
+      {!bare && <Pace />}
     </div>
   )
 }
@@ -101,8 +86,8 @@ export function BloodDetails() {
       )}
       <section className="rate">
         <div className="contraction-read"><span>Heart rate</span><b>{bpm} <small>beats a minute</small></b></div>
-        <Range label="Heart rate" value={bpm} min={42} max={190} onChange={(v) => set({ bpm: v })} text={`${bpm} beats a minute`} tone="var(--artery)" />
-        <div className="presets">{RATES.map((r) => <button key={r.name} aria-pressed={bpm === r.bpm} onClick={() => set({ bpm: r.bpm })}>{r.name}</button>)}</div>
+        <Range label="Heart rate" value={bpm} min={42} max={190} onChange={(v) => set({ bpm: v, held: false })} text={`${bpm} beats a minute`} tone="var(--artery)" />
+        <div className="presets">{RATES.map((r) => <button key={r.name} aria-pressed={bpm === r.bpm} onClick={() => set({ bpm: r.bpm, held: false })}>{r.name}</button>)}</div>
       </section>
       <dl className="facts">
         <Fact name="Pumped">{litresPerMinute(bpm).toFixed(1)} litres a minute, {strokeVolume(bpm)} ml a beat</Fact>
@@ -117,7 +102,7 @@ export function BloodDetails() {
           return x && <Go key={n} onClick={() => focusVessel(x)} note={n}>{where}</Go>
         })}
       </section>
-      <p className="quiet">Red vessels carry blood away from the heart and blue ones bring it back. Pulses are slowed so you can follow them.</p>
+      <p className="quiet">Red vessels carry blood away from the heart and blue ones bring it back. Every beat sends out one pulse, shown slower than life so you can follow it.</p>
     </div>
   )
 }

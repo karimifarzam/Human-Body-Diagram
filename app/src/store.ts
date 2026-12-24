@@ -37,6 +37,8 @@ export interface State {
   /** muscle singled out in the score */
   solo: number | null
   bpm: number
+  /** the heart is held at one moment of its beat */
+  held: boolean
   slow: boolean
   /** vessel followed from the heart */
   vessel: number | null
@@ -61,7 +63,7 @@ const saved = (): Partial<State> => {
 
 let state: State = {
   loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, fascia: false, selected: null, side: 'l', around: 'solid',
-  contract: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, slow: false, vessel: null,
+  contract: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
   target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }
 

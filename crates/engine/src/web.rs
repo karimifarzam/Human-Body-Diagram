@@ -221,17 +221,21 @@ impl Body {
     pub fn glow(&mut self, blood: f32, nerve: f32) {
         self.e.glow = [blood, nerve];
     }
-    /// metres per second as displayed
-    pub fn speed(&mut self, blood: f32, nerve: f32) {
-        self.e.flow_speed = [blood, nerve];
+    /// Metres per second along nerves, as displayed
+    pub fn speed(&mut self, nerve: f32) {
+        self.e.flow_speed = nerve;
     }
     /// Hold the nerve signal at a distance along its route, in metres
     pub fn wave(&mut self, metres: f32) {
         self.e.phase[1] = metres;
-        self.e.flow_speed[1] = 0.0;
+        self.e.flow_speed = 0.0;
     }
     pub fn vitals(&mut self, on: bool, bpm: f32, breaths: f32) {
         (self.e.vitals.on, self.e.vitals.bpm, self.e.vitals.breaths) = (on, bpm, breaths);
+    }
+    /// Share of the beat at which the ventricles start to squeeze, and to relax
+    pub fn heart(&mut self, squeeze: f32, relax: f32) {
+        self.e.vitals.squeezes = [squeeze, relax];
     }
     /// Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
     pub fn beat(&mut self, share: f32) {

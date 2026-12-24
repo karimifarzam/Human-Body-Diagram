@@ -18,7 +18,7 @@ fn main() {
     let get = |k: &str| a.iter().rev().find_map(|x| x.strip_prefix(&format!("{k}="))).map(str::to_string);
     let num = |k: &str, d: f32| get(k).map_or(d, |v| v.parse().unwrap());
     let t0 = std::time::Instant::now();
-    let json = std::fs::read(format!("{dir}/atlas.json")).unwrap();
+    let json = inflate(&format!("{dir}/atlas.bin"));
     let raw: serde_json::Value = serde_json::from_slice(&json).unwrap();
     let atlas = Atlas::new(&json).unwrap();
     let (w, h) = (num("w", 900.0) as u32, num("h", 1100.0) as u32);
@@ -120,7 +120,7 @@ fn main() {
     }
     if get("wave").is_some() {
         e.phase[1] = num("wave", 0.0);
-        e.flow_speed[1] = 0.0;
+        e.flow_speed = 0.0;
     }
     if get("bg").is_some() {
         e.backdrop = Some([Vec3::splat(num("bg", 0.0)); 2]);

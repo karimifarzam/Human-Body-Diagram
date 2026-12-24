@@ -3,7 +3,7 @@ import { compose, kindOf, type Scene } from './body/looks.ts'
 import type { Entity, Side } from './body/atlas.ts'
 import type { Stage, Touch } from './body/stage.ts'
 import { PACK, systemInfo } from './body/systems.ts'
-import { breathsFor, PULSE_SPEED } from './flow/heart.ts'
+import { breathsFor, phases } from './flow/heart.ts'
 import { Signal } from './flow/signal.ts'
 import { MOVEMENTS } from './move/library.ts'
 import { Player } from './move/player.ts'
@@ -132,7 +132,7 @@ export class Director {
       if (changed('playing')) this.player.pause(!now.playing)
     }
     if (changed('mode', 'contract', 'selected', 'side', 'pumping')) this.applyContraction(now, was)
-    if (changed('mode', 'bpm', 'slow', 'vessel')) this.applyBlood(now, was)
+    if (changed('mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
     if (changed('mode', 'target', 'side')) this.applySignal(now, was)
     if (changed('mode', 'shown', 'peel', 'fascia', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target')) this.draw()
     if (changed('mode', 'shown', 'selected')) this.wanted()
@@ -274,11 +274,11 @@ export class Director {
         b.follow(Uint32Array.from(way?.parts ?? []), way ? 0.08 : 1)
         if (was.mode !== 'blood' && now.vessel === null) this.stage.home()
       }
-      const slow = now.slow ? 0.22 : 1
-      b.vitals(true, now.bpm * slow, breathsFor(now.bpm) * slow)
+      const pace = now.held ? 0 : now.slow ? 0.22 : 1
+      const [, squeeze, relax] = phases(now.bpm)
+      b.heart(squeeze.from, relax.from)
+      b.vitals(true, now.bpm * pace, breathsFor(now.bpm) * pace)
       b.glow(1, 0)
-      // Pulses are shown slowed, or the eye could not follow them
-      b.speed((PULSE_SPEED / 14) * (0.55 + now.bpm / 150) * slow, 0)
     } else if (was.mode === 'blood') {
       this.route = null
       b.follow(new Uint32Array(), 1)
@@ -315,7 +315,7 @@ export class Director {
           this.frameSignal()
         } else {
           b.signal_all()
-          b.speed(0, 0.55)
+          b.speed(0.55)
           b.glow(0, 1)
           this.stage.home()
         }
@@ -323,7 +323,7 @@ export class Director {
     } else if (was.mode === 'signals') {
       this.signal = null
       b.signal_all()
-      b.speed(0, 0.55)
+      b.speed(0.55)
       b.glow(0, 0)
       b.activate(new Float32Array(b.muscles().length))
     }

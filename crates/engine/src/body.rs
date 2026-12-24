@@ -8,12 +8,13 @@ pub struct Hit {
     pub depth: f32,
 }
 
-/// Contracting shape of the heart over one beat, `t` in 0..1 from the start of the P wave
-fn atria(t: f32) -> f32 {
-    bump(t, 0.02, 0.10, 0.20)
+/// Contracting shape of the heart over one beat, `t` in 0..1 from the start of the P wave. The
+/// ventricles begin to squeeze at `a` and to relax at `r`.
+fn atria(t: f32, a: f32) -> f32 {
+    bump(t, 0.1 * a, 0.55 * a, 1.1 * a)
 }
-fn ventricles(t: f32) -> f32 {
-    bump(t, 0.20, 0.42, 0.62)
+fn ventricles(t: f32, a: f32, r: f32) -> f32 {
+    bump(t, a, a + 0.7 * (r - a), (r + 0.35 * (r - a)).min(1.0))
 }
 fn bump(t: f32, a: f32, b: f32, c: f32) -> f32 {
     let s = |x: f32| {
@@ -30,6 +31,10 @@ pub struct Vitals {
     pub breaths: f32,
     pub beat: f32,
     pub breath: f32,
+    /// share of the beat at which the ventricles start to squeeze, and to relax
+    pub squeezes: [f32; 2],
+    /// what the body shows at the moment
+    shown: Option<[f32; 4]>,
     /// centre of the valves, long axis over its length, and how far each half has squeezed
     base: Vec3,
     axis: Vec3,
@@ -60,6 +65,7 @@ impl Vitals {
             on: false,
             bpm: 62.0,
             breaths: 14.0,
+            squeezes: [0.18, 0.51],
             heart,
             base,
             axis,
@@ -74,13 +80,20 @@ impl Vitals {
     pub fn beat_uniform(&self) -> [glam::Vec4; 2] {
         [self.base.extend(self.squeeze[0]), self.axis.extend(self.squeeze[1])]
     }
+    /// Everything that shapes heart and lungs; none while they rest
+    fn state(&self) -> Option<[f32; 4]> {
+        self.on.then_some([self.beat, self.breath, self.squeezes[0], self.squeezes[1]])
+    }
+    /// Whether the next frame would look different
+    pub fn stirs(&self) -> bool {
+        self.on && (self.bpm > 0.0 || self.breaths > 0.0) || self.state() != self.shown
+    }
 }
 
 impl Engine {
-    /// Move heart and lungs. Returns true while they are moving.
-    pub fn live(&mut self, dt: f32) -> bool {
+    /// Move heart and lungs, if they are moving
+    pub fn live(&mut self, dt: f32) {
         let mut v = std::mem::take(&mut self.vitals);
-        let was = v.on || v.beat != 0.0 || v.breath != 0.0;
         if v.on {
             v.beat = (v.beat + dt * v.bpm / 60.0) % 1.0;
             v.breath = (v.breath + dt * v.breaths / 60.0) % 1.0;
@@ -88,8 +101,11 @@ impl Engine {
             v.beat = 0.0;
             v.breath = 0.0;
         }
-        if was {
-            v.squeeze = [ventricles(v.beat), atria(v.beat)];
+        let now = v.state();
+        if now != v.shown {
+            v.shown = now;
+            let [a, r] = v.squeezes;
+            v.squeeze = if v.on { [ventricles(v.beat, a, r), atria(v.beat, a)] } else { [0.0; 2] };
             for &i in &v.heart {
                 self.drive[i][2] = if v.on { -1.0 } else { 1.0 };
             }
@@ -105,8 +121,9 @@ impl Engine {
             }
             self.touch();
         }
+        // One pulse leaves with every beat
+        self.phase[0] = v.beat - v.squeezes[0];
         self.vitals = v;
-        was
     }
 
     /// Bring the skeleton up to date with the joint angles now rather than at the next frame.

@@ -348,9 +348,9 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
     let lit = mix(c.rgb * 3.0, vec3f(3.2, 3.0, 2.3), hot);
     return vec4f(lit * (k + line) * (0.5 + 0.5 * nv) * d.w, k * d.w);
   } else {
-    // Pressure wave outward in arteries, steadier drift home in veins
+    // Pressure wave outward in arteries, steadier drift home in veins; one for every beat
     let dir = select(1.0, -1.0, kind == 5u);
-    let x = fract((F.pulse.x * dir - tau) / 0.62);
+    let x = fract(F.pulse.x * dir - tau / 0.62);
     let y = select(x, 1.0 - x, dir < 0.0);
     k = (pow(1.0 - y, 3.0) * smoothstep(0.0, 0.05, y) + 0.05) * F.pulse.z;
   }

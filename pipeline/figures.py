@@ -2,8 +2,8 @@
 
     figures.py <atlas dir> <figures dir> [system ...]
 
-The atlas dir is out/ in the work dir, the figures dir app/public/figures. Needs Pillow, numpy and a
-graphics driver (a software one will do), and `cargo build --release -p engine --example shot` first.
+The atlas dir is app/public/atlas, the figures dir app/public/figures. Needs Pillow, numpy and a graphics
+driver (a software one will do), and first `cargo build --release -p engine --features native --example shot`.
 Each figure is drawn on black and on white; the difference between the two gives its transparency.
 """
 import os, subprocess, sys, tempfile
