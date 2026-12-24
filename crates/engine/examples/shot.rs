@@ -1,0 +1,166 @@
+//! Headless renders for look development.
+//!     shot <packs dir> <out.png> key=value...
+use engine::{Engine, Look, Quality, atlas::Atlas, camera::View};
+use glam::Vec3;
+use std::io::Read;
+
+fn inflate(p: &str) -> Vec<u8> {
+    let mut v = vec![];
+    flate2::read::GzDecoder::new(std::fs::File::open(p).unwrap_or_else(|_| panic!("{p}"))).read_to_end(&mut v).unwrap();
+    v
+}
+
+static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let dir = &a[1];
+    let get = |k: &str| a.iter().rev().find_map(|x| x.strip_prefix(&format!("{k}="))).map(str::to_string);
+    let num = |k: &str, d: f32| get(k).map_or(d, |v| v.parse().unwrap());
+    let t0 = std::time::Instant::now();
+    let json = std::fs::read(format!("{dir}/atlas.json")).unwrap();
+    let raw: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    let atlas = Atlas::new(&json).unwrap();
+    let (w, h) = (num("w", 900.0) as u32, num("h", 1100.0) as u32);
+
+    let inst = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let ad = pollster::block_on(inst.request_adapter(&Default::default())).expect("adapter");
+    let mut limits = wgpu::Limits::default();
+    limits.max_buffer_size = limits.max_buffer_size.min(ad.limits().max_buffer_size);
+    let (dev, q) = pollster::block_on(ad.request_device(&wgpu::DeviceDescriptor { required_limits: limits.using_resolution(ad.limits()), ..Default::default() })).unwrap();
+    dev.on_uncaptured_error(std::sync::Arc::new(|e| {
+        eprintln!("GPU: {e}");
+        if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) > 6 { std::process::exit(1) }
+    }));
+    dev.set_device_lost_callback(|r, m| eprintln!("LOST {r:?} {m}"));
+    let samples = num("n", 24.0) as u32;
+    let fmt = wgpu::TextureFormat::Rgba8Unorm;
+    let quality = Quality { error_px: num("err", 0.6), samples, lights: num("lights", 4.0) as usize };
+    let mut e = Engine::new(atlas, dev.clone(), q.clone(), fmt, false, num("shadow", 2048.0) as u32, quality);
+
+    let list = |k: &str| -> Vec<String> { get(k).map_or(vec![], |v| v.split(',').map(str::to_string).collect()) };
+    let show = list("show");
+    let ghost = list("ghost");
+    let only = list("only");
+    let hide = list("hide");
+    let focus = list("focus");
+    let lv = num("level", 0.0) as usize;
+    for (s, d) in raw["systems"].as_array().unwrap().iter().enumerate() {
+        let key = d["key"].as_str().unwrap();
+        if !show.iter().chain(&ghost).any(|x| x == key || x == "all") && only.is_empty() {
+            continue;
+        }
+        for (l, f) in d["levels"].as_array().unwrap().iter().enumerate().take(3 - lv) {
+            let z = inflate(&format!("{dir}/{}", f["file"].as_str().unwrap()));
+            let (nv, ni) = (f["verts"].as_u64().unwrap() as usize, f["indices"].as_u64().unwrap() as usize);
+            let sz: Vec<usize> = f["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+            let mut o = 0;
+            let mut out: Vec<u8> = vec![];
+            let mut next = |n: usize| {
+                o += n;
+                &z[o - n..o]
+            };
+            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(next(sz[0]), nv).unwrap()));
+            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 8]>(next(sz[1]), nv).unwrap()));
+            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(next(sz[2]), nv).unwrap()));
+            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 4]>(next(sz[3]), nv).unwrap()));
+            out.extend(bytemuck::cast_slice(&meshopt::decode_index_buffer::<u32>(next(sz[4]), ni).unwrap()));
+            e.chunk(s, l, &out);
+        }
+    }
+    {
+        let z = inflate(&format!("{dir}/lines.bin"));
+        let n = raw["lines"]["points"].as_u64().unwrap() as usize;
+        let sz: Vec<usize> = raw["lines"]["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let mut out: Vec<u8> = vec![];
+        let c = [0, sz[0], sz[0] + sz[1], sz[0] + sz[1] + sz[2], z.len()];
+        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(&z[c[0]..c[1]], n).unwrap()));
+        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 8]>(&z[c[1]..c[2]], n).unwrap()));
+        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 2]>(&z[c[2]..c[3]], n).unwrap()));
+        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<u32>(&z[c[3]..c[4]], n).unwrap()));
+        e.lines(&out);
+    }
+    println!("{:.1}s loaded", t0.elapsed().as_secs_f32());
+
+    let parts = raw["parts"].as_array().unwrap();
+    let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+    for i in 0..e.atlas.parts.len() {
+        let p = &e.atlas.parts[i];
+        let d = &parts[p.src];
+        let (n, s) = (d["n"].as_str().unwrap(), d["s"].as_str().unwrap());
+        let side = if d["d"].is_null() { "" } else if (d["d"] == "l") == (p.src == i) { "l" } else { "r" };
+        let tag = format!("{n}.{side}");
+        let on = |l: &Vec<String>| l.iter().any(|x| x == s || x == "all" && s != "patch" || x == n || *x == tag);
+        let mut k = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
+        if (on(&show) || on(&only)) && !on(&hide) {
+            k.solid = 1.0;
+        } else if on(&ghost) && !on(&hide) {
+            k.ghost = 1.0;
+        }
+        if on(&focus) && s != "patch" {
+            k.solid = 1.0;
+            k.ghost = 0.0;
+            k.light = 1.0;
+            lo = lo.min(p.centre - p.half);
+            hi = hi.max(p.centre + p.half);
+        }
+        e.look(i, k, true);
+    }
+    for x in a.iter().filter_map(|x| x.strip_prefix("dof:")) {
+        let (n, v) = x.split_once('=').unwrap();
+        let i = e.rig.dof(n).unwrap_or_else(|| panic!("no dof {n}"));
+        e.set_dof(i, v.parse().unwrap());
+    }
+    if num("light", 0.0) > 0.0 {
+        e.set_theme(true);
+    }
+    e.exposure = num("ev", 1.0);
+    e.cam.size = glam::Vec2::new(w as f32, h as f32);
+    let (c, r) = if lo.x < hi.x { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) } else { (Vec3::new(0.0, 0.875, -0.01), 0.9) };
+    e.cam.set(View {
+        target: Vec3::new(num("x", c.x), num("y", c.y), num("z", c.z)),
+        yaw: num("yaw", 20.0).to_radians(),
+        pitch: num("pitch", 4.0).to_radians(),
+        span: num("span", r * 1.05),
+    });
+    e.glow = [num("blood", 0.0), num("nerve", 0.0)];
+    let tex = dev.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: fmt,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let view = tex.create_view(&Default::default());
+    let mut now = 1.0;
+    let t1 = std::time::Instant::now();
+    let mut k = 0;
+    while e.tick(&view, now) && k < samples + 1 + num("extra", 0.0) as u32 {
+        now += 0.016;
+        k += 1;
+        dev.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        if k == 1 {
+            println!("{:.2}s first frame", t1.elapsed().as_secs_f32());
+        }
+    }
+    println!("{:.1}s for {k} frames", t1.elapsed().as_secs_f32());
+    let bpr = (w * 4).next_multiple_of(256);
+    let buf = dev.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+    let mut enc = dev.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) } }, tex.size());
+    q.submit([enc.finish()]);
+    buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    dev.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let d = buf.slice(..).get_mapped_range().unwrap();
+    let mut px = vec![];
+    for y in 0..h {
+        px.extend_from_slice(&d[(y * bpr) as usize..(y * bpr + w * 4) as usize]);
+    }
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(&a[2]).unwrap()), w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.write_header().unwrap().write_image_data(&px).unwrap();
+}

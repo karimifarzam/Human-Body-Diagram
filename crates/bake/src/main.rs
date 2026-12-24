@@ -1,0 +1,1143 @@
+//! Offline baker: raw Z-Anatomy geometry in, streamable quantised packs out.
+//!
+//!     bake <raw dir> <out dir> [--fast]
+mod bvh;
+mod classify;
+mod flow;
+mod geom;
+mod rig;
+
+use bvh::Bvh;
+use classify::{Bind, SYS, mat, sys};
+use glam::{Vec2, Vec3, Vec3A};
+use rayon::prelude::*;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::Instant;
+
+#[derive(Deserialize, Clone)]
+pub struct Raw {
+    pub name: String,
+    pub side: String,
+    pub sys: String,
+    pub path: Vec<String>,
+    pub parent: Option<String>,
+    pub mats: Vec<String>,
+    pub patch: Option<String>,
+    pub kind: String,
+    #[serde(default)]
+    pub v: [usize; 2],
+    #[serde(default)]
+    pub t: [usize; 2],
+    #[serde(default)]
+    pub splines: Vec<[usize; 2]>,
+}
+
+#[derive(Deserialize)]
+struct RawBone {
+    head: [f32; 3],
+    tail: [f32; 3],
+}
+
+#[derive(Deserialize)]
+struct RawFile {
+    structures: Vec<Raw>,
+    rig: HashMap<String, RawBone>,
+}
+
+#[derive(Default, Clone)]
+pub struct Part {
+    pub name: String,
+    pub side: String,
+    pub path: Vec<String>,
+    pub sys: usize,
+    pub mat: u8,
+    /// `true` when the opposite side is an exact mirror image generated on the client
+    pub mirrored: bool,
+    pub patch: String,
+    pub bone: String,
+    pos: Vec<Vec3>,
+    tri: Vec<[u32; 3]>,
+    nrm: Vec<Vec3>,
+    mask: Vec<f32>,
+    uv: Vec<Vec2>,
+    ao: Vec<[f32; 2]>,
+    thick: Vec<f32>,
+    skin: Vec<Skin>,
+    lod: [Vec<u32>; 3],
+    // muscles
+    ends: [Vec<usize>; 2],
+    centre: Vec<(Vec3, Skin)>,
+    length: f32,
+    cover: f32,
+    over: Vec<(usize, f32)>,
+    view: [f32; 3],
+    // tubes
+    pub lines: Vec<Vec<flow::Pt>>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Skin {
+    pub j: [u8; 4],
+    pub w: [f32; 4],
+}
+
+const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0013];
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let (dir, out) = (&a[1], &a[2]);
+    let fast = a.iter().any(|x| x == "--fast");
+    let t0 = Instant::now();
+    let lap = |s: &str| println!("{:6.1}s  {s}", t0.elapsed().as_secs_f32());
+
+    let raw: RawFile = serde_json::from_slice(&std::fs::read(format!("{dir}/raw.json")).unwrap()).unwrap();
+    let verts = read_f32(&format!("{dir}/verts.f32"));
+    let tris = read_u32(&format!("{dir}/tris.u32"));
+    let tmat = std::fs::read(format!("{dir}/tmat.u8")).unwrap();
+    let curves = read_f32(&format!("{dir}/curves.f32"));
+    let vat = |i: usize| Vec3::new(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]);
+    let cat = |i: usize| (Vec3::new(curves[i * 4], curves[i * 4 + 1], curves[i * 4 + 2]), curves[i * 4 + 3]);
+
+    // ---- Pair left and right; keep one copy when they mirror exactly ----
+    let mut key: HashMap<(String, String, String, String), usize> = HashMap::new();
+    for (i, r) in raw.structures.iter().enumerate() {
+        key.insert((r.sys.clone(), r.name.clone(), r.patch.clone().unwrap_or_default(), r.side.clone()), i);
+    }
+    let mut parts: Vec<Part> = vec![];
+    let mx = Vec3::new(-1.0, 1.0, 1.0);
+    let mut dropped = HashSet::new();
+    for (i, r) in raw.structures.iter().enumerate() {
+        let other = |s: &str| key.get(&(r.sys.clone(), r.name.clone(), r.patch.clone().unwrap_or_default(), s.to_string())).copied();
+        let mut mirrored = false;
+        if r.side == "l" {
+            if let Some(o) = other("r") {
+                let q = &raw.structures[o];
+                let same = if r.kind == "mesh" {
+                    r.v[1] == q.v[1] && (0..r.v[1]).all(|k| (vat(r.v[0] + k) * mx).distance(vat(q.v[0] + k)) < 4e-4)
+                } else {
+                    r.splines.len() == q.splines.len()
+                        && r.splines.iter().zip(&q.splines).all(|(a, b)| a[1] == b[1] && (0..a[1]).all(|k| (cat(a[0] + k).0 * mx).distance(cat(b[0] + k).0) < 4e-4))
+                };
+                // Small ligaments and patches that differ slightly read better perfectly symmetric.
+                mirrored = same || matches!(r.sys.as_str(), "2" | "3" | "9") || r.name == "Common flexor tendon sheath";
+                if mirrored {
+                    dropped.insert(o);
+                }
+            } else {
+                mirrored = r.sys == "2" || r.sys == "3";
+            }
+        }
+        let (s, m) = classify::classify(&r.sys, &r.name, &r.path, r.kind == "curve");
+        let mut p = Part {
+            name: r.name.clone(),
+            side: r.side.clone(),
+            path: r.path.clone(),
+            sys: s,
+            mat: m,
+            mirrored,
+            patch: r.patch.clone().unwrap_or_default(),
+            bone: r.parent.clone().unwrap_or_default(),
+            ..Default::default()
+        };
+        if r.kind == "mesh" {
+            p.pos = (0..r.v[1]).map(|k| vat(r.v[0] + k)).collect();
+            p.tri = (r.t[0]..r.t[0] + r.t[1]).map(|k| [tris[k * 3], tris[k * 3 + 1], tris[k * 3 + 2]]).collect();
+            let second: Vec<bool> = r.mats.iter().map(|m| matches!(m.as_str(), "Tendon" | "Cartilage" | "Ligament" | "Teeth-roots")).collect();
+            let mut acc = vec![[0f32; 2]; p.pos.len()];
+            for (k, t) in p.tri.iter().enumerate() {
+                let is = second.get(tmat[r.t[0] + k] as usize).copied().unwrap_or(false) && m != mat::LIGAMENT && m != mat::CARTILAGE;
+                for &i in t {
+                    acc[i as usize][0] += is as u8 as f32;
+                    acc[i as usize][1] += 1.0;
+                }
+            }
+            p.mask = acc.iter().map(|a| if a[1] > 0.0 { a[0] / a[1] } else { 0.0 }).collect();
+        } else {
+            p.lines = r.splines.iter().map(|s| (0..s[1]).map(|k| flow::Pt { p: cat(s[0] + k).0, r: cat(s[0] + k).1, ..Default::default() }).collect()).collect();
+        }
+        parts.push(p);
+        let _ = i;
+    }
+    let mut k = 0;
+    parts.retain(|p| {
+        k += 1;
+        !dropped.contains(&(k - 1)) && !p.name.starts_with("Central canal")
+    });
+    add_kidneys(&mut parts, dir);
+    println!("parts {} (mirrored on client: {})", parts.len(), parts.iter().filter(|p| p.mirrored).count());
+
+    // ---- Clean up meshes ----
+    parts.par_iter_mut().filter(|p| !p.tri.is_empty()).for_each(|p| {
+        weld(p);
+        let adj = geom::Adj::new(p.pos.len(), &p.tri);
+        let (c, n) = geom::components(&adj);
+        geom::orient(&p.pos, &mut p.tri, &c, n);
+        p.nrm = geom::normals(&p.pos, &p.tri);
+        if p.mat == mat::MUSCLE || p.mat == mat::HEART {
+            geom::smooth(&mut p.mask, &adj, 5);
+        } else {
+            geom::smooth(&mut p.mask, &adj, 1);
+        }
+    });
+    share_normals(&mut parts, sys("skin"));
+    share_normals(&mut parts, sys("brain"));
+    lap("meshes cleaned");
+
+    // ---- Joint centres from articular cartilage, then the rig ----
+    let bone = |n: &str| parts.iter().find(|p| p.sys == sys("bone") && p.name == n && p.side != "r").unwrap();
+    let cart = |n: &str, f: &dyn Fn(Vec3, Vec3) -> bool| -> (Vec<Vec3>, Vec<Vec3>) {
+        let b = bone(n);
+        (0..b.pos.len()).filter(|&i| b.mask[i] > 0.75 && f(b.pos[i], b.nrm[i])).map(|i| (b.pos[i], b.nrm[i])).unzip()
+    };
+    let (hp, _) = cart("Femur", &|p, _| p.y > 0.8);
+    let (sp, _) = cart("Humerus", &|p, _| p.y > 1.3);
+    let (ep, en) = cart("Humerus", &|p, _| p.y < 1.2);
+    let (kp, kn) = cart("Femur", &|p, n| p.y < 0.55 && n.y < 0.3);
+    let (ap, an) = cart("Talus", &|p, n| n.y > 0.45 && p.z < bone("Talus").pos.iter().map(|q| q.z).fold(f32::MIN, f32::max) - 0.02);
+    let (hc, hr) = geom::fit_sphere(&hp);
+    let (sc, sr) = geom::fit_sphere(&sp);
+    let el = geom::fit_hinge(&ep, &en);
+    let kn_ = geom::fit_hinge(&kp, &kn);
+    let an_ = geom::fit_hinge(&ap, &an);
+    let jaw = bone("Mandible");
+    let top = jaw.pos.iter().filter(|p| p.x > 0.03 && p.z < 0.0).map(|p| p.y).fold(f32::MIN, f32::max);
+    let cd: Vec<Vec3> = jaw.pos.iter().copied().filter(|p| p.x > 0.03 && p.y > top - 0.008 && p.z < 0.012).collect();
+    let mut jc = cd.iter().sum::<Vec3>() / cd.len().max(1) as f32;
+    jc.x = 0.0;
+    println!("hip {hc:.4} r{hr:.4} | shoulder {sc:.4} r{sr:.4} | elbow {:.4} axis {:.3} r{:.4} | knee {:.4} axis {:.3} r{:.4} | ankle {:.4} axis {:.3} r{:.4} | jaw {jc:.4}", el.0, el.1, el.2, kn_.0, kn_.1, kn_.2, an_.0, an_.1, an_.2);
+    let rb: HashMap<String, (Vec3, Vec3)> = raw.rig.iter().map(|(k, b)| (k.clone(), (b.head.into(), b.tail.into()))).collect();
+    let fits = rig::Fits { hip: hc, shoulder: sc, elbow: (el.0, el.1), knee: (kn_.0, kn_.1), ankle: (an_.0, an_.1), jaw: jc };
+    let rg = rig::build(&rb, &fits);
+    println!("joints {} dofs {}", rg.joints.len(), rg.dofs.len());
+
+    // ---- One BVH per joint over the bones it carries ----
+    let nj = rg.joints.len();
+    let mut jt: Vec<Vec<[Vec3A; 3]>> = vec![vec![]; nj];
+    for p in parts.iter().filter(|p| p.sys == sys("bone")) {
+        let Some(j) = rig::bone_joint(&p.name, &p.side) else { continue };
+        let mut add = |j: usize, f: Vec3| jt[j].extend(p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize] * f))));
+        add(rg.idx[&j], Vec3::ONE);
+        if p.mirrored {
+            add(rg.idx[&rig::mirror(&j)], mx);
+        }
+    }
+    let d = &parts.iter().find(|p| p.name == "Diaphragm").unwrap();
+    jt[rg.idx["diaphragm"]] = d.tri.iter().filter(|t| t.iter().all(|&i| d.mask[i as usize] > 0.6)).map(|t| t.map(|i| d.pos[i as usize].into())).collect();
+    let jb: Vec<Bvh> = jt.into_par_iter().map(Bvh::new).collect();
+
+    // ---- Attachments ----
+    let patches: Vec<(String, bool, String, Bvh)> = parts
+        .iter()
+        .filter(|p| p.sys == sys("patch"))
+        .flat_map(|p| {
+            let mk = |f: Vec3| Bvh::new(p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize] * f))).collect());
+            let mut v = vec![(p.name.clone(), p.patch.starts_with('o'), p.bone.clone(), mk(Vec3::ONE))];
+            if p.mirrored {
+                v.push((p.name.clone(), p.patch.starts_with('o'), swap_side(&p.bone), mk(mx)));
+            }
+            v
+        })
+        .collect();
+
+    // ---- Muscles: fibre field; everything: skin weights ----
+    let fibres: Vec<Option<(Vec<f32>, Vec<Vec2>, Vec<u32>, Vec<[u32; 3]>, f32, [Vec<usize>; 2])>> = parts
+        .par_iter()
+        .map(|p| (p.sys == sys("muscle") && !p.tri.is_empty()).then(|| muscle_field(p, &patches, &rg, &jb)))
+        .collect();
+    let mut ts: Vec<Vec<f32>> = vec![vec![]; parts.len()];
+    for (i, f) in fibres.into_iter().enumerate() {
+        let Some((t, uv, src, tri, len, ends)) = f else { continue };
+        let p = &mut parts[i];
+        let pick = |v: &Vec<Vec3>| src.iter().map(|&s| v[s as usize]).collect::<Vec<_>>();
+        p.pos = pick(&p.pos);
+        p.nrm = pick(&p.nrm);
+        p.mask = src.iter().map(|&s| p.mask[s as usize]).collect();
+        p.tri = tri;
+        p.uv = uv;
+        p.length = len;
+        p.ends = ends;
+        ts[i] = t;
+    }
+    lap("fibre fields");
+    parts.par_iter_mut().for_each(|p| p.lines.iter_mut().for_each(|l| *l = flow::thin(l, 0.00014)));
+    flow::motor_pathway(&mut parts, &rg);
+    ts.resize(parts.len(), vec![]);
+    parts.par_iter_mut().zip(&ts).for_each(|(p, t)| weights(p, t, &rg, &jb));
+    parts.par_iter_mut().zip(&ts).for_each(|(p, t)| centreline(p, t));
+    lap("skin weights");
+
+    // ---- Levels of detail as nested vertex subsets ----
+    parts.par_iter_mut().filter(|p| !p.tri.is_empty()).for_each(lods);
+    lap("levels of detail");
+
+    // ---- Occlusion, thickness ----
+    let occ = |f: &dyn Fn(&Part) -> bool| {
+        let mut t: Vec<[Vec3A; 3]> = vec![];
+        for p in parts.iter().filter(|p| f(p)) {
+            for c in p.lod[1].chunks(3) {
+                let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]);
+                t.push(q.map(|v| v.into()));
+                if p.mirrored {
+                    t.push([q[0] * mx, q[2] * mx, q[1] * mx].map(|v| v.into()));
+                }
+            }
+        }
+        Bvh::new(t)
+    };
+    let hollow = |p: &Part| p.mat == mat::FASCIA || p.mat == mat::BURSA;
+    let ctx: BTreeMap<usize, Bvh> = [
+        (sys("bone"), occ(&|p| p.sys == sys("bone"))),
+        (sys("joint"), occ(&|p| p.sys == sys("bone") || p.sys == sys("joint") && !hollow(p))),
+        (sys("muscle"), occ(&|p| (p.sys == sys("bone") || p.sys == sys("muscle")) && !hollow(p))),
+        (sys("organ"), occ(&|p| p.sys == sys("organ") && !hollow(p))),
+        (sys("brain"), occ(&|p| p.sys == sys("brain") && !hollow(p) && !p.name.contains("White matter of tel"))),
+        (sys("heart"), occ(&|p| p.sys == sys("heart"))),
+        (sys("skin"), occ(&|p| p.sys == sys("skin"))),
+    ]
+    .into();
+    let rays = if fast { 16 } else { 72 };
+    let dirs: Vec<Vec3> = (0..rays).map(|i| hemi(i, rays)).collect();
+    let boxes: Vec<Bvh> = parts.par_iter().map(|p| Bvh::new(p.lod[1].chunks(3).map(|c| [c[0], c[1], c[2]].map(|i| p.pos[i as usize].into())).collect())).collect();
+    parts.par_iter_mut().zip(&boxes).filter(|(p, _)| !p.tri.is_empty()).for_each(|(p, own)| {
+        let world = ctx.get(&p.sys);
+        let (pos, nrm) = (&p.pos, &p.nrm);
+        let v: Vec<([f32; 2], f32)> = (0..pos.len())
+            .into_par_iter()
+            .map(|i| {
+                let n = nrm[i];
+                let o = Vec3A::from(pos[i] + n * 0.0011);
+                let (u, w) = n.any_orthonormal_pair();
+                let mut a = [0f32; 2];
+                for d in &dirs {
+                    let d = Vec3A::from(u * d.x + w * d.y + n * d.z);
+                    let f = |h: Option<bvh::Hit>, r: f32| h.map_or(1.0, |h| (h.t / r).powi(2).min(1.0));
+                    let s = f(own.nearest(o, d, 0.05), 0.05);
+                    a[1] += s;
+                    a[0] += if s < 0.02 { s } else { world.map_or(s, |b| f(b.nearest(o, d, 0.07), 0.07).min(s)) };
+                }
+                // Local thickness along the inward normal, for bulging and light transmission
+                let q = Vec3A::from(pos[i] - n * 0.0004);
+                let th = own.nearest(q, Vec3A::from(-n), 0.08).map_or(0.004, |h| h.t);
+                ([a[0] / rays as f32, a[1] / rays as f32], th)
+            })
+            .collect();
+        (p.ao, p.thick) = v.into_iter().unzip();
+        let adj = geom::Adj::new(pos.len(), &p.tri);
+        for c in 0..2 {
+            let mut x: Vec<f32> = p.ao.iter().map(|a| a[c]).collect();
+            geom::smooth(&mut x, &adj, 1);
+            for (a, x) in p.ao.iter_mut().zip(x) {
+                a[c] = x;
+            }
+        }
+        geom::smooth(&mut p.thick, &adj, 4);
+    });
+    lap("occlusion");
+
+    // ---- What lies on top of what, and the best angle to see it from ----
+    layering(&mut parts, &ctx[&sys("bone")]);
+    lap("layering");
+
+    flow::solve(&mut parts, &rg);
+    lap("flow graph");
+
+    write(out, &parts, &rg);
+    lap("packed");
+}
+
+fn read_f32(p: &str) -> Vec<f32> {
+    std::fs::read(p).unwrap().chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()
+}
+fn read_u32(p: &str) -> Vec<u32> {
+    std::fs::read(p).unwrap().chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+}
+
+fn swap_side(n: &str) -> String {
+    if let Some(b) = n.strip_suffix(".l") { format!("{b}.r") } else if let Some(b) = n.strip_suffix(".r") { format!("{b}.l") } else { n.into() }
+}
+
+/// BodyParts3D kidneys (CC BY 4.0) replace the non-commercial ones, fitted to the renal bed.
+fn add_kidneys(parts: &mut Vec<Part>, dir: &str) {
+    for (file, side, c, h) in [("kidney_l.obj", "l", Vec3::new(0.062, 1.129, -0.043), 0.112), ("kidney_r.obj", "r", Vec3::new(-0.060, 1.112, -0.040), 0.108)] {
+        let Ok(s) = std::fs::read_to_string(format!("{dir}/{file}")) else {
+            println!("missing {file}");
+            continue;
+        };
+        let mut p = Part { name: "Kidney".into(), side: side.into(), path: vec!["Urinary system".into(), "Visceral systems".into()], sys: sys("organ"), mat: mat::ORGAN, ..Default::default() };
+        for l in s.lines() {
+            let mut w = l.split_whitespace();
+            match w.next() {
+                Some("v") => {
+                    let v: Vec<f32> = w.map(|x| x.parse().unwrap()).collect();
+                    p.pos.push(Vec3::new(v[0], v[2], -v[1]));
+                }
+                Some("f") => {
+                    let f: Vec<u32> = w.map(|x| x.split('/').next().unwrap().parse::<u32>().unwrap() - 1).collect();
+                    for k in 1..f.len() - 1 {
+                        p.tri.push([f[0], f[k], f[k + 1]]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let (lo, hi) = p.pos.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+        let k = h / (hi.y - lo.y);
+        let m = (lo + hi) * 0.5;
+        let flip = if (m.x > 0.0) != (c.x > 0.0) { -1.0 } else { 1.0 };
+        for v in &mut p.pos {
+            *v = (*v - m) * k * Vec3::new(flip, 1.0, 1.0) + c;
+        }
+        p.mask = vec![0.0; p.pos.len()];
+        parts.push(p);
+    }
+}
+
+fn weld(p: &mut Part) {
+    let q = |v: Vec3| ((v.x * 2e5).round() as i32, (v.y * 2e5).round() as i32, (v.z * 2e5).round() as i32);
+    let mut m: HashMap<(i32, i32, i32), u32> = HashMap::with_capacity(p.pos.len());
+    let (mut pos, mut mask, mut cnt) = (vec![], vec![], vec![]);
+    let map: Vec<u32> = (0..p.pos.len())
+        .map(|i| {
+            let id = *m.entry(q(p.pos[i])).or_insert_with(|| {
+                pos.push(p.pos[i]);
+                mask.push(0f32);
+                cnt.push(0f32);
+                pos.len() as u32 - 1
+            });
+            mask[id as usize] += p.mask[i];
+            cnt[id as usize] += 1.0;
+            id
+        })
+        .collect();
+    let mut seen = HashSet::new();
+    p.tri = p
+        .tri
+        .iter()
+        .map(|t| t.map(|i| map[i as usize]))
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
+        .filter(|t| {
+            let mut s = *t;
+            s.sort_unstable();
+            seen.insert(s)
+        })
+        .collect();
+    p.mask = mask.iter().zip(&cnt).map(|(a, b)| a / b).collect();
+    p.pos = pos;
+}
+
+/// Regions cut from one continuous surface (skin, cortex) share normals along their seams.
+fn share_normals(parts: &mut [Part], s: usize) {
+    let q = |v: Vec3| ((v.x * 5e3).round() as i32, (v.y * 5e3).round() as i32, (v.z * 5e3).round() as i32);
+    let mut m: HashMap<(i32, i32, i32), Vec3> = HashMap::new();
+    for p in parts.iter().filter(|p| p.sys == s) {
+        for i in 0..p.pos.len() {
+            *m.entry(q(p.pos[i])).or_default() += p.nrm[i];
+            if p.mirrored && p.pos[i].x.abs() < 4e-4 {
+                *m.entry(q(p.pos[i])).or_default() += p.nrm[i] * Vec3::new(-1.0, 1.0, 1.0);
+            }
+        }
+    }
+    for p in parts.iter_mut().filter(|p| p.sys == s) {
+        for i in 0..p.pos.len() {
+            let n = m[&q(p.pos[i])];
+            if n.length() > 0.2 && n.dot(p.nrm[i]) > 0.0 {
+                p.nrm[i] = n.normalize();
+            }
+        }
+    }
+}
+
+type Field = (Vec<f32>, Vec<Vec2>, Vec<u32>, Vec<[u32; 3]>, f32, [Vec<usize>; 2]);
+
+fn muscle_field(p: &Part, patches: &[(String, bool, String, Bvh)], rg: &rig::Rig, jb: &[Bvh]) -> Field {
+    let side = if p.side.is_empty() { "" } else { &p.side };
+    let alias = classify::patch_alias(&p.name);
+    let mine: Vec<&(String, bool, String, Bvh)> = patches
+        .iter()
+        .filter(|q| (q.0 == p.name || alias.contains(&q.0.as_str())) && (side.is_empty() || !q.2.ends_with(".l") && !q.2.ends_with(".r") || q.2.ends_with(&format!(".{side}"))))
+        .collect();
+    let adj = geom::Adj::new(p.pos.len(), &p.tri);
+    let (comp, nc) = geom::components(&adj);
+    let mut ends = [HashSet::new(), HashSet::new()];
+    let near: Vec<[f32; 2]> = (0..p.pos.len())
+        .map(|i| {
+            let mut d = [0.03f32; 2];
+            for q in &mine {
+                let k = !q.1 as usize;
+                d[k] = d[k].min(q.3.distance(p.pos[i].into(), d[k]));
+            }
+            d
+        })
+        .collect();
+    let joint_of = |b: &str| -> Option<usize> {
+        let (n, s) = b.rsplit_once('.').filter(|x| x.1.len() == 1).unwrap_or((b, ""));
+        let j = rig::bone_joint(n, s).or_else(|| rig::cartilage_rib(n).map(|r| format!("rib{r}.{s}")))?;
+        rg.idx.get(&j).copied()
+    };
+    for q in &mine {
+        if let Some(j) = joint_of(&q.2) {
+            // Midline bones list both sides; only count patches this muscle actually reaches.
+            if p.pos.iter().step_by(3).any(|v| q.3.distance((*v).into(), 0.006) < 0.006) {
+                ends[!q.1 as usize].insert(j);
+            }
+        }
+    }
+    let nv = p.pos.len();
+    let mut t = vec![0f32; nv];
+    let mut len = 0f32;
+    let mut corner = vec![[Vec2::ZERO; 3]; p.tri.len()];
+    for c in 0..nc as u32 {
+        let vs: Vec<u32> = (0..nv as u32).filter(|&i| comp[i as usize] == c).collect();
+        if vs.len() < 8 {
+            continue;
+        }
+        let pick = |k: usize| -> Vec<u32> {
+            for r in [0.0025f32, 0.005, 0.009] {
+                let s: Vec<u32> = vs.iter().copied().filter(|&i| near[i as usize][k] < r && near[i as usize][k] <= near[i as usize][1 - k]).collect();
+                if s.len() >= 4.max(vs.len() / 400) {
+                    return s;
+                }
+            }
+            vec![]
+        };
+        let (mut s0, mut s1) = (pick(0), pick(1));
+        if s0.is_empty() || s1.is_empty() {
+            // No patch: use the two geodesic extremes, or the point farthest from the known end.
+            let far = |src: &[u32]| {
+                let d = geom::dijkstra(&p.pos, &adj, src);
+                let m = vs.iter().map(|&i| d[i as usize]).filter(|v| *v < 1e3).fold(0.0, f32::max);
+                let v: Vec<u32> = vs.iter().copied().filter(|&i| d[i as usize] < 1e3 && d[i as usize] > m * 0.95).collect();
+                v
+            };
+            match (s0.is_empty(), s1.is_empty()) {
+                (false, true) => s1 = far(&s0),
+                (true, false) => s0 = far(&s1),
+                _ => {
+                    let a = far(&vs[..1]);
+                    let b = far(&a[..1]);
+                    // Convention: the origin is the end nearer the trunk's core.
+                    let core = |s: &[u32]| {
+                        let m = s.iter().map(|&i| p.pos[i as usize]).sum::<Vec3>() / s.len() as f32;
+                        m.x.abs() + (m.y - 1.1).abs()
+                    };
+                    let a = far(&b[..1]);
+                    if core(&a) <= core(&b) { (s0, s1) = (a, b) } else { (s0, s1) = (b, a) }
+                }
+            }
+        }
+        let set: HashSet<u32> = s1.iter().copied().collect();
+        s0.retain(|i| !set.contains(i));
+        if s0.is_empty() || s1.is_empty() {
+            continue;
+        }
+        let tri: Vec<(usize, [u32; 3])> = p.tri.iter().enumerate().filter(|(_, t)| comp[t[0] as usize] == c).map(|(i, t)| (i, *t)).collect();
+        let mut local = HashMap::new();
+        for (i, &v) in vs.iter().enumerate() {
+            local.insert(v, i as u32);
+        }
+        let lp: Vec<Vec3> = vs.iter().map(|&i| p.pos[i as usize]).collect();
+        let lt: Vec<[u32; 3]> = tri.iter().map(|(_, t)| t.map(|i| local[&i])).collect();
+        let la = geom::Adj::new(lp.len(), &lt);
+        let m = |s: &[u32]| s.iter().map(|i| local[i]).collect::<Vec<_>>();
+        let f = geom::fibre(&lp, &lt, &la, &m(&s0), &m(&s1), Vec2::new(0.016, 0.055));
+        for (i, &v) in vs.iter().enumerate() {
+            t[v as usize] = f.t[i];
+        }
+        for (k, (i, _)) in tri.iter().enumerate() {
+            corner[*i] = f.corner[k];
+        }
+        len = len.max(f.length);
+        // Fill in bones for ends that had no patch
+        for (k, s) in [(0, &s0), (1, &s1)] {
+            if ends[k].is_empty() || nc > 1 && mine.is_empty() {
+                for &i in s.iter().step_by((s.len() / 24).max(1)) {
+                    let q: Vec3A = p.pos[i as usize].into();
+                    let b = (0..jb.len()).map(|j| (jb[j].distance(q, 0.05), j)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+                    if b.0 < 0.02 {
+                        ends[k].insert(b.1);
+                    }
+                }
+            }
+        }
+    }
+    // Split vertices only along the cut where the across-fibre coordinate jumps.
+    let mut low = vec![f32::MAX; nc.max(1)];
+    for (t, c) in p.tri.iter().zip(&corner) {
+        let k = comp[t[0] as usize] as usize;
+        low[k] = c.iter().map(|q| q.x).fold(low[k], f32::min);
+    }
+    let mut ids: HashMap<(u32, i32), u32> = HashMap::new();
+    let (mut uv, mut src) = (vec![], vec![]);
+    let tri = p
+        .tri
+        .iter()
+        .zip(&corner)
+        .map(|(t, c)| {
+            let base = low[comp[t[0] as usize] as usize].floor();
+            std::array::from_fn(|k| {
+                let u = Vec2::new(c[k].x - base, c[k].y);
+                *ids.entry((t[k], (u.x * 8.0).round() as i32)).or_insert_with(|| {
+                    uv.push(u);
+                    src.push(t[k]);
+                    uv.len() as u32 - 1
+                })
+            })
+        })
+        .collect();
+    let t = src.iter().map(|&s| t[s as usize]).collect();
+    let e = ends.map(|s| {
+        let mut v: Vec<usize> = s.into_iter().collect();
+        v.sort_unstable();
+        v
+    });
+    (t, uv, src, tri, len, e)
+}
+
+fn idw(ds: &[(usize, f32)], p: f32) -> Vec<(usize, f32)> {
+    let mut v: Vec<(usize, f32)> = ds.iter().map(|&(j, d)| (j, 1.0 / (d * d + 2.0e-6).powf(p * 0.5))).collect();
+    let s: f32 = v.iter().map(|x| x.1).sum();
+    v.iter_mut().for_each(|x| x.1 /= s);
+    v
+}
+
+pub fn top4(mut v: Vec<(usize, f32)>) -> Skin {
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    v.truncate(4);
+    let s: f32 = v.iter().map(|x| x.1).sum::<f32>().max(1e-9);
+    let mut k = Skin::default();
+    for (i, (j, w)) in v.into_iter().enumerate() {
+        k.j[i] = j as u8;
+        k.w[i] = w / s;
+    }
+    k
+}
+
+/// Joints able to move a point, judged by distance and anatomical neighbourhood.
+fn auto(q: Vec3, side: &str, rg: &rig::Rig, jb: &[Bvh]) -> Vec<(usize, f32)> {
+    let mut ds: Vec<(usize, f32)> = (0..jb.len())
+        .filter(|&j| {
+            let n = &rg.joints[j].name;
+            // A point well to one side is never carried by the opposite limb.
+            n != "diaphragm" && !(q.x > 0.012 && n.ends_with(".r") && classify::zone(n).1 > 0) && !(q.x < -0.012 && n.ends_with(".l") && classify::zone(n).1 > 0)
+        })
+        .map(|j| (j, jb[j].bound(q.into())))
+        .filter(|x| x.1 < 0.30)
+        .collect();
+    let _ = side;
+    // Exact distances only for joints whose bounding box is close enough to matter
+    ds.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut lim = 0.30f32;
+    for x in &mut ds {
+        if x.1 > lim {
+            x.1 = f32::MAX;
+            continue;
+        }
+        x.1 = jb[x.0].distance(q.into(), lim);
+        lim = lim.min(x.1 * 4.0 + 0.031);
+    }
+    ds.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let (j0, d0) = ds[0];
+    let n0 = &rg.joints[j0].name;
+    ds.retain(|&(j, d)| d < d0 * 4.0 + 0.03 && classify::compatible(n0, &rg.joints[j].name));
+    ds
+}
+
+fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
+    let k = SYS[p.sys];
+    if k == "patch" {
+        let (n, s) = p.bone.rsplit_once('.').filter(|x| x.1.len() == 1).unwrap_or((&p.bone, ""));
+        let j = rig::bone_joint(n, s).or_else(|| rig::cartilage_rib(n).map(|r| format!("rib{r}.{s}"))).unwrap();
+        p.skin = vec![top4(vec![(rg.idx[&j], 1.0)]); p.pos.len()];
+        return;
+    }
+    if !p.lines.is_empty() {
+        let head = matches!(k, "nerve" | "artery" | "vein") && p.lines.iter().flatten().all(|q| q.p.y > 1.62);
+        for l in &mut p.lines {
+            let mut w: Vec<Vec<(usize, f32)>> = l.iter().map(|q| if head { vec![(rg.idx["skull"], 1.0)] } else { idw(&auto(q.p, &p.side, rg, jb), 3.0) }).collect();
+            for _ in 0..3 {
+                let old = w.clone();
+                for i in 0..w.len() {
+                    let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+                    for (o, f) in [(i.saturating_sub(1), 0.25), (i, 0.5), ((i + 1).min(old.len() - 1), 0.25)] {
+                        for &(j, x) in &old[o] {
+                            *m.entry(j).or_default() += x * f;
+                        }
+                    }
+                    w[i] = m.into_iter().collect();
+                }
+            }
+            for (q, w) in l.iter_mut().zip(w) {
+                q.skin = top4(w);
+            }
+        }
+        return;
+    }
+    let b = classify::bind(k, &p.name, &p.side, &p.path, rg);
+    let dist = |q: Vec3, js: &[usize]| js.iter().map(|&j| (j, jb[j].distance(q.into(), 0.4))).collect::<Vec<_>>();
+    let mut iters = 4;
+    let w: Vec<Vec<(usize, f32)>> = match b {
+        Bind::Rigid(j) => {
+            p.skin = vec![top4(vec![(j, 1.0)]); p.pos.len()];
+            return;
+        }
+        Bind::Near(js) => {
+            let mut js: Vec<usize> = if js.is_empty() {
+                let mut s: HashSet<usize> = p.ends.iter().flatten().copied().collect();
+                // Bones bridged between origin and insertion, e.g. the femur under the hamstrings
+                for &a in &p.ends[0] {
+                    for &b in &p.ends[1] {
+                        s.extend(chain(rg, a, b).into_iter().filter(|&j| classify::zone(&rg.joints[j].name).1 >= 2));
+                    }
+                }
+                s.into_iter().collect()
+            } else {
+                js
+            };
+            js.sort_unstable();
+            if js.is_empty() {
+                p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect()
+            } else {
+                p.pos.iter().map(|q| idw(&dist(*q, &js), 3.0)).collect()
+            }
+        }
+        Bind::Span => {
+            let (o, e) = (&p.ends[0], &p.ends[1]);
+            if o.is_empty() || e.is_empty() {
+                println!("  span without ends: {}", p.name);
+                p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect()
+            } else {
+                p.pos
+                    .iter()
+                    .zip(t)
+                    .map(|(q, &t)| {
+                        let s = t * t * (3.0 - 2.0 * t);
+                        let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+                        for (js, f) in [(o, 1.0 - s), (e, s)] {
+                            for (j, x) in idw(&dist(*q, js), 3.0) {
+                                *m.entry(j).or_default() += x * f;
+                            }
+                        }
+                        m.into_iter().collect()
+                    })
+                    .collect()
+            }
+        }
+        Bind::Diaphragm => {
+            let dj = rg.idx["diaphragm"];
+            let mut js: Vec<usize> = (7..=12).flat_map(|i| [rg.idx[&format!("rib{i}.l")], rg.idx[&format!("rib{i}.r")]]).collect();
+            js.extend(["sternum", "L1", "L2", "L3", "T12"].map(|n| rg.idx[n]));
+            iters = 12;
+            p.pos
+                .iter()
+                .map(|q| {
+                    let mut w = idw(&dist(*q, &js), 3.0);
+                    let near = dist(*q, &js).iter().map(|x| x.1).fold(1.0, f32::min);
+                    let f = ((near - 0.004) / 0.03).clamp(0.0, 1.0);
+                    w.iter_mut().for_each(|x| x.1 *= 1.0 - f);
+                    w.push((dj, f));
+                    w
+                })
+                .collect()
+        }
+        Bind::Auto => p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect(),
+    };
+    // Smooth over the surface so neighbouring vertices never tear apart
+    let mut js: Vec<usize> = w.iter().flatten().map(|x| x.0).collect();
+    js.sort_unstable();
+    js.dedup();
+    let n = js.len();
+    let mut m = vec![0f32; p.pos.len() * n];
+    for (i, w) in w.iter().enumerate() {
+        for &(j, x) in w {
+            m[i * n + js.binary_search(&j).unwrap()] += x;
+        }
+    }
+    let q = |v: Vec3| ((v.x * 1e5).round() as i32, (v.y * 1e5).round() as i32, (v.z * 1e5).round() as i32);
+    let mut rep: HashMap<(i32, i32, i32), u32> = HashMap::new();
+    let id: Vec<u32> = (0..p.pos.len()).map(|i| *rep.entry(q(p.pos[i])).or_insert(i as u32)).collect();
+    let tri: Vec<[u32; 3]> = p.tri.iter().map(|t| t.map(|i| id[i as usize])).collect();
+    let adj = geom::Adj::new(p.pos.len(), &tri);
+    for _ in 0..iters {
+        let old = m.clone();
+        for i in 0..p.pos.len() {
+            let nb = adj.of(i);
+            if nb.is_empty() {
+                continue;
+            }
+            for c in 0..n {
+                let a = nb.iter().map(|&j| old[j as usize * n + c]).sum::<f32>() / nb.len() as f32;
+                m[i * n + c] = 0.5 * old[i * n + c] + 0.5 * a;
+            }
+        }
+    }
+    p.skin = (0..p.pos.len()).map(|i| top4(js.iter().enumerate().map(|(c, &j)| (j, m[id[i] as usize * n + c])).collect())).collect();
+}
+
+fn chain(rg: &rig::Rig, a: usize, b: usize) -> Vec<usize> {
+    let up = |mut j: usize| {
+        let mut v = vec![j];
+        while rg.joints[j].parent >= 0 {
+            j = rg.joints[j].parent as usize;
+            v.push(j);
+        }
+        v
+    };
+    let (x, y) = (up(a), up(b));
+    let common = x.iter().find(|j| y.contains(j)).copied().unwrap();
+    x.iter().take_while(|&&j| j != common).chain(y.iter().take_while(|&&j| j != common)).chain([&common]).copied().collect()
+}
+
+/// Belly centreline as 13 stations from origin to insertion, each carrying skin weights,
+/// so the runtime can measure the muscle's real length in any pose.
+fn centreline(p: &mut Part, t: &[f32]) {
+    if t.is_empty() || p.mat != mat::MUSCLE {
+        return;
+    }
+    const N: usize = 13;
+    let mut acc = vec![(Vec3::ZERO, 0f32, BTreeMap::<usize, f32>::new()); N];
+    for i in 0..p.pos.len() {
+        let x = t[i] * (N - 1) as f32;
+        let a = (x.floor() as usize).min(N - 2);
+        for (k, f) in [(a, 1.0 - (x - a as f32)), (a + 1, x - a as f32)] {
+            let f = f.max(0.0).powi(2);
+            acc[k].0 += p.pos[i] * f;
+            acc[k].1 += f;
+            for c in 0..4 {
+                *acc[k].2.entry(p.skin[i].j[c] as usize).or_default() += p.skin[i].w[c] * f;
+            }
+        }
+    }
+    p.centre = acc.into_iter().filter(|a| a.1 > 1e-4).map(|(s, w, m)| (s / w, top4(m.into_iter().collect()))).collect();
+}
+
+fn lods(p: &mut Part) {
+    let idx: Vec<u32> = p.tri.iter().flatten().copied().collect();
+    let pos: Vec<[f32; 3]> = p.pos.iter().map(|v| v.to_array()).collect();
+    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
+    let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
+    let uv = !p.uv.is_empty();
+    let mut attr = vec![];
+    for i in 0..p.pos.len() {
+        attr.extend(p.nrm[i].to_array());
+        attr.push(p.mask[i]);
+        attr.extend(if uv { p.uv[i].to_array() } else { [0.0; 2] });
+    }
+    let lock = vec![false; p.pos.len()];
+    let mut opt = meshopt::SimplifyOptions::ErrorAbsolute;
+    if p.sys == sys("skin") || p.sys == sys("brain") {
+        opt |= meshopt::SimplifyOptions::LockBorder;
+    }
+    let mut prev = idx;
+    for l in 0..3 {
+        let e = LOD_ERR[l] * if p.sys == sys("patch") { 0.7 } else { 1.0 };
+        let nw = [0.00004, 0.0003, 0.0009][l];
+        let w = [nw, nw, nw, nw * 1.2, nw * 0.12, nw * 0.12];
+        let out = meshopt::simplify_with_attributes_and_locks(&prev, &va, &attr, &w, 24, &lock, 0, e, opt, None);
+        let out = if out.len() < 36 { prev.clone() } else { out };
+        p.lod[l] = meshopt::optimize_vertex_cache(&out, p.pos.len());
+        prev = out;
+    }
+}
+
+fn hemi(i: usize, n: usize) -> Vec3 {
+    let u = (i as f32 + 0.5) / n as f32;
+    let a = i as f32 * 2.399_963_2;
+    let r = u.sqrt();
+    Vec3::new(r * a.cos(), r * a.sin(), (1.0 - u).sqrt())
+}
+
+/// For each muscle: which muscles lie between it and the skin (`over`), how many on
+/// average (`cover`), and a view direction from which it is most exposed.
+fn layering(parts: &mut [Part], bones: &Bvh) {
+    let mx = Vec3::new(-1.0, 1.0, 1.0);
+    let mut skin = vec![];
+    let mut all = vec![];
+    let mut own = vec![];
+    for (i, p) in parts.iter().enumerate() {
+        let push = |out: &mut Vec<[Vec3A; 3]>| {
+            for c in p.lod[2].chunks(3) {
+                let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]);
+                out.push(q.map(|v| v.into()));
+                if p.mirrored {
+                    out.push(q.map(|v| (v * mx).into()));
+                }
+            }
+        };
+        if p.sys == sys("skin") {
+            push(&mut skin);
+        } else if p.sys == sys("muscle") {
+            push(&mut all);
+            own.resize(all.len(), i);
+        }
+    }
+    let (skin, all) = (Bvh::new(skin), Bvh::new(all));
+    let res: Vec<(f32, Vec<(usize, f32)>, [f32; 3])> = parts
+        .par_iter()
+        .enumerate()
+        .map(|(me, p)| {
+            if p.pos.is_empty() {
+                return (0.0, vec![], [0.0, 0.0, 1.0]);
+            }
+            let step = (p.pos.len() / 400).max(1);
+            let pts: Vec<(Vec3, Vec3)> = (0..p.pos.len()).step_by(step).map(|i| (p.pos[i], p.nrm[i])).collect();
+            let mut hits: BTreeMap<usize, f32> = BTreeMap::new();
+            let mut n = 0f32;
+            let mut buf = vec![];
+            if matches!(SYS[p.sys], "muscle" | "bone" | "joint") {
+                for (q, nn) in &pts {
+                    let (d, at) = skin.closest_point((*q).into(), 0.3);
+                    let dir = (Vec3::from(at) - *q).normalize_or(*nn);
+                    if dir.dot(*nn) < 0.15 {
+                        continue;
+                    }
+                    n += 1.0;
+                    all.crossings((*q + *nn * 0.0008).into(), dir.into(), d, &mut buf);
+                    let mut s: Vec<usize> = buf.iter().map(|&t| own[t as usize]).filter(|&o| o != me).collect();
+                    s.sort_unstable();
+                    s.dedup();
+                    for o in s {
+                        *hits.entry(o).or_default() += 1.0;
+                    }
+                }
+            }
+            let mut over: Vec<(usize, f32)> = hits.into_iter().map(|(o, c)| (o, c / n.max(1.0))).filter(|x| x.1 > 0.08).collect();
+            over.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let cover = over.iter().map(|x| x.1).sum();
+            let mut best = (f32::MIN, Vec3::Z);
+            for a in 0..32 {
+                for el in [-8f32, 8.0, 24.0] {
+                    let (a, el) = (a as f32 / 32.0 * std::f32::consts::TAU, el.to_radians());
+                    let d = Vec3::new(a.sin() * el.cos(), el.sin(), a.cos() * el.cos());
+                    let mut s = 0.0;
+                    for (q, nn) in &pts {
+                        let c = nn.dot(d);
+                        if c > 0.0 && !bones.occluded((*q + *nn * 0.002).into(), d.into(), 0.4) {
+                            s += c;
+                        }
+                    }
+                    // Prefer calm, near-frontal or near-dorsal angles when it costs little
+                    let s = s * (1.0 + 0.06 * a.cos().abs() - 0.05 * (el.to_degrees() - 8.0).abs() / 16.0);
+                    if s > best.0 {
+                        best = (s, d);
+                    }
+                }
+            }
+            (cover, over.into_iter().take(8).collect(), best.1.to_array())
+        })
+        .collect();
+    for (p, r) in parts.iter_mut().zip(res) {
+        (p.cover, p.over, p.view) = r;
+    }
+}
+
+fn oct(n: Vec3) -> [i16; 2] {
+    let s = n.x.abs() + n.y.abs() + n.z.abs();
+    let mut p = Vec2::new(n.x, n.y) / s;
+    if n.z < 0.0 {
+        p = Vec2::new((1.0 - p.y.abs()) * if p.x >= 0.0 { 1.0 } else { -1.0 }, (1.0 - p.x.abs()) * if p.y >= 0.0 { 1.0 } else { -1.0 });
+    }
+    [(p.x * 32767.0).round() as i16, (p.y * 32767.0).round() as i16]
+}
+
+fn w8(w: [f32; 4]) -> [u8; 4] {
+    let mut q = w.map(|x| (x * 255.0).round() as i32);
+    q[0] += 255 - q.iter().sum::<i32>();
+    q.map(|x| x.clamp(0, 255) as u8)
+}
+
+fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
+    std::fs::create_dir_all(out).unwrap();
+    let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+    for p in parts {
+        for v in p.pos.iter().chain(p.lines.iter().flatten().map(|q| &q.p)) {
+            lo = lo.min(*v);
+            hi = hi.max(*v);
+        }
+    }
+    hi.x = hi.x.max(-lo.x) + 0.002;
+    lo.x = -hi.x;
+    let ext = hi - lo;
+    let qp = |v: Vec3| ((v - lo) / ext * 65535.0).round().clamp(Vec3::ZERO, Vec3::splat(65535.0)).to_array().map(|x| x as u16);
+
+    // Stable part ids: left/midline first, client-side mirrors appended.
+    let nl = parts.len();
+    let mut mirror_id = vec![-1i32; nl];
+    let mut next = nl as i32;
+    for (i, p) in parts.iter().enumerate() {
+        if p.mirrored {
+            mirror_id[i] = next;
+            next += 1;
+        }
+    }
+    let gz = |b: &[u8]| {
+        use std::io::Write;
+        let mut e = flate2::write::GzEncoder::new(vec![], flate2::Compression::best());
+        e.write_all(b).unwrap();
+        e.finish().unwrap()
+    };
+    let mut man_sys = vec![];
+    let mut ranges: Vec<[[usize; 2]; 3]> = vec![[[0; 2]; 3]; nl];
+    let mut vr: Vec<[[usize; 2]; 3]> = vec![[[0; 2]; 3]; nl];
+    let mut total = [0usize; 3];
+    for s in 0..SYS.len() {
+        let ids: Vec<usize> = (0..nl).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty()).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        // new vertex order per part: coarse level first
+        let order: Vec<(Vec<u32>, [usize; 4])> = ids
+            .par_iter()
+            .map(|&i| {
+                let p = &parts[i];
+                let mut seen = vec![false; p.pos.len()];
+                let mut o = vec![];
+                let mut cut = [0; 4];
+                for (k, l) in [2usize, 1, 0].into_iter().enumerate() {
+                    for &v in &p.lod[l] {
+                        if !seen[v as usize] {
+                            seen[v as usize] = true;
+                            o.push(v);
+                        }
+                    }
+                    cut[k + 1] = o.len();
+                }
+                (o, cut)
+            })
+            .collect();
+        let mut remap: Vec<Vec<u32>> = ids.iter().map(|&i| vec![u32::MAX; parts[i].pos.len()]).collect();
+        let mut base = 0usize;
+        let mut levels = vec![];
+        for k in 0..3 {
+            let l = 2 - k;
+            let (mut a, mut b, mut c, mut d): (Vec<[u16; 4]>, Vec<[u8; 8]>, Vec<[u16; 4]>, Vec<[u8; 4]>) = Default::default();
+            for (n, &i) in ids.iter().enumerate() {
+                let p = &parts[i];
+                let (o, cut) = &order[n];
+                vr[i][k] = [base + a.len(), cut[k + 1] - cut[k]];
+                for &v in &o[cut[k]..cut[k + 1]] {
+                    let v = v as usize;
+                    remap[n][v] = (base + a.len()) as u32;
+                    let q = qp(p.pos[v]);
+                    a.push([q[0], q[1], q[2], i as u16]);
+                    let sk = p.skin[v];
+                    let w = w8(sk.w);
+                    b.push([sk.j[0], sk.j[1], sk.j[2], sk.j[3], w[0], w[1], w[2], w[3]]);
+                    let nn = oct(p.nrm[v]);
+                    let uv = if p.uv.is_empty() { [0; 2] } else { p.uv[v].to_array().map(|x| (x * 1024.0).round().clamp(0.0, 65535.0) as u16) };
+                    c.push([nn[0] as u16, nn[1] as u16, uv[0], uv[1]]);
+                    let un = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    d.push([un(p.ao[v][0]), un(p.ao[v][1]), un(p.mask[v]), un(p.thick[v] / 0.05)]);
+                }
+            }
+            let mut ix = vec![];
+            for (n, &i) in ids.iter().enumerate() {
+                let start = ix.len();
+                ix.extend(parts[i].lod[l].iter().map(|&v| remap[n][v as usize]));
+                ranges[i][l] = [start, ix.len() - start];
+            }
+            let nv = a.len();
+            base += nv;
+            let enc = [
+                meshopt::encode_vertex_buffer(&a).unwrap(),
+                meshopt::encode_vertex_buffer(&b).unwrap(),
+                meshopt::encode_vertex_buffer(&c).unwrap(),
+                meshopt::encode_vertex_buffer(&d).unwrap(),
+                meshopt::encode_index_buffer(&ix, base).unwrap(),
+            ];
+            let bytes: Vec<u8> = enc.concat();
+            let z = gz(&bytes);
+            let file = format!("{}.{}.bin", SYS[s], l);
+            std::fs::write(format!("{out}/{file}"), &z).unwrap();
+            total[l] += z.len();
+            levels.push(json!({"file": file, "bytes": z.len(), "verts": nv, "indices": ix.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>()}));
+        }
+        println!("{:8} parts {:5}  verts {:?}  tris {:?}  kB {:?}", SYS[s], ids.len(), levels.iter().map(|l| l["verts"].as_u64().unwrap()).collect::<Vec<_>>(), levels.iter().map(|l| l["indices"].as_u64().unwrap() / 3).collect::<Vec<_>>(), levels.iter().map(|l| l["bytes"].as_u64().unwrap() / 1000).collect::<Vec<_>>());
+        man_sys.push(json!({"key": SYS[s], "levels": levels}));
+    }
+
+    // ---- Centrelines ----
+    let (mut a, mut b): (Vec<[u16; 4]>, Vec<[u8; 8]>) = Default::default();
+    let mut tau: Vec<[u16; 2]> = vec![];
+    let mut up: Vec<u32> = vec![];
+    let mut lines = vec![];
+    let (tmax, rmax) = parts.iter().flat_map(|p| p.lines.iter().flatten()).fold((0f32, 0f32), |m, q| (m.0.max(q.tau), m.1.max(q.r)));
+    for (i, p) in parts.iter().enumerate() {
+        for l in &p.lines {
+            lines.push(json!([i, a.len(), l.len()]));
+            for q in l {
+                let v = qp(q.p);
+                a.push([v[0], v[1], v[2], (q.r / rmax * 65535.0) as u16]);
+                let w = w8(q.skin.w);
+                b.push([q.skin.j[0], q.skin.j[1], q.skin.j[2], q.skin.j[3], w[0], w[1], w[2], w[3]]);
+                tau.push([(q.tau / tmax * 65535.0) as u16, 0]);
+                up.push(if q.up < 0 { 0 } else { (a.len() as i32 - 1 - q.up) as u32 });
+            }
+        }
+    }
+    let enc = [meshopt::encode_vertex_buffer(&a).unwrap(), meshopt::encode_vertex_buffer(&b).unwrap(), meshopt::encode_vertex_buffer(&tau).unwrap(), meshopt::encode_vertex_buffer(&up).unwrap()];
+    let z = gz(&enc.concat());
+    std::fs::write(format!("{out}/lines.bin"), &z).unwrap();
+    println!("centrelines {} points, {} kB", a.len(), z.len() / 1000);
+
+    // ---- Manifest ----
+    let mut groups: Vec<Vec<String>> = vec![];
+    let mut gi: HashMap<Vec<String>, usize> = HashMap::new();
+    let r4 = |x: f32| (x * 1e4).round() / 1e4;
+    let r3 = |x: f32| (x * 1e3).round() / 1e3;
+    let v3 = |v: Vec3| json!([r4(v.x), r4(v.y), r4(v.z)]);
+    let ps: Vec<Value> = parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let g = *gi.entry(p.path.clone()).or_insert_with(|| {
+                groups.push(p.path.clone());
+                groups.len() - 1
+            });
+            let (mut l, mut h) = (Vec3::MAX, Vec3::MIN);
+            for v in p.pos.iter().chain(p.lines.iter().flatten().map(|q| &q.p)) {
+                l = l.min(*v);
+                h = h.max(*v);
+            }
+            let mut o = json!({"n": p.name, "s": SYS[p.sys], "m": p.mat, "g": g, "c": v3((l + h) * 0.5), "h": v3((h - l) * 0.5)});
+            if !p.side.is_empty() {
+                o["d"] = json!(p.side);
+            }
+            if p.mirrored {
+                o["x"] = json!(mirror_id[i]);
+            }
+            if !p.tri.is_empty() {
+                o["r"] = json!(ranges[i]);
+                o["vr"] = json!(vr[i]);
+                o["v"] = json!(p.view.map(r3));
+            }
+            if !p.lines.is_empty() {
+                o["f"] = json!(if ["artery", "vein", "nerve"].contains(&SYS[p.sys]) { flow::group(p) as i32 } else { -1 });
+            }
+            if p.cover > 0.0 {
+                o["k"] = json!(r3(p.cover));
+                o["o"] = json!(p.over.iter().map(|x| json!([x.0, r3(x.1)])).collect::<Vec<_>>());
+            }
+            if p.sys == sys("patch") {
+                o["p"] = json!(p.patch);
+                o["b"] = json!(p.bone);
+            }
+            if p.mat == mat::MUSCLE && !p.centre.is_empty() {
+                o["e"] = json!(p.ends);
+                o["l"] = json!(r4(p.length));
+                o["q"] = json!(p.centre.iter().map(|(c, s)| json!([r4(c.x), r4(c.y), r4(c.z), s.j, s.w.map(r3)])).collect::<Vec<_>>());
+            }
+            o
+        })
+        .collect();
+    let m = json!({
+        "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
+        "joints": rg.joints, "dofs": rg.dofs,
+        "lines": {"file": "lines.bin", "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
+        "lodError": LOD_ERR,
+    });
+    let s = serde_json::to_vec(&m).unwrap();
+    std::fs::write(format!("{out}/atlas.json"), &s).unwrap();
+    println!("manifest {} kB ({} gz) | packs kB by level fine..coarse {:?}", s.len() / 1000, gz(&s).len() / 1000, total.map(|t| t / 1000));
+}

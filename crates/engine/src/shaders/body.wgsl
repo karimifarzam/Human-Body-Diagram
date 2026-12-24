@@ -1,0 +1,277 @@
+// Every solid structure: skinning, muscle bulge, tissue materials, shadow, ghost and pulse passes.
+override MIRROR: f32 = 0.0;
+override JOINTS: u32 = 160u;
+
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var<uniform> J: array<vec4f, 640>;
+@group(0) @binding(2) var parts: texture_2d<f32>;
+@group(0) @binding(3) var rep: sampler;
+@group(0) @binding(4) var fibre: texture_2d<f32>;
+@group(0) @binding(5) var cloud: texture_3d<f32>;
+@group(0) @binding(6) var cells: texture_3d<f32>;
+@group(1) @binding(0) var<uniform> tile: vec4u;
+@group(2) @binding(0) var scene_z: texture_2d<f32>;
+
+struct In {
+  @location(0) pos: vec4u,
+  @location(1) joints: vec4u,
+  @location(2) weights: vec4f,
+  @location(3) nrm: vec2f,
+  @location(4) uv: vec2u,
+  @location(5) aux: vec4f,
+}
+
+struct Body {
+  @builtin(position) @invariant clip: vec4f,
+  @location(0) wpos: vec3f,
+  @location(1) rest: vec3f,
+  @location(2) n: vec3f,
+  @location(3) uv: vec2f,
+  @location(4) aux: vec4f,
+  @location(5) @interpolate(flat) id: u32,
+}
+
+fn part(i: u32, k: u32) -> vec4f {
+  return textureLoad(parts, vec2u((i & 255u) * 4u + k, i >> 8u), 0);
+}
+
+struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32 }
+
+fn pose(v: In) -> Posed {
+  var p = F.lo.xyz + vec3f(v.pos.xyz) / 65535.0 * F.ext.xyz;
+  var n = oct_decode(v.nrm);
+  let rest = p;
+  var id = v.pos.w;
+  let own = part(id, 3u);
+  if (MIRROR > 0.5) { id = u32(own.x); }
+  let d = part(id, 2u);
+  // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
+  p += n * (d.x * v.aux.w * 0.05 * (1.0 - v.aux.z));
+  // Beating heart, breathing lungs
+  p = own.yzw + (p - own.yzw) * d.y;
+  if (MIRROR > 0.5) { p.x = -p.x; n.x = -n.x; }
+
+  let o = select(0u, JOINTS, MIRROR > 0.5);
+  let j = (v.joints + o) * 2u;
+  let q0 = J[j.x];
+  var q = q0 * v.weights.x;
+  var t = J[j.x + 1u] * v.weights.x;
+  if (v.weights.y > 0.0) { let a = J[j.y]; let w = v.weights.y * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.y + 1u] * w; }
+  if (v.weights.z > 0.0) { let a = J[j.z]; let w = v.weights.z * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.z + 1u] * w; }
+  if (v.weights.w > 0.0) { let a = J[j.w]; let w = v.weights.w * select(-1.0, 1.0, dot(a, q0) >= 0.0); q += a * w; t += J[j.w + 1u] * w; }
+  let l = 1.0 / length(q);
+  q *= l; t *= l;
+  p += 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));
+  n += 2.0 * cross(q.xyz, cross(q.xyz, n) + q.w * n);
+  return Posed(p, n, rest, id);
+}
+
+@vertex fn vs(v: In) -> Body {
+  let s = pose(v);
+  var o: Body;
+  o.clip = F.vp * vec4f(s.p, 1.0);
+  o.wpos = s.p;
+  o.rest = s.rest;
+  o.n = s.n;
+  o.uv = vec2f(v.uv) / 1024.0;
+  o.aux = v.aux;
+  o.id = s.id;
+  return o;
+}
+
+@vertex fn vs_shadow(v: In) -> @builtin(position) vec4f {
+  return F.lvp[tile.x] * vec4f(pose(v).p, 1.0);
+}
+
+struct G {
+  @location(0) albedo: vec4f,   // sqrt colour, roughness
+  @location(1) nrm: vec4f,      // octahedral normal, occlusion, translucency
+  @location(2) z: f32,
+  @location(3) id: u32,
+}
+
+fn grad_u(p: vec3f, u: f32, n: vec3f) -> vec3f {
+  let px = dpdx(p); let py = dpdy(p);
+  let a = cross(py, n); let b = cross(n, px);
+  let det = dot(px, a);
+  return (a * dpdx(u) + b * dpdy(u)) * sign(det) / max(abs(det), 1e-14);
+}
+
+struct Surf { c: vec3f, rough: f32, n: vec3f, sss: f32 }
+
+fn bump(n: vec3f, g: vec3f, k: f32) -> vec3f {
+  let d = (g - 0.5) * k;
+  return normalize(n - (d - n * dot(d, n)));
+}
+
+fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
+  var s = Surf(base, 0.5, n0, 0.5);
+  let mask = v.aux.z;
+  let ca = textureSample(cloud, rep, v.rest * 21.0);
+  let cb = textureSample(cloud, rep, v.rest * 83.0 + 0.31);
+  let ce = textureSample(cells, rep, v.rest * 57.0);
+  let f = textureSample(fibre, rep, v.uv);
+  let f2 = textureSample(fibre, rep, v.uv * vec2f(0.29, 0.45) + vec2f(0.37, 0.11));
+  let gu = grad_u(v.wpos, v.uv.x, n0);
+  switch mat {
+    case 1u, 14u: {
+      // Muscle: fascicles, thin fascia film, tendon fraying into the belly
+      let t = smoothstep(0.32, 0.68, mask + (f.b - 0.5) * 0.55 * smoothstep(0.02, 0.4, mask) * smoothstep(0.98, 0.6, mask));
+      let h = f.r * 0.62 + f2.r * 0.38;
+      var red = base * (0.44 + 0.95 * h) * (0.84 + 0.32 * ca.r);
+      red = mix(red, red * vec3f(1.18, 1.02, 0.92), smoothstep(0.35, 0.8, f.b));
+      let film = smoothstep(0.46, 0.95, f2.a * 0.75 + ca.r * 0.28) * 0.24 * (1.0 - 0.55 * act);
+      red = mix(red, vec3f(0.50, 0.37, 0.31), film * (0.35 + 0.65 * h));
+      let white = vec3f(0.74, 0.66, 0.54) * (0.80 + 0.30 * f.b) * (0.92 + 0.16 * cb.r);
+      s.c = mix(red, white, t);
+      let slope = ((f.g - 0.5) * 0.030 + (f2.g - 0.5) * 0.050) * mix(1.0, 0.45, t);
+      s.n = normalize(n0 - gu * slope);
+      s.n = bump(s.n, cb.gba, 0.10);
+      s.rough = mix(0.47 - 0.10 * film, 0.34, t) + 0.10 * (cb.r - 0.5);
+      s.sss = mix(0.85, 0.55, t);
+    }
+    case 0u: {
+      // Bone, with cartilage where the mask says so
+      let pore = textureSample(cells, rep, v.rest * 190.0 + 0.17);
+      let tone = 0.70 + 0.46 * ca.r;
+      var b = base * tone * mix(vec3f(1.06, 0.97, 0.86), vec3f(1.0), smoothstep(0.35, 0.65, cb.r));
+      b *= 1.0 - 0.10 * smoothstep(0.25, 0.0, pore.r) * smoothstep(0.42, 0.62, ca.r);
+      let cart = vec3f(0.58, 0.61, 0.58) * (0.94 + 0.1 * ca.r);
+      let t = smoothstep(0.35, 0.65, mask);
+      s.c = mix(b, cart, t);
+      s.n = bump(bump(n0, cb.gba, 0.20 * (1.0 - t)), pore.gba, 0.12 * (1.0 - t));
+      s.rough = mix(0.52 + 0.12 * (cb.r - 0.5), 0.24, t);
+      s.sss = mix(0.35, 0.6, t);
+    }
+    case 2u: {
+      s.c = base * (0.80 + 0.34 * f.b) * (0.90 + 0.2 * ca.r);
+      s.n = bump(n0, cb.gba, 0.34);
+      s.rough = 0.40; s.sss = 0.5;
+    }
+    case 3u, 18u: {
+      s.c = base * (0.86 + 0.28 * ca.r);
+      s.n = bump(n0, cb.gba, 0.22);
+      s.rough = 0.34; s.sss = 0.9;
+    }
+    case 4u, 5u: {
+      s.c = base * (0.86 + 0.28 * cb.r);
+      s.n = bump(n0, cb.gba, 0.10);
+      s.rough = 0.30; s.sss = 0.65;
+    }
+    case 6u: {
+      let k = textureSample(fibre, rep, vec2f(v.uv.x * 0.25, v.uv.y));
+      s.c = base * (0.78 + 0.36 * k.b);
+      s.n = normalize(n0 - gu * (k.g - 0.5) * 0.004);
+      s.rough = 0.42; s.sss = 0.7;
+    }
+    case 7u: {
+      s.c = base * (0.86 + 0.26 * ca.r) * mix(vec3f(1.05, 0.93, 0.92), vec3f(1.0), smoothstep(0.3, 0.7, cb.r));
+      s.n = bump(n0, cb.gba, 0.16);
+      s.rough = 0.30; s.sss = 0.9;
+    }
+    case 9u: {
+      let wall = smoothstep(0.16, 0.0, ce.r);
+      s.c = mix(base * (0.84 + 0.32 * ca.r), base * vec3f(0.50, 0.42, 0.45), wall * 0.55);
+      s.n = bump(bump(n0, ce.gba, 0.16), cb.gba, 0.16);
+      s.rough = 0.36; s.sss = 0.9;
+    }
+    case 10u: {
+      let pore = textureSample(cells, rep, v.rest * 240.0);
+      s.c = base * mix(vec3f(1.05, 0.93, 0.90), vec3f(0.97, 1.02, 1.03), smoothstep(0.35, 0.65, ca.r));
+      s.n = bump(bump(n0, cb.gba, 0.08), pore.gba, 0.10);
+      s.rough = 0.46; s.sss = 1.0;
+    }
+    case 12u: {
+      let fold = textureSample(cloud, rep, v.rest * vec3f(48.0, 48.0, 48.0) + 0.6);
+      s.c = base * (0.84 + 0.30 * ca.r) * mix(vec3f(1.1, 0.88, 0.86), vec3f(1.0), smoothstep(0.42, 0.56, fold.r));
+      s.n = bump(bump(n0, cb.gba, 0.20), fold.gba, 0.10);
+      s.rough = 0.28; s.sss = 0.9;
+    }
+    case 17u: { s.rough = 0.16; s.sss = 0.5; s.c = base * (0.94 + 0.12 * ca.r); }
+    case 15u: { s.rough = 0.08; s.sss = 0.4; }
+    case 16u: { s.c = base * (0.92 + 0.16 * ca.r); s.n = bump(n0, cb.gba, 0.10); s.rough = 0.30; s.sss = 0.7; }
+    default: {
+      let wall = smoothstep(0.14, 0.0, ce.r);
+      s.c = base * (0.82 + 0.34 * ca.r) * (1.0 - 0.12 * wall) * mix(vec3f(1.05, 0.92, 0.90), vec3f(1.0), smoothstep(0.35, 0.6, cb.r));
+      s.n = bump(bump(n0, cb.gba, 0.18), ce.gba, 0.05);
+      s.rough = 0.29; s.sss = 0.85;
+    }
+  }
+  return s;
+}
+
+@fragment fn fs(v: Body, @builtin(front_facing) ff: bool) -> G {
+  let st = part(v.id, 1u);
+  if (st.x < 0.999) {
+    if (st.x <= fract(ign(v.clip.xy) + F.mode.y * 0.61803)) { discard; }
+  }
+  let c = part(v.id, 0u);
+  let d = part(v.id, 2u);
+  let n0 = normalize(v.n) * select(-1.0, 1.0, ff);
+  var s = tissue(v, c.rgb, u32(c.a + 0.5), n0, st.w);
+  // Dimmed context recedes: darker and greyer
+  let g = dot(s.c, vec3f(0.3, 0.5, 0.2));
+  s.c = mix(s.c, vec3f(g) * 0.42, d.z);
+  let toward = normalize(F.eye.xyz - v.wpos);
+  // Keep detail normals from facing away at grazing angles
+  let nv = dot(s.n, toward);
+  if (nv < 0.02) { s.n = normalize(s.n + toward * (0.02 - nv)); }
+  var o: G;
+  o.albedo = vec4f(sqrt(clamp(s.c, vec3f(0.0), vec3f(1.0))), clamp(s.rough, 0.06, 1.0));
+  o.nrm = vec4f(oct_encode(s.n), mix(v.aux.y, v.aux.x, d.w), s.sss);
+  o.z = dot(F.eye.xyz - v.wpos, vec3f(F.view[0].z, F.view[1].z, F.view[2].z));
+  o.id = v.id + 1u;
+  return o;
+}
+
+// ---- Ghosted context: only the nearest layer, brightest where it turns away ----
+@fragment fn fs_ghost(v: Body, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  let z = dot(F.eye.xyz - v.wpos, vec3f(F.view[0].z, F.view[1].z, F.view[2].z));
+  let sz = textureLoad(scene_z, vec2u(v.clip.xy), 0).r;
+  if (sz > 0.0 && sz < z) { discard; }
+  let st = part(v.id, 1u);
+  let c = part(v.id, 0u).rgb;
+  let n = normalize(v.n) * select(-1.0, 1.0, ff);
+  let e = normalize(F.eye.xyz - v.wpos);
+  let nv = clamp(dot(n, e), 0.0, 1.0);
+  let rim = pow(1.0 - nv, 2.4);
+  let r = reflect(-e, n);
+  var spec = 0.0; var dif = 0.0;
+  for (var i = 0; i < 4; i++) {
+    let ax = F.sg[i * 2];
+    let co = F.sg[i * 2 + 1].rgb;
+    let k = dot(co, vec3f(0.33));
+    spec += k * exp(26.0 * (dot(r, ax.xyz) - 1.0));
+    dif += k * max(dot(n, ax.xyz) * 0.5 + 0.5, 0.0) * 6.0 / ax.w;
+  }
+  let lum = dot(c, vec3f(0.3, 0.55, 0.15));
+  let tint = mix(vec3f(lum), c, 0.75);
+  let a = st.y * clamp(0.045 + 0.60 * rim, 0.0, 1.0);
+  let col = tint * (0.10 + 0.32 * dif) + vec3f(0.10) * spec;
+  let paper = F.opt.x;
+  return vec4f(mix(col * (0.65 + 0.9 * rim), tint * 0.75 + 0.1, paper) * a + spec * 0.022 * st.y * (1.0 - paper), a);
+}
+
+// ---- Travelling light in vessels and nerves ----
+@fragment fn fs_pulse(v: Body) -> @location(0) vec4f {
+  let d = part(v.id, 2u);
+  let c = part(v.id, 0u);
+  let tau = v.uv.y * 1024.0 / 65535.0 * F.lo.w;
+  let e = normalize(F.eye.xyz - v.wpos);
+  let nv = clamp(abs(dot(normalize(v.n), e)), 0.0, 1.0);
+  var k = 0.0;
+  let kind = u32(c.a + 0.5);
+  if (kind == 6u) {
+    // Action potentials: short bright volleys with a refractory tail
+    let x = fract((F.pulse.y - tau) / 0.34);
+    k = (exp(-pow((x - 0.06) / 0.030, 2.0)) + 0.18 * exp(-max(x - 0.06, 0.0) * 9.0) * step(0.06, x)) * F.pulse.w * v.aux.x;
+  } else {
+    // Pressure wave outward in arteries, steadier drift home in veins
+    let dir = select(1.0, -1.0, kind == 5u);
+    let x = fract((F.pulse.x * dir - tau) / 0.62);
+    let y = select(x, 1.0 - x, dir < 0.0);
+    k = (pow(1.0 - y, 3.0) * smoothstep(0.0, 0.05, y) + 0.05) * F.pulse.z;
+  }
+  let core = 0.35 + 0.65 * nv;
+  return vec4f(c.rgb * 3.0 * k * core * d.w, k * d.w);
+}
