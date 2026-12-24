@@ -1,8 +1,9 @@
 // Everything about the structure in hand, and the control that makes a muscle contract.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { clear, focusVessel, select, sendSignal, theDirector, watchRole } from '../actions.ts'
 import type { Entity, Kind } from '../body/atlas.ts'
 import { hasSignal } from '../flow/signal.ts'
+import { IDEAS } from './ideas.ts'
 import { roles } from '../move/roles.ts'
 import { set, use, type Around } from '../store.ts'
 import { texts } from '../texts.ts'
@@ -113,7 +114,7 @@ export function Details({ e }: { e: Entity }) {
         </dl>
       )}
       {work.length > 0 && <Links title="Watch it move">{work.slice(0, 6).map((r) => <Go key={r.movement.id} onClick={() => watchRole(r, e, side)} note={<Share value={r.weight} />}>{r.movement.name}</Go>)}</Links>}
-      {(e.kind === 'Artery' || e.kind === 'Vein') && <Go onClick={() => focusVessel(e, side)}>Follow the blood from the heart</Go>}
+      {(e.kind === 'Artery' || e.kind === 'Vein') && <Go onClick={() => focusVessel(e, side)}>{e.kind === 'Vein' ? 'Follow the blood back to the heart' : 'Follow the blood from the heart'}</Go>}
       {driven.length > 0 && <Links title="Muscles it drives">{driven.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {attached.length > 0 && <Links title="Muscles attached">{attached.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {over.length > 0 && m && <Links title="Covered by">{over.map((x) => <Go key={x.index} onClick={() => select(x, { side, around: 'solid' })}>{x.title}</Go>)}</Links>}
@@ -136,31 +137,19 @@ function Links({ title, children }: { title: string; children: React.ReactNode[]
 
 const Share = ({ value }: { value: number }) => <i className="share" style={{ '--v': value } as React.CSSProperties} />
 
-// Muscles that cannot be seen from outside, and why they are worth a look
-const HIDDEN: [string, string][] = [
-  ['Levator scapulae', 'Lifts the shoulder blade, under trapezius'],
-  ['Psoas major', 'From the spine through the pelvis to the thigh'],
-  ['Subscapularis', 'Between the shoulder blade and the ribs'],
-  ['Diaphragm', 'The dome that draws every breath'],
-  ['Piriformis', 'Deep in the buttock, beside the sciatic nerve'],
-  ['Multifidus', 'Steadies the spine one joint at a time'],
-  ['Tibialis posterior', 'Holds up the arch from behind the shin'],
-  ['Lateral pterygoid', 'Pulls the jaw open from behind the cheekbone'],
-]
-
 export function Suggestions() {
+  const system = use((s) => s.shown.at(-1) ?? 'muscle')
   const d = theDirector()
-  const [hover, setHover] = useState(false)
-  useEffect(() => () => void hover, [hover])
   if (!d) return null
+  const { title, say, list } = IDEAS[system]
   return (
-    <section className="suggestions" onPointerEnter={() => setHover(true)}>
-      <h2>Under the surface</h2>
-      <p className="say">Pick a muscle you cannot see from outside, or tap anything on the body.</p>
+    <section className="suggestions">
+      <h2>{title}</h2>
+      <p className="say">{say}</p>
       <ul>
-        {HIDDEN.map(([n, why]) => {
+        {list.map(([n, why]) => {
           const e = d.stage.atlas.named(n)
-          return e && <li key={n}><button className="suggestion" onClick={() => select(e)}><b>{n}</b><span>{why}</span></button></li>
+          return e && <li key={n}><button className="suggestion" onClick={() => select(e)}><b>{e.title}</b><span>{why}</span></button></li>
         })}
       </ul>
     </section>

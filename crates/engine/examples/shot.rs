@@ -69,7 +69,7 @@ fn main() {
         }
     }
     {
-        let z = inflate(&format!("{dir}/lines.bin"));
+        let z = inflate(&format!("{dir}/{}", raw["lines"]["file"].as_str().unwrap()));
         let n = raw["lines"]["points"].as_u64().unwrap() as usize;
         let sz: Vec<usize> = raw["lines"]["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
         let mut out: Vec<u8> = vec![];
@@ -92,7 +92,8 @@ fn main() {
         let tag = format!("{n}.{side}");
         let on = |l: &Vec<String>| l.iter().any(|x| x == s || x == "all" && s != "patch" || x == n || *x == tag || x == "eye" && s == "brain" && p.mat == 15);
         let mut k = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
-        if (on(&show) || on(&only)) && !on(&hide) {
+        if p.mat == 19 && !on(&focus) {
+        } else if (on(&show) || on(&only)) && !on(&hide) {
             k.solid = 1.0;
         } else if on(&ghost) && !on(&hide) {
             k.ghost = 1.0;
@@ -194,7 +195,8 @@ fn main() {
     }
     let t1 = std::time::Instant::now();
     let mut k = 0;
-    while e.tick(&view, now) && k < samples + 1 + num("extra", 0.0) as u32 {
+    while k < samples + 1 + num("extra", 0.0) as u32 {
+        e.tick(&view, now);
         now += 0.016;
         k += 1;
         dev.poll(wgpu::PollType::wait_indefinitely()).unwrap();

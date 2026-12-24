@@ -1,15 +1,11 @@
 // Blood: the beating heart, the rate it beats at, and the way to any vessel.
 import { useMemo, useRef, useState } from 'react'
 import { focusVessel, theDirector } from '../actions.ts'
-import { BLOOD_SPEED, breathsFor, ecg, litresPerMinute, phaseAt, phases, PULSE_SPEED, RATES, strokeVolume } from '../flow/heart.ts'
+import { WAYS } from './ideas.ts'
+import { BLOOD_SPEED, breathsFor, ecg, litresPerMinute, phaseAt, phases, PULSE_SPEED, RATES, strokeVolume, VEIN_SPEED } from '../flow/heart.ts'
 import { set, use } from '../store.ts'
 import { Choice, Fact, Go, plot, Range, SideChoice, Track, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
-
-const WAYS: [string, string][] = [
-  ['Left coronary artery', 'Heart muscle'], ['Internal carotid artery', 'Brain'], ['Left renal artery', 'Kidney'], ['Common hepatic artery', 'Liver'],
-  ['Radial artery', 'Wrist pulse'], ['Femoral artery', 'Thigh'], ['Dorsalis pedis artery', 'Top of the foot'],
-]
 
 const Pace = ({ after }: { after?(): void }) => {
   const slow = use((s) => s.slow)
@@ -76,6 +72,8 @@ export function Beat({ bare }: { bare?: boolean }) {
   )
 }
 
+const seconds = (s: number) => (s < 1.5 ? '1 second' : `${Math.round(s)} seconds`)
+
 export function BloodDetails() {
   const bpm = use((s) => s.bpm)
   const vessel = use((s) => s.vessel)
@@ -95,7 +93,9 @@ export function BloodDetails() {
     <div className="details">
       {e && (
         <>
-          <p className="say">{far > 0.02 ? <>{Math.round(far * 100)} cm from the heart. The pulse gets here in {Math.round((far / PULSE_SPEED) * 1000)} milliseconds; the blood itself takes about {Math.max(1, Math.round(far / BLOOD_SPEED))} {far / BLOOD_SPEED < 1.5 ? 'second' : 'seconds'}.</> : 'Close beside the heart.'}</p>
+          <p className="say">{far <= 0.02 ? 'Close beside the heart.'
+            : e.kind === 'Vein' ? <>{Math.round(far * 100)} cm from the heart. Blood here is on its way back and arrives in about {seconds(far / VEIN_SPEED)}.</>
+              : <>{Math.round(far * 100)} cm from the heart. The pulse gets here in {Math.round((far / PULSE_SPEED) * 1000)} milliseconds; the blood itself takes about {seconds(far / BLOOD_SPEED)}.</>}</p>
           {atlas.paired(e) && <div className="view-row"><SideChoice value={side} onChange={(s) => focusVessel(e, s)} /></div>}
         </>
       )}

@@ -7,7 +7,7 @@ export type Hit = { type: 'entity'; entity: Entity; why?: string } | { type: 'mo
 interface Row {
   hit: Hit
   title: string
-  names: { text: string; shown?: string; weight: number }[]
+  names: { text: string; shown?: string; weight: number; exact?: boolean }[]
   /** nudges well-known structures ahead of small ones with similar names */
   lift: number
 }
@@ -19,12 +19,13 @@ const LIFT: Partial<Record<Entity['kind'], number>> = { Muscle: 0.12, Bone: 0.1,
 export class Search {
   private rows: Row[]
 
-  constructor(atlas: Atlas) {
+  /** `famous` holds names people look for most; they win over obscure ones that match equally well */
+  constructor(atlas: Atlas, famous: ReadonlySet<string> = new Set()) {
     this.rows = atlas.entities.map((e) => ({
       hit: { type: 'entity', entity: e },
       title: e.title,
       names: [{ text: plain(e.title), weight: 1 }, ...e.also.map((a) => ({ text: plain(a), shown: a, weight: 0.94 }))],
-      lift: (LIFT[e.kind] ?? 0) + Math.min(0.1, e.size * 0.25) - (e.group ? 0.04 : 0) - (e.variable ? 0.08 : 0),
+      lift: (LIFT[e.kind] ?? 0) + Math.min(0.1, e.size * 0.25) - (e.group ? 0.04 : 0) - (e.variable ? 0.08 : 0) + (famous.has(e.title) ? 0.1 : 0),
     }))
     for (const m of MOVEMENTS) this.rows.push({ hit: { type: 'movement', movement: m }, title: m.name, names: [{ text: plain(m.name), weight: 0.98 }, { text: plain(m.also ?? ''), shown: m.also, weight: 0.9 }].filter((n) => n.text), lift: 0.08 })
   }
@@ -34,7 +35,7 @@ export class Search {
     for (const r of this.rows) {
       if (r.hit.type !== 'entity') continue
       const la = names(r.hit.entity)
-      if (la) r.names.push({ text: plain(la), shown: la, weight: 0.8 })
+      if (la) r.names.push({ text: plain(la), shown: la, weight: 0.8, exact: true })
     }
   }
 
@@ -47,7 +48,7 @@ export class Search {
       let best = 0
       let why: string | undefined
       for (const n of r.names) {
-        const s = score(n.text, q, words) * n.weight
+        const s = score(n.text, q, words, n.exact) * n.weight
         if (s > best) {
           best = s
           why = n.shown
@@ -60,7 +61,7 @@ export class Search {
   }
 }
 
-function score(text: string, q: string, words: string[]): number {
+function score(text: string, q: string, words: string[], exact = false): number {
   if (text === q) return 2
   if (text.startsWith(q)) return 1.6 - Math.min(0.25, (text.length - q.length) * 0.008)
   const at = text.split(' ')
@@ -69,6 +70,7 @@ function score(text: string, q: string, words: string[]): number {
   for (const w of words) if (at.some((t) => t.startsWith(w))) hit++
   if (hit === words.length) return 1.25 - Math.min(0.3, (at.length - words.length) * 0.05)
   if (text.includes(q)) return 0.8
+  if (exact) return 0
   // One slip of the finger is forgiven in longer words
   const near = words.every((w) => at.some((t) => t.startsWith(w) || (w.length > 4 && slip(w, t.slice(0, w.length + 1)))))
   return near ? 0.7 : 0

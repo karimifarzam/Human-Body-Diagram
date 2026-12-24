@@ -208,7 +208,6 @@ impl Body {
     // ---- Flow and signals ----
     pub fn glow(&mut self, blood: f32, nerve: f32) {
         self.e.glow = [blood, nerve];
-        self.e.wake();
     }
     /// metres per second as displayed
     pub fn speed(&mut self, blood: f32, nerve: f32) {
@@ -218,16 +217,13 @@ impl Body {
     pub fn wave(&mut self, metres: f32) {
         self.e.phase[1] = metres;
         self.e.flow_speed[1] = 0.0;
-        self.e.wake();
     }
     pub fn vitals(&mut self, on: bool, bpm: f32, breaths: f32) {
         (self.e.vitals.on, self.e.vitals.bpm, self.e.vitals.breaths) = (on, bpm, breaths);
-        self.e.wake();
     }
     /// Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
     pub fn beat(&mut self, share: f32) {
         self.e.vitals.beat = share.clamp(0.0, 0.9999);
-        self.e.wake();
     }
     /// Phase of the heartbeat and of the breath, 0..1
     pub fn phases(&self) -> Vec<f32> {

@@ -1,0 +1,190 @@
+/* tslint:disable */
+/* eslint-disable */
+
+export class Body {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Activation 0..1 for every measured muscle, in the order of `muscles`
+     */
+    activate(v: Float32Array | number[]): void;
+    /**
+     * Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
+     */
+    beat(share: number): void;
+    bounds(solid: boolean): Float32Array;
+    centre(part: number): Float32Array;
+    chunk(system: number, level: number, bytes: Uint8Array | number[]): void;
+    /**
+     * `quality`: 0 phone, 1 laptop, 2 desktop
+     */
+    static create(canvas: HTMLCanvasElement, atlas: Uint8Array | number[], quality: number): Promise<Body>;
+    /**
+     * Detail and patience: error in pixels, samples in a still, lights per sample (1 or 4)
+     */
+    effort(error_px: number, samples: number, lights: number): void;
+    /**
+     * Box around parts as seen from a direction; see `Engine::extent`
+     */
+    extent(parts: Uint32Array | number[], yaw: number, pitch: number): Float32Array;
+    /**
+     * Target x, y, z and span that show such a box beside the interface
+     */
+    fit(e: Float32Array | number[], yaw: number, pitch: number, margin: number): Float32Array;
+    fling(vx: number, vy: number): void;
+    fly(x: number, y: number, z: number, yaw: number, pitch: number, span: number, secs: number): void;
+    /**
+     * See `Engine::follow`
+     */
+    follow(parts: Uint32Array | number[], rest: number): void;
+    /**
+     * Draw if anything changed. `false` means the picture is finished and nothing was drawn.
+     */
+    frame(seconds: number): boolean;
+    glow(blood: number, nerve: number): void;
+    inset(l: number, t: number, r: number, b: number, snap: boolean): void;
+    /**
+     * World position of a joint, or nothing
+     */
+    joint(name: string): Float32Array;
+    lines(bytes: Uint8Array | number[]): void;
+    lit(): Uint32Array;
+    /**
+     * Four numbers per part: solid, ghost, highlight, dim
+     */
+    looks(v: Float32Array | number[], snap: boolean): void;
+    muscles(): Uint32Array;
+    orbit(dx: number, dy: number): void;
+    pan(dx: number, dy: number): void;
+    /**
+     * Phase of the heartbeat and of the breath, 0..1
+     */
+    phases(): Float32Array;
+    /**
+     * Part under a point, or -1, followed by the world position touched
+     */
+    pick(x: number, y: number, tolerance: number): Float32Array;
+    /**
+     * Every joint angle at once. See `Engine::plant` for what `feet` does.
+     */
+    pose(v: Float32Array | number[], feet: number): void;
+    /**
+     * Screen x, y and view depth for each world point
+     */
+    project(p: Float32Array | number[]): Float32Array;
+    resize(w: number, h: number): void;
+    rest_length(k: number): number;
+    /**
+     * Vessels from the heart to a part. Five numbers per point: x, y, z, distance, part
+     */
+    route(part: number): Float32Array;
+    samples(): number;
+    /**
+     * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
+     */
+    signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
+    signal_all(): void;
+    /**
+     * metres per second as displayed
+     */
+    speed(blood: number, nerve: number): void;
+    stations(part: number): Float32Array;
+    /**
+     * Present length of every measured muscle divided by its resting length
+     */
+    stretch(): Float32Array;
+    theme(light: boolean): void;
+    tint(part: number, rgb: number): void;
+    /**
+     * target x, y, z, yaw, pitch, span: where the camera is, or is heading
+     */
+    view(goal: boolean): Float32Array;
+    vitals(on: boolean, bpm: number, breaths: number): void;
+    /**
+     * Hold the nerve signal at a distance along its route, in metres
+     */
+    wave(metres: number): void;
+    zoom(f: number, x: number, y: number): void;
+}
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_body_free: (a: number, b: number) => void;
+    readonly body_activate: (a: number, b: number, c: number) => void;
+    readonly body_beat: (a: number, b: number) => void;
+    readonly body_bounds: (a: number, b: number) => [number, number];
+    readonly body_centre: (a: number, b: number) => [number, number];
+    readonly body_chunk: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly body_create: (a: any, b: number, c: number, d: number) => any;
+    readonly body_effort: (a: number, b: number, c: number, d: number) => void;
+    readonly body_extent: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly body_fit: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly body_fling: (a: number, b: number, c: number) => void;
+    readonly body_fly: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly body_follow: (a: number, b: number, c: number, d: number) => void;
+    readonly body_frame: (a: number, b: number) => number;
+    readonly body_glow: (a: number, b: number, c: number) => void;
+    readonly body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly body_joint: (a: number, b: number, c: number) => [number, number];
+    readonly body_lines: (a: number, b: number, c: number) => void;
+    readonly body_lit: (a: number) => [number, number];
+    readonly body_looks: (a: number, b: number, c: number, d: number) => void;
+    readonly body_muscles: (a: number) => [number, number];
+    readonly body_orbit: (a: number, b: number, c: number) => void;
+    readonly body_pan: (a: number, b: number, c: number) => void;
+    readonly body_phases: (a: number) => [number, number];
+    readonly body_pick: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly body_pose: (a: number, b: number, c: number, d: number) => void;
+    readonly body_project: (a: number, b: number, c: number) => [number, number];
+    readonly body_resize: (a: number, b: number, c: number) => void;
+    readonly body_rest_length: (a: number, b: number) => number;
+    readonly body_route: (a: number, b: number) => [number, number];
+    readonly body_samples: (a: number) => number;
+    readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly body_signal_all: (a: number) => void;
+    readonly body_speed: (a: number, b: number, c: number) => void;
+    readonly body_stations: (a: number, b: number) => [number, number];
+    readonly body_stretch: (a: number) => [number, number];
+    readonly body_theme: (a: number, b: number) => void;
+    readonly body_tint: (a: number, b: number, c: number) => void;
+    readonly body_view: (a: number, b: number) => [number, number];
+    readonly body_vitals: (a: number, b: number, c: number, d: number) => void;
+    readonly body_wave: (a: number, b: number) => void;
+    readonly body_zoom: (a: number, b: number, c: number, d: number) => void;
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

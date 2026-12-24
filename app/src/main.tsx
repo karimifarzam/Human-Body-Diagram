@@ -2,9 +2,12 @@ import '@fontsource-variable/schibsted-grotesk/wght.css'
 import '@fontsource-variable/newsreader/wght-italic.css'
 import './ui/app.css'
 import { createRoot } from 'react-dom/client'
-import { attach, openMode, openMovement, select, sendSignal, focusVessel } from './actions.ts'
-import { guessTier, Stage } from './body/stage.ts'
+import { attach, openMode, openMovement, select, sendSignal, focusVessel, showSystem } from './actions.ts'
+import { guessTier, NoGraphics, Stage } from './body/stage.ts'
+import { addressOf, systemsIn } from './body/systems.ts'
 import { Director } from './director.ts'
+import { hasSignal } from './flow/signal.ts'
+import { MOVEMENTS } from './move/library.ts'
 import { get, set, watch } from './store.ts'
 import { bringTexts } from './texts.ts'
 import { App } from './ui/app.tsx'
@@ -32,21 +35,21 @@ function followAddress(d: Director) {
   const go = () => {
     const h = decodeURIComponent(location.hash.slice(1))
     if (!h) return
-    if (h === 'blood') return openMode('blood')
-    if (h === 'signals') return openMode('signals')
-    const [, mode, rest] = /^(move|blood|signals)-(.+)$/.exec(h) ?? []
+    const [, mode, rest] = /^(move|blood|signals)(?:-(.+))?$/.exec(h) ?? []
     const e = atlas.bySlug.get(rest ?? h)
-    if (mode === 'move') openMovement(rest)
-    else if (mode === 'blood' && e) focusVessel(e)
-    else if (mode === 'signals' && e) sendSignal(e)
-    else if (e) select(e)
+    if (mode === 'move') return MOVEMENTS.some((m) => m.id === rest) ? openMovement(rest) : openMode('move')
+    if (mode === 'blood') return e?.kind === 'Artery' || e?.kind === 'Vein' ? focusVessel(e) : openMode('blood')
+    if (mode === 'signals') return e && hasSignal(atlas, e) ? sendSignal(e) : openMode('signals')
+    if (e) return select(e)
+    systemsIn(h).forEach((k, i) => showSystem(k, i > 0))
   }
   go()
   let mine = location.hash
   addEventListener('hashchange', () => location.hash !== mine && go())
   watch((s) => {
     const slug = (i: number | null) => (i === null ? '' : `-${atlas.entities[i].slug}`)
-    const h = s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1)
+    const system = s.shown.length === 1 && s.shown[0] === 'muscle' ? '' : addressOf(s.shown)
+    const h = s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1) || system
     if (`#${h}` === mine || (!h && !mine)) return
     mine = h ? `#${h}` : ''
     try {
@@ -57,6 +60,9 @@ function followAddress(d: Director) {
 
 boot().catch((e: unknown) => {
   console.error(e)
-  const offline = String(e).includes('load')
-  set({ failed: offline ? 'Part of the model did not arrive. Check the connection and try again.' : 'This browser has no working WebGPU or WebGL 2. Update it, or turn on hardware acceleration in its settings.' })
+  set({
+    failed: e instanceof NoGraphics
+      ? 'This browser has no working WebGPU or WebGL 2. Update it, or turn on hardware acceleration in its settings.'
+      : 'Part of the model did not arrive. Check the connection and try again.',
+  })
 })

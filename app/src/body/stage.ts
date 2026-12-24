@@ -28,8 +28,12 @@ export function guessTier(): Tier {
   return (nav.hardwareConcurrency ?? 4) >= 8 && (nav.deviceMemory ?? 8) >= 8 ? 2 : 1
 }
 
+/** Neither WebGPU nor WebGL 2 would start */
+export class NoGraphics extends Error {}
+
+// Packs carry a content hash in their names; these few files do not, so ask whether they changed
 async function inflate<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
-  const res = await fetch(BASE + name)
+  const res = await fetch(BASE + name, { cache: 'no-cache' })
   if (!res.ok || !res.body) throw new Error(`Could not load ${name} (${res.status})`)
   const bytes = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   return [JSON.parse(new TextDecoder().decode(bytes)) as T, bytes]
@@ -77,7 +81,11 @@ export class Stage {
       const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
       await mod.default()
       const [[, bytes]] = await files
-      return (await mod.Body.create(canvas, bytes, tier)) as Body
+      try {
+        return (await mod.Body.create(canvas, bytes, tier)) as Body
+      } catch (e) {
+        throw new NoGraphics(String(e))
+      }
     }
     let kind: 'webgpu' | 'webgl' = has ? 'webgpu' : 'webgl'
     let body: Body

@@ -121,8 +121,15 @@ def tries(n):
         yield re.sub(r"^vertebra ([ctls])\d+", lambda m: {"c": "cervical", "t": "thoracic", "l": "lumbar", "s": "sacral"}[m[1]] + " vertebra", x)
 
 
+own = {}
+for line in open(f"{repo}/data/latin.txt", encoding="utf-8"):
+    if not line.startswith("#") and ": " in line:
+        n, la = line.strip().split(": ", 1)
+        own[n] = la
+
+
 def first(n):
-    return next((latin[t] for t in tries(n) if t in latin), None)
+    return own.get(n) or next((latin[t] for t in tries(n) if t in latin), None)
 
 
 # ---- Descriptions, from the Wikipedia extracts that come with Z-Anatomy ----
@@ -182,6 +189,7 @@ for n in sorted({p["n"] for p in parts} | groups | {m["n"] for m in muscles}):
             e["u"] = a[1].split("wikipedia.org/wiki/")[-1]
     if e:
         info[n] = e
+problems += [f"Latin name for unknown structure: {n}" for n in own if n not in info]
 json.dump(info, open(f"{out}/about.json", "w"), ensure_ascii=False, separators=(",", ":"))
 names = {p["n"] for p in parts}
 print(f"{len(muscles)} muscles, {len(routes)} routes, {len(also)} everyday names")

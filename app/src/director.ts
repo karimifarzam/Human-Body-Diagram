@@ -2,7 +2,7 @@
 import { compose, kindOf, type Scene } from './body/looks.ts'
 import type { Entity, Side } from './body/atlas.ts'
 import type { Stage, Touch } from './body/stage.ts'
-import { systemInfo } from './body/systems.ts'
+import { PACK, systemInfo } from './body/systems.ts'
 import { breathsFor, PULSE_SPEED } from './flow/heart.ts'
 import { Signal } from './flow/signal.ts'
 import { MOVEMENTS } from './move/library.ts'
@@ -91,7 +91,7 @@ export class Director {
     if (s.mode === 'blood') ['heart', 'bone', 'organ'].forEach((k) => keys.add(k))
     if (s.mode === 'signals') ['brain', 'muscle', 'bone'].forEach((k) => keys.add(k))
     if (s.selected !== null) this.entity(s.selected).left.forEach((i) => keys.add(this.stage.atlas.system[i]))
-    if (s.mode === 'explore') s.shown.flatMap((k) => systemInfo(k).solid).forEach((k) => keys.add(k === 'eye' ? 'brain' : k))
+    if (s.mode === 'explore') s.shown.flatMap((k) => systemInfo(k).solid).forEach((k) => keys.add(PACK[k] ?? k))
     void this.stage.refine([...keys])
   }
 
@@ -246,8 +246,10 @@ export class Director {
     const b = this.stage.body
     if (now.mode === 'blood') {
       if (was.mode !== 'blood' || was.vessel !== now.vessel) {
-        this.route = null
-        if (now.vessel !== null) this.follow(this.entity(now.vessel), now.side)
+        this.route = now.vessel === null ? null : this.follow(this.entity(now.vessel), now.side)
+        // The pulse shows in full only along the way to the chosen vessel
+        const way: { parts: number[] } | null = this.route
+        b.follow(Uint32Array.from(way?.parts ?? []), way ? 0.08 : 1)
         if (was.mode !== 'blood' && now.vessel === null) this.stage.home()
       }
       const slow = now.slow ? 0.22 : 1
@@ -257,22 +259,23 @@ export class Director {
       b.speed((PULSE_SPEED / 14) * (0.55 + now.bpm / 150) * slow, 0)
     } else if (was.mode === 'blood') {
       this.route = null
+      b.follow(new Uint32Array(), 1)
       b.vitals(false, now.bpm, 12)
       if (now.mode !== 'signals') b.glow(0, 0)
     }
   }
 
-  private follow(e: Entity, side: Side) {
+  private follow(e: Entity, side: Side): { parts: number[]; metres: number } {
     const { atlas, body } = this.stage
     const ids = atlas.ids(e, side)
     const goal = ids[0]
     const pts = body.route(goal)
     const parts = new Set<number>(ids)
     for (let i = 4; i < pts.length; i += 5) parts.add(pts[i])
-    this.route = { parts: [...parts], metres: pts.length ? pts[pts.length - 2] : 0 }
     const [yaw, pitch] = atlas.view(e, side)
     const box = body.extent(Uint32Array.from([...ids, ...atlas.entities.filter((x) => x.kind === 'Heart').flatMap((x) => x.left)]), yaw * 0.7, pitch * 0.4)
     this.stage.goTo(box, yaw * 0.7, pitch * 0.4, { margin: 1.2, least: 0.16 })
+    return { parts: [...parts], metres: pts.length ? pts[pts.length - 2] : 0 }
   }
 
   // ---- Signals ----

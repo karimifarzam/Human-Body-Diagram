@@ -4,11 +4,7 @@ import { select, sendSignal, theDirector } from '../actions.ts'
 import { use } from '../store.ts'
 import { Go, plot, SideChoice, Track, useFrame } from './bits.tsx'
 import { PauseIcon, PlayIcon } from './icons.tsx'
-
-const PICKS: [string, string][] = [
-  ['Biceps brachii', 'Bend the elbow'], ['Opponens pollicis', 'Move the thumb'], ['Diaphragm', 'Take a breath'], ['Levator scapulae', 'Shrug'], ['Masseter', 'Bite'],
-  ['Rectus femoris', 'Kick'], ['Gastrocnemius', 'Rise on the toes'], ['Extensor hallucis longus', 'Lift the big toe'],
-]
+import { PICKS } from './ideas.ts'
 
 export const useTarget = () => {
   const i = use((s) => s.target)

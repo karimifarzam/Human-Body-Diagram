@@ -45,6 +45,16 @@ const PULLS: usize = 120;
 
 const HIDDEN: Look = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
 
+/// Fine structures keep a least width on screen: what vessels, nerves and lymph nodes gain at
+/// the rim, in pixels. Negative, since the shader reads swelling muscle from the same place.
+fn slender(mat: u8) -> Option<f32> {
+    match mat {
+        4..=6 => Some(-0.45),
+        11 => Some(-1.1),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Quality {
     /// largest geometric error tolerated, in pixels
@@ -100,7 +110,6 @@ pub struct Engine {
     /// which vessels and nerves carry the pulse overlay
     lit: Vec<f32>,
     pub vitals: body::Vitals,
-    asleep: bool,
 }
 
 impl Engine {
@@ -134,7 +143,6 @@ impl Engine {
             muscles: vec![],
             lit: vec![1.0; n],
             vitals: Default::default(),
-            asleep: false,
             rig,
             cam: Camera::new(),
             gpu,
@@ -299,20 +307,13 @@ impl Engine {
         self.dirty = true;
     }
 
-    /// Start the overlay clock without discarding the finished picture
-    pub fn wake(&mut self) {
-        self.asleep = false;
-    }
-
     /// Whether `tick` would draw anything
     pub fn wants(&mut self, now: f64) -> bool {
-        let idle = self.n > self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.vitals.on && self.glow == self.glow_now && self.glow == [0.0; 2];
-        if idle && self.asleep {
+        let idle = self.n >= self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.vitals.on && self.glow == self.glow_now && self.glow == [0.0; 2];
+        if idle {
             self.time = now;
-            return false;
         }
-        self.asleep = idle;
-        true
+        !idle
     }
 
     /// Activation 0..1 of each measured muscle
@@ -384,7 +385,7 @@ impl Engine {
             self.gpu.part_data[i] = [
                 c.extend(p.mat as f32),
                 Vec4::new(l.solid, l.ghost, l.light, d[0]),
-                Vec4::new(d[1], d[2], l.dim, if tube { self.lit[i] } else { self.context[p.sys] }),
+                Vec4::new(slender(p.mat).unwrap_or(d[1]), d[2], l.dim, if tube { self.lit[i] } else { self.context[p.sys] }),
                 Vec4::ZERO,
             ];
             let slot = self.rig.slot[i].unwrap_or(0) % PULLS;
@@ -491,7 +492,7 @@ impl Engine {
     }
 
     /// Advance and draw. Returns whether another frame is wanted.
-    pub fn tick(&mut self, out: &wgpu::TextureView, now: f64) -> bool {
+    pub fn tick(&mut self, out: &wgpu::TextureView, now: f64) {
         let dt = if self.time == 0.0 { 0.016 } else { (now - self.time).clamp(0.0, 0.1) as f32 };
         self.time = now;
         let mut moved = std::mem::take(&mut self.dirty);
@@ -543,10 +544,8 @@ impl Engine {
         } else {
             self.n += 1;
         }
+        // A finished picture is shown again rather than skipped: a surface once taken must be filled
         let done = self.n > self.quality.samples;
-        if done && !pulse {
-            return false;
-        }
         let sample = self.n > 0;
         let redraw = !done;
         if redraw {
@@ -564,7 +563,6 @@ impl Engine {
         let lights = if sample { self.quality.lights } else { 1 };
         self.gpu.render(out, &f, &self.lists, sample, redraw, lights, pulse);
         self.last = Some(f);
-        true
     }
 
     fn frame(&mut self, sample: bool) -> Frame {

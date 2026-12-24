@@ -48,3 +48,5 @@ export const RATES = [
 /** The pressure wave runs far ahead of the blood itself */
 export const PULSE_SPEED = 7
 export const BLOOD_SPEED = 0.18
+/** Averaged from the small veins to the great ones */
+export const VEIN_SPEED = 0.12

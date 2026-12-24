@@ -49,27 +49,66 @@ fn agx(c: vec3f) -> vec3f {
   return clamp(mi * v, vec3f(0.0), vec3f(1.0));
 }
 
+// The moving image, the converged one, or a blend on the way from one to the other
 fn scene(px: vec2i) -> vec4f {
   let q = clamp(px, vec2i(0), vec2i(F.size.xy) - 1);
-  return mix(textureLoad(a, q, 0), textureLoad(b, q, 0), F.opt.w);
+  if (F.opt.w >= 1.0) { return textureLoad(b, q, 0); }
+  let s = textureLoad(a, q, 0);
+  if (F.opt.w <= 0.0) { return s; }
+  return mix(s, textureLoad(b, q, 0), F.opt.w);
 }
 
-fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.6, 0.1)); }
+fn at(uv: vec2f) -> vec4f { return textureSampleLevel(a, lin, uv, 0.0); }
+
+// Brightness as the eye will weigh it after the film response
+fn seen(c: vec4f) -> f32 {
+  let l = dot(c.rgb, vec3f(0.3, 0.6, 0.1));
+  return sqrt(l / (l + 0.25));
+}
+
+// Edge smoothing for the moving image, after FXAA 3.11 (Lottes 2011): find how far along a
+// stair step this pixel lies, and look that far across the edge
+fn smoothed(uv: vec2f, px: vec2i, m: vec4f, lm: f32, ln: f32, ls: f32, lw: f32, le: f32) -> vec4f {
+  let hi = max(lm, max(max(ln, ls), max(lw, le)));
+  let range = hi - min(lm, min(min(ln, ls), min(lw, le)));
+  if (range < max(0.03, hi * 0.09)) { return m; }
+  let nw = seen(scene(px + vec2i(-1, -1))); let ne = seen(scene(px + vec2i(1, -1)));
+  let sw = seen(scene(px + vec2i(-1, 1))); let se = seen(scene(px + vec2i(1, 1)));
+  let low = clamp(abs((2.0 * (ln + ls + lw + le) + nw + ne + sw + se) / 12.0 - lm) / range, 0.0, 1.0);
+  let soft = pow(low * low * (3.0 - 2.0 * low), 2.0) * 0.7;
+  let across = abs(nw + sw - 2.0 * lw) + 2.0 * abs(ln + ls - 2.0 * lm) + abs(ne + se - 2.0 * le);
+  let down = abs(nw + ne - 2.0 * ln) + 2.0 * abs(lw + le - 2.0 * lm) + abs(sw + se - 2.0 * ls);
+  let flat = across >= down;
+  let l1 = select(lw, ln, flat); let l2 = select(le, ls, flat);
+  let first = abs(l1 - lm) >= abs(l2 - lm);
+  let out = select(vec2f(F.size.z, 0.0), vec2f(0.0, F.size.w), flat) * select(1.0, -1.0, first);
+  let along = select(vec2f(0.0, F.size.w), vec2f(F.size.z, 0.0), flat);
+  let mean = 0.5 * (select(l2, l1, first) + lm);
+  let enough = 0.25 * max(abs(l1 - lm), abs(l2 - lm));
+  var p1 = uv + out * 0.5; var p2 = p1;
+  var e1 = 0.0; var e2 = 0.0;
+  var t1 = 0.0; var t2 = 0.0;
+  var end1 = false; var end2 = false;
+  var stride = 1.0;
+  for (var i = 0; i < 8; i++) {
+    if (!end1) { t1 += stride; e1 = seen(at(p1 - along * t1)) - mean; end1 = abs(e1) >= enough; }
+    if (!end2) { t2 += stride; e2 = seen(at(p2 + along * t2)) - mean; end2 = abs(e2) >= enough; }
+    if (end1 && end2) { break; }
+    stride = select(select(1.0, 1.5, i > 1), 3.0, i > 4);
+  }
+  let near = select(e2, e1, t1 < t2);
+  let k = select(0.0, 0.5 - min(t1, t2) / (t1 + t2), (near < 0.0) != (lm < mean));
+  return at(uv + out * max(k, soft));
+}
 
 @fragment fn fs_final(v: V) -> @location(0) vec4f {
   let px = vec2i(v.p.xy);
   var s = scene(px);
   let n = scene(px + vec2i(0, -1)); let u = scene(px + vec2i(0, 1));
   let w = scene(px + vec2i(-1, 0)); let e = scene(px + vec2i(1, 0));
-  // Cheap edge smoothing while moving; the accumulated image is already clean
+  // Edges need smoothing only while moving; the accumulated image is already clean
   if (F.opt.w < 0.98) {
-    let l = vec4f(luma(n.rgb), luma(u.rgb), luma(w.rgb), luma(e.rgb));
-    let c = luma(s.rgb);
-    let hi = max(max(max(l.x, l.y), max(l.z, l.w)), c); let lo = min(min(min(l.x, l.y), min(l.z, l.w)), c);
-    let k = smoothstep(0.10, 0.5, (hi - lo) / (hi + 0.02)) * (1.0 - F.opt.w);
-    let gx = abs(l.x + l.y - 2.0 * c); let gy = abs(l.z + l.w - 2.0 * c);
-    let across = select((w + e) * 0.5, (n + u) * 0.5, gx > gy);
-    s = mix(s, mix(s, across, 0.5), k);
+    s = mix(smoothed(v.uv, px, s, seen(s), seen(n), seen(u), seen(w), seen(e)), s, F.opt.w);
   }
   var c = s.rgb;
   if (F.pulse.z + F.pulse.w > 0.0) {
@@ -79,7 +118,11 @@ fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.6, 0.1)); }
   }
   c = agx(c * F.opt.y);
   // On paper the backdrop itself is the white point
-  if (F.opt.x > 0.5) { c = min(c * 0.949 / agx(F.bg0.rgb * F.opt.y), vec3f(1.0)); }
+  if (F.opt.x > 0.5) {
+    let k = c / agx(F.bg0.rgb * F.opt.y);
+    let y = max(dot(k, vec3f(0.2126, 0.7152, 0.0722)), 1e-4);
+    c = min(0.949 * k * mix(vec3f(pow(y, 0.34)), pow(k, vec3f(0.34)), 0.45), vec3f(1.0));
+  }
   // Outline of the selected structure from its own anti-aliased mask
   let far = scene(px + vec2i(-1, -1)).a + scene(px + vec2i(1, -1)).a + scene(px + vec2i(-1, 1)).a + scene(px + vec2i(1, 1)).a;
   let mean = (n.a + u.a + w.a + e.a + far) / 8.0;

@@ -2,7 +2,7 @@
 import { Slider } from '@base-ui/react/slider'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { theDirector } from '../actions.ts'
 import type { Side } from '../body/atlas.ts'
 
@@ -83,14 +83,37 @@ export function Track({ path, area, marks, label, tone, read, scrub, describe, h
   const done = useRef<HTMLDivElement>(null)
   const names = useRef<HTMLOListElement>(null)
   const width = useRef(1)
+  // Names sit under their moment, nudged apart where they would touch; if they cannot all fit, only the current one shows
+  const arrange = () => {
+    const list = names.current
+    if (!list) return
+    const items = [...list.children] as HTMLElement[], sizes = items.map((x) => x.offsetWidth)
+    const gap = 12, room = width.current
+    const fits = sizes.reduce((a, b) => a + b + gap, -gap) <= room
+    list.toggleAttribute('data-one', !fits)
+    const x = marks.map((m, i) => (fits ? m.at * room - (m.end ? sizes[i] : 0) : 0))
+    if (fits) {
+      for (let i = 1; i < x.length; i++) x[i] = Math.max(x[i], x[i - 1] + sizes[i - 1] + gap)
+      for (let i = x.length - 1, right = room; i >= 0; i--) {
+        x[i] = Math.min(x[i], right - sizes[i])
+        right = x[i] - gap
+      }
+    }
+    items.forEach((e, i) => (e.style.transform = `translateX(${x[i]}px)`))
+  }
+  const latest = useRef(arrange)
+  latest.current = arrange
   useEffect(() => {
     const o = new ResizeObserver(([e]) => {
       width.current = e.contentRect.width
+      latest.current()
       theDirector()?.stage.wake()
     })
     o.observe(box.current!)
+    void document.fonts?.ready.then(() => latest.current())
     return () => o.disconnect()
   }, [])
+  useLayoutEffect(arrange, [marks])
   useFrame(() => {
     const [t, y] = read()
     if (dot.current) dot.current.style.transform = `translate(${t * width.current}px, ${(1 - y) * height}px)`
@@ -134,7 +157,7 @@ export function Track({ path, area, marks, label, tone, read, scrub, describe, h
         <div ref={dot} className="track-dot" />
       </div>
       <ol ref={names} className="track-marks">
-        {marks.map((m) => <li key={m.name} data-end={m.end || undefined} style={m.end ? { right: `${(1 - m.at) * 100}%` } : { left: `${m.at * 100}%` }}>{m.name}</li>)}
+        {marks.map((m) => <li key={m.name}>{m.name}</li>)}
       </ol>
     </div>
   )

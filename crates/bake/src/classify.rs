@@ -28,6 +28,8 @@ pub mod mat {
     pub const CARTILAGE: u8 = 16;
     pub const TOOTH: u8 = 17;
     pub const BURSA: u8 = 18;
+    /// Transparent tissue of the eye
+    pub const CLEAR: u8 = 19;
 }
 
 const VEINY: [&str; 6] = ["vein", "vena", "sinus", "venous", "veins", "Vein"];
@@ -90,7 +92,7 @@ pub fn classify(key: &str, name: &str, path: &[String], curve: bool) -> (usize, 
             if curve || has(&["Ganglia of sympathetic", "Spinal ganglion"]) {
                 (sys("nerve"), mat::NERVE)
             } else if under("eye") || has(&["yeball", "Cornea", "Lens", "Retina", "Sclera", "Iris", "Vitreous", "acrimal", "Suspensory", "Auditory tube"]) {
-                (sys("brain"), if has(&["acrimal"]) { mat::GLAND } else { mat::EYE })
+                (sys("brain"), if has(&["acrimal"]) { mat::GLAND } else if has(&["Cornea", "Lens", "Vitreous", "Anterior chamber"]) { mat::CLEAR } else { mat::EYE })
             } else if has(&["dura", "Falx", "Tentorium"]) {
                 (sys("brain"), mat::FASCIA)
             } else {

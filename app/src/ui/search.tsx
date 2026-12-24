@@ -4,13 +4,12 @@ import { Dialog } from '@base-ui/react/dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { focusVessel, openMovement, select, sendSignal, theDirector } from '../actions.ts'
 import { Search, type Hit } from '../body/search.ts'
-import { REGIONS, MOVEMENTS } from '../move/library.ts'
+import { MOVEMENTS } from '../move/library.ts'
 import { get, set, use } from '../store.ts'
 import { texts } from '../texts.ts'
 import { SearchIcon } from './icons.tsx'
+import { FAMOUS, TRY } from './ideas.ts'
 import { TONE } from './inspector.tsx'
-
-const TRY = ['Levator scapulae', 'Psoas major', 'Diaphragm', 'Heart', 'Femur', 'Sciatic nerve', 'Knee joint', 'Kidney']
 
 const nameOf = (h: Hit) => (h.type === 'entity' ? h.entity.title : h.movement.name)
 const keyOf = (h: Hit) => (h.type === 'entity' ? `e${h.entity.index}` : `m${h.movement.id}`)
@@ -30,7 +29,7 @@ export function SearchDialog() {
   const known = use((s) => s.texts)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const engine = useMemo(() => (ready ? new Search(theDirector()!.stage.atlas) : null), [ready])
+  const engine = useMemo(() => (ready ? new Search(theDirector()!.stage.atlas, FAMOUS) : null), [ready])
   useEffect(() => {
     if (known) engine?.latin((e) => texts.get(e.name)?.l)
   }, [known, engine])
@@ -76,5 +75,3 @@ export function SearchDialog() {
 }
 
 const plural = (k: string) => ({ Muscle: 'muscles', Bone: 'bones', Joint: 'joints', Artery: 'arteries', Vein: 'veins', Nerve: 'nerves', Organ: 'organs' })[k] ?? 'structures'
-
-export const regions = REGIONS

@@ -24,6 +24,7 @@ pub fn colour(name: &str, mat: u8, flow: i32, id: usize) -> Vec3 {
         6 => 0xE9CC6A,
         11 => 0x86A866,
         15 => 0xF1ECE4,
+        19 => 0xC4D6DC,
         16 => 0xBFD0D0,
         17 => 0xF0E8D8,
         10 => 0xC9977B,

@@ -21,17 +21,20 @@ const MODES: { key: Mode; name: string; icon: () => React.ReactNode }[] = [
   { key: 'signals', name: 'Signals', icon: SignalTab },
 ]
 
-const WIDE = '(min-width: 880px)'
+/** Side by side where there is width for it, or no height for anything else: a phone on its side is `low`. The same breaks are in app.css. */
+const LOW = '(min-width: 640px) and (max-height: 480px)', WIDE = '(min-width: 880px)'
+type Layout = 'narrow' | 'low' | 'wide'
+const layoutNow = (): Layout => (matchMedia(LOW).matches ? 'low' : matchMedia(WIDE).matches ? 'wide' : 'narrow')
 
-function useWide() {
-  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
+function useLayout() {
+  const [layout, setLayout] = useState(layoutNow)
   useEffect(() => {
-    const m = matchMedia(WIDE)
-    const on = () => setWide(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
+    const on = () => setLayout(layoutNow())
+    const all = [LOW, WIDE].map((q) => matchMedia(q))
+    all.forEach((m) => m.addEventListener('change', on))
+    return () => all.forEach((m) => m.removeEventListener('change', on))
   }, [])
-  return wide
+  return layout
 }
 
 function Modes() {
@@ -80,7 +83,8 @@ function useRoom(deps: unknown[]) {
 }
 
 export function App() {
-  const wide = useWide()
+  const layout = useLayout()
+  const wide = layout !== 'narrow'
   const mode = use((s) => s.mode)
   const loaded = use((s) => s.loaded)
   const failed = use((s) => s.failed)
@@ -88,16 +92,16 @@ export function App() {
   const e = useSelected()
   const ready = theDirector() !== null && !failed
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    document.documentElement.dataset.look = theme
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#f2f2f2' : '#000000')
   }, [theme])
-  useRoom([wide, mode, ready, e?.index, loaded === 2])
+  useRoom([layout, mode, ready, e?.index, loaded === 2])
   useKeys()
   return (
     <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 2 || undefined}>
       <Labels />
       <i className="scrim" />
-      <header className="top" data-dock="top" data-pad={wide ? 4 : 4}>
+      <header className="top" data-dock="top" data-pad="4">
         {wide && <p className="brand">Human body</p>}
         {wide && <Modes />}
         <div className="top-end">
@@ -106,7 +110,7 @@ export function App() {
           <Settings />
         </div>
       </header>
-      {ready && (wide ? <Wide mode={mode} /> : <Narrow mode={mode} />)}
+      {ready && (wide ? <Wide mode={mode} low={layout === 'low'} /> : <Narrow mode={mode} />)}
       {loaded < 2 && !failed && <Loading share={loaded} />}
       {failed && <Failed why={failed} />}
       <SearchDialog />
@@ -115,18 +119,18 @@ export function App() {
   )
 }
 
-function Wide({ mode }: { mode: Mode }) {
+function Wide({ mode, low }: { mode: Mode; low: boolean }) {
   const e = useSelected()
   return (
     <>
       <aside className="left" data-dock="left" data-pad="8">
         {mode === 'explore' && <Depth />}
-        {mode === 'move' && <div className="scroll"><MovementList /></div>}
+        {mode === 'move' && !low && <div className="scroll"><MovementList /></div>}
       </aside>
       <aside className="right" data-dock="right" data-pad="16">
         <div className="scroll">
           {mode === 'explore' && (e ? <Inspector /> : <Suggestions />)}
-          {mode === 'move' && <><MoveHeading /><Score /></>}
+          {mode === 'move' && <>{low ? <PickMovement /> : <MoveHeading />}<Score /></>}
           {mode === 'blood' && <><BloodHeading /><BloodDetails /></>}
           {mode === 'signals' && <><SignalHeading /><SignalDetails /></>}
         </div>
@@ -145,7 +149,6 @@ function Narrow({ mode }: { mode: Mode }) {
   const e = useSelected()
   const m = useMovement()
   const target = useTarget()
-  const [list, setList] = useState(false)
   const peek = mode === 'explore' ? (e?.muscle ? 186 : 108) : mode === 'signals' && !target ? 176 : 164
   return (
     <>
@@ -157,7 +160,7 @@ function Narrow({ mode }: { mode: Mode }) {
         {mode === 'explore' && e && <article className="inspector"><Heading e={e} />{e.muscle && <Contraction e={e} />}<Details e={e} /></article>}
         {mode === 'move' && m && (
           <>
-            <header className="heading"><button className="pick-move" onClick={() => setList(true)}><h1>{m.name}</h1><ChevronIcon /></button></header>
+            <PickMovement />
             <Transport bare />
             <Score speed />
           </>
@@ -166,7 +169,18 @@ function Narrow({ mode }: { mode: Mode }) {
         {mode === 'signals' && <><SignalHeading clock />{target && <SignalTrack bare />}<SignalDetails /></>}
       </Sheet>
       <nav className="tabbar"><Modes /></nav>
+    </>
+  )
+}
+
+/** The movement's name, which opens the list where there is no room to keep it in view */
+function PickMovement() {
+  const m = useMovement()
+  const [list, setList] = useState(false)
+  return (
+    <header className="heading">
       <Dialog.Root open={list} onOpenChange={setList}>
+        <Dialog.Trigger className="pick-move" title="Choose another movement"><h1>{m?.name}</h1><ChevronIcon /></Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Backdrop className="veil" />
           <Dialog.Popup className="sheetlike full">
@@ -175,7 +189,7 @@ function Narrow({ mode }: { mode: Mode }) {
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
-    </>
+    </header>
   )
 }
 

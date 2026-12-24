@@ -20,12 +20,15 @@ export interface Scene {
   patches: number[]
 }
 
-const EYE = 15
+const EYE = 15, CLEAR = 19
 
-/** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain */
+/** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain,
+ *  and the spleen and thymus with the organs as well as with the lymph */
 export function kindOf(atlas: Atlas, i: number): string {
   const s = atlas.system[i]
-  return s === 'brain' && atlas.raw(i).m === EYE ? 'eye' : s
+  const m = atlas.raw(i).m
+  if (s === 'lymph' && /^Spleen$|lobe of thymus$/.test(atlas.raw(i).n)) return 'spleen'
+  return m === EYE ? 'eye' : m === CLEAR ? 'clear' : s
 }
 
 export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array {

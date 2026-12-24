@@ -54,7 +54,7 @@ fn heartbeat(p0: vec3f) -> vec3f {
   return F.beat[0].xyz + side + ax * along * len;
 }
 
-struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32 }
+struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32, least: f32 }
 
 fn pose(v: In) -> Posed {
   var p = F.lo.xyz + vec3f(v.pos.xyz) / 65535.0 * F.ext.xyz;
@@ -66,7 +66,7 @@ fn pose(v: In) -> Posed {
   if (MIRROR > 0.5) { id = u32(own.x - slot * 4096.0); }
   let d = part(id, 2u);
   // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
-  p += n * (d.x * v.aux.w * 0.05 * (1.0 - v.aux.z));
+  p += n * (max(d.x, 0.0) * v.aux.w * 0.05 * (1.0 - v.aux.z));
   if (d.y < 0.0) {
     p = heartbeat(p);
   } else {
@@ -87,14 +87,16 @@ fn pose(v: In) -> Posed {
   q *= l; t *= l;
   p += 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));
   n += 2.0 * cross(q.xyz, cross(q.xyz, n) + q.w * n);
-  return Posed(p, n, rest, id);
+  // Thin nerves and vessels must not break into dots, nor small nodes vanish, when seen from afar
+  return Posed(p, n, rest, id, max(-d.x, 0.0) * F.opt.z * max(1.0, F.size.y * 0.001));
 }
 
 @vertex fn vs(v: In) -> Body {
   let s = pose(v);
+  let p = s.p + s.n * s.least;
   var o: Body;
-  o.clip = F.vp * vec4f(s.p, 1.0);
-  o.wpos = s.p;
+  o.clip = F.vp * vec4f(p, 1.0);
+  o.wpos = p;
   o.rest = s.rest;
   o.n = s.n;
   o.uv = vec2f(v.uv) / 1024.0;
@@ -106,7 +108,7 @@ fn pose(v: In) -> Posed {
 // Light in thin tubes keeps a minimum width on screen so a signal can be followed from afar
 @vertex fn vs_pulse(v: In) -> Body {
   let s = pose(v);
-  let grow = F.opt.z * select(0.45, 1.25, F.pulse.w > 1.0);
+  let grow = s.least + F.opt.z * select(0.4, 1.2, F.pulse.w > 1.0);
   var o: Body;
   o.clip = F.vp * vec4f(s.p + s.n * grow, 1.0);
   o.wpos = s.p;
@@ -219,9 +221,14 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.rough = 0.36; s.sss = 0.9;
     }
     case 10u: {
-      s.c = base * mix(vec3f(1.05, 0.93, 0.90), vec3f(0.97, 1.02, 1.03), smoothstep(0.35, 0.65, ca.r));
-      s.n = bump(bump(n0, cb.gba, 0.08), ce.gba, 0.10);
-      s.rough = 0.46; s.sss = 1.0;
+      s.c = base * mix(vec3f(1.025, 0.965, 0.95), vec3f(0.985, 1.01, 1.015), smoothstep(0.30, 0.70, ca.r));
+      // Lips and nails by texture coordinate, hair by mask
+      let lip = v.uv.x; let nail = v.uv.y;
+      s.c = mix(s.c, vec3f(0.42, 0.145, 0.120) * (0.88 + 0.24 * cb.r), lip * 0.78);
+      s.c = mix(s.c, vec3f(0.62, 0.40, 0.32), nail * 0.8);
+      s.c = mix(s.c, vec3f(0.030, 0.018, 0.012), select(0.62 * smoothstep(0.05, 0.95, mask), 1.0, mask > 0.998));
+      s.n = bump(bump(n0, cb.gba, 0.08), ce.gba, 0.10 * (1.0 - nail));
+      s.rough = mix(mix(0.46, 0.33, max(lip * 0.7, nail)), 0.55, mask); s.sss = 0.55 * (1.0 - 0.8 * mask);
     }
     case 12u: {
       s.c = base * (0.84 + 0.30 * ca.r) * mix(vec3f(1.1, 0.88, 0.86), vec3f(1.0), smoothstep(0.42, 0.56, cb.r));
@@ -229,7 +236,16 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.rough = 0.28; s.sss = 0.9;
     }
     case 17u: { s.rough = 0.16; s.sss = 0.5; s.c = base * (0.94 + 0.12 * ca.r); }
-    case 15u: { s.rough = 0.08; s.sss = 0.4; }
+    case 15u: {
+      // The mask holds the distance from the middle of the pupil; the white of the eye is 1
+      let r = mask * 8.0;
+      let rays = 0.72 + 0.7 * textureSampleLevel(cloud, rep, v.rest * 420.0, 0.0).r;
+      let iris = mix(vec3f(0.115, 0.052, 0.020), vec3f(0.235, 0.120, 0.045), smoothstep(5.4, 2.6, r)) * rays * (1.0 - 0.75 * smoothstep(4.9, 6.2, r));
+      let white = vec3f(0.80, 0.765, 0.725) * (0.93 + 0.10 * ca.r);
+      s.c = mix(mix(iris, vec3f(0.004), smoothstep(2.05, 1.75, r)), white, smoothstep(0.955, 0.99, mask));
+      s.rough = 0.12; s.sss = 0.35 * smoothstep(0.9, 1.0, mask);
+    }
+    case 19u: { s.rough = 0.05; s.sss = 0.3; }
     case 16u: { s.c = base * (0.92 + 0.16 * ca.r); s.n = bump(n0, cb.gba, 0.10); s.rough = 0.30; s.sss = 0.7; }
     default: {
       let wall = smoothstep(0.14, 0.0, ce.r);

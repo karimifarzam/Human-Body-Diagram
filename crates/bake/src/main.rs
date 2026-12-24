@@ -186,11 +186,12 @@ fn main() {
             if r.side == "r" {
                 dropped.insert(i);
             }
-            let at = |k: usize| &skin_v[(q.v[0] + k) * 7..];
+            let at = |k: usize| &skin_v[(q.v[0] + k) * 8..];
             p.mirrored = true;
             p.pos = (0..q.v[1]).map(|k| Vec3::from_slice(at(k))).collect();
             p.nrm = (0..q.v[1]).map(|k| Vec3::from_slice(&at(k)[3..])).collect();
             p.mask = (0..q.v[1]).map(|k| at(k)[6]).collect();
+            p.uv = (0..q.v[1]).map(|k| Vec2::new(at(k)[7], 0.0)).collect();
             p.tri = skin_t[q.t[0] * 3..(q.t[0] + q.t[1]) * 3].chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
         } else if r.kind == "mesh" {
             p.pos = (0..r.v[1]).map(|k| vat(r.v[0] + k)).collect();
@@ -232,6 +233,7 @@ fn main() {
         } else {
             geom::smooth(&mut p.mask, &adj, 1);
         }
+        paint(p);
     });
     share_normals(&mut parts, sys("brain"));
     lap("meshes cleaned");
@@ -343,7 +345,7 @@ fn main() {
         }
         Bvh::new(t)
     };
-    let hollow = |p: &Part| p.mat == mat::FASCIA || p.mat == mat::BURSA;
+    let hollow = |p: &Part| matches!(p.mat, mat::FASCIA | mat::BURSA | mat::CLEAR);
     let ctx: BTreeMap<usize, Bvh> = [
         (sys("bone"), occ(&|p| p.sys == sys("bone"))),
         (sys("joint"), occ(&|p| p.sys == sys("bone") || p.sys == sys("joint") && !hollow(p))),
@@ -390,6 +392,9 @@ fn main() {
             }
         }
         geom::smooth(&mut p.thick, &adj, 4);
+        if p.name == "Iris" {
+            p.ao.fill([0.9; 2]);
+        }
     });
     lap("occlusion");
 
@@ -482,6 +487,42 @@ fn weld(p: &mut Part) {
         .collect();
     p.mask = mask.iter().zip(&cnt).map(|(a, b)| a / b).collect();
     p.pos = pos;
+}
+
+/// Hair, nails and the iris carry their colouring in the mask and the texture coordinates.
+fn paint(p: &mut Part) {
+    if p.mat == mat::SKIN {
+        let nail = p.name.starts_with("Nail") as u8 as f32;
+        p.uv = vec![Vec2::new(0.0, nail); p.pos.len()];
+        p.mask = vec![(p.name.contains("Hairs") || p.name.contains("lashes")) as u8 as f32; p.pos.len()];
+    }
+    if p.mat == mat::EYE {
+        p.mask = vec![1.0; p.pos.len()];
+        if p.name == "Iris" {
+            // A dark disc closes the pupil. Then: distance from the middle of the pupil, and the curve of the clear cornea in front as its gloss
+            let (lo, hi) = p.pos.iter().fold((Vec3::MAX, Vec3::MIN), |a, &q| (a.0.min(q), a.1.max(q)));
+            let c = (lo + hi) * 0.5;
+            let r = |q: &Vec3| Vec2::new(q.x - c.x, q.y - c.y).length();
+            let front = p.pos.iter().filter(|q| r(q) > 0.0012 && r(q) < 0.0022).map(|q| q.z).fold(f32::MIN, f32::max) - 0.0002;
+            let base = p.pos.len() as u32;
+            p.pos.push(Vec3::new(c.x, c.y, front));
+            for k in 0..24 {
+                let a = k as f32 / 24.0 * std::f32::consts::TAU;
+                p.pos.push(Vec3::new(c.x + 0.0017 * a.cos(), c.y + 0.0017 * a.sin(), front));
+                p.tri.push([base, base + 1 + k, base + 1 + (k + 1) % 24]);
+            }
+            p.nrm.resize(p.pos.len(), Vec3::Z);
+            p.mask.resize(p.pos.len(), 0.0);
+            for i in 0..p.pos.len() {
+                let d = Vec2::new(p.pos[i].x - c.x, p.pos[i].y - c.y);
+                let r = d.length();
+                p.mask[i] = (r / 0.008).min(0.95);
+                p.nrm[i] = Vec3::new(d.x, d.y, (0.0086f32.powi(2) - r * r).max(1e-6).sqrt()).normalize();
+            }
+        } else if p.name == "Retina" {
+            p.mask = vec![0.0; p.pos.len()];
+        }
+    }
 }
 
 /// Regions cut from one continuous surface (the cortex) share normals along their seams.
@@ -991,6 +1032,7 @@ fn lods_joined(parts: &mut [Part], s: usize) {
             pos.push(p.pos[k].to_array());
             attr.extend(p.nrm[k].to_array());
             attr.push(p.mask[k]);
+            attr.extend(p.uv.get(k).copied().unwrap_or_default().to_array());
             owner.push((n as u32, k as u32));
         }
         idx.extend(p.tri.iter().flatten().map(|v| v + base));
@@ -1000,13 +1042,18 @@ fn lods_joined(parts: &mut [Part], s: usize) {
     let lock = vec![false; pos.len()];
     for l in 0..3 {
         let nw = [0.00004, 0.0003, 0.0009][l];
-        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2], 16, &lock, 0, LOD_ERR[l], meshopt::SimplifyOptions::ErrorAbsolute, None);
+        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, nw * 1.2, nw * 1.2], 24, &lock, 0, LOD_ERR[l], meshopt::SimplifyOptions::ErrorAbsolute, None);
         let mut out: Vec<Vec<u32>> = vec![vec![]; ids.len()];
         for t in idx.chunks_exact(3) {
             out[owner[t[0] as usize].0 as usize].extend(t.iter().map(|&v| owner[v as usize].1));
         }
         for (n, o) in out.into_iter().enumerate() {
             let p = &mut parts[ids[n]];
+            if p.name.contains("Hairs") || p.name.contains("lashes") {
+                // Hairs stay whole up close and give way to the painted brow further off
+                p.lod[l] = if l < 2 { p.tri.iter().flatten().copied().collect() } else { vec![] };
+                continue;
+            }
             p.lod[l] = if o.is_empty() { vec![] } else { meshopt::optimize_vertex_cache(&o, p.pos.len()) };
         }
     }
@@ -1118,8 +1165,18 @@ fn w8(w: [f32; 4]) -> [u8; 4] {
     q.map(|x| x.clamp(0, 255) as u8)
 }
 
+/// A name that changes with the contents, so a browser never pairs a cached pack with a newer index
+fn stamped(name: &str, bytes: &[u8]) -> String {
+    let mut c = flate2::Crc::new();
+    c.update(bytes);
+    format!("{name}.{:08x}.bin", c.sum())
+}
+
 fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     std::fs::create_dir_all(out).unwrap();
+    for f in std::fs::read_dir(out).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().ends_with(".bin")) {
+        std::fs::remove_file(f.path()).unwrap();
+    }
     let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
     for p in parts {
         for v in p.pos.iter().chain(p.lines.iter().flatten().map(|q| &q.p)) {
@@ -1127,8 +1184,10 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             hi = hi.max(*v);
         }
     }
-    hi.x = hi.x.max(-lo.x) + 0.002;
-    lo.x = -hi.x;
+    // The midline must land exactly on a step of the 16-bit grid, or the two halves show a hairline gap
+    let step = (hi.x.max(-lo.x) + 0.002) / 32767.0;
+    lo.x = -32767.0 * step;
+    hi.x = 32768.0 * step;
     let ext = hi - lo;
     let qp = |v: Vec3| ((v - lo) / ext * 65535.0).round().clamp(Vec3::ZERO, Vec3::splat(65535.0)).to_array().map(|x| x as u16);
 
@@ -1219,7 +1278,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             ];
             let bytes: Vec<u8> = enc.concat();
             let z = gz(&bytes);
-            let file = format!("{}.{}.bin", SYS[s], l);
+            let file = stamped(&format!("{}.{l}", SYS[s]), &z);
             std::fs::write(format!("{out}/{file}"), &z).unwrap();
             total[l] += z.len();
             levels.push(json!({"file": file, "bytes": z.len(), "verts": nv, "indices": ix.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>()}));
@@ -1249,7 +1308,8 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     }
     let enc = [meshopt::encode_vertex_buffer(&a).unwrap(), meshopt::encode_vertex_buffer(&b).unwrap(), meshopt::encode_vertex_buffer(&tau).unwrap(), meshopt::encode_vertex_buffer(&up).unwrap()];
     let z = gz(&enc.concat());
-    std::fs::write(format!("{out}/lines.bin"), &z).unwrap();
+    let lines_file = stamped("lines", &z);
+    std::fs::write(format!("{out}/{lines_file}"), &z).unwrap();
     println!("centrelines {} points, {} kB", a.len(), z.len() / 1000);
 
     // ---- Manifest ----
@@ -1308,7 +1368,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     let m = json!({
         "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
         "joints": rg.joints, "dofs": rg.dofs,
-        "lines": {"file": "lines.bin", "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
+        "lines": {"file": lines_file, "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
         "lodError": LOD_ERR,
     });
     let s = serde_json::to_vec(&m).unwrap();

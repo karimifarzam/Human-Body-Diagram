@@ -1,0 +1,36 @@
+# Latin names that Terminologia Anatomica lists under another English heading.  Name: Latin
+Levator labii superioris alaeque nasi: Musculus levator labii superioris alaeque nasi
+Buccinator: Musculus buccinator
+Rectus capitis anterior: Musculus rectus capitis anterior
+Rectus capitis lateralis: Musculus rectus capitis lateralis
+Arytenoid muscles: Musculi arytenoidei
+Rectus capitis posterior major: Musculus rectus capitis posterior major
+Rectus capitis posterior minor: Musculus rectus capitis posterior minor
+Obliquus capitis superior: Musculus obliquus capitis superior
+Obliquus capitis inferior: Musculus obliquus capitis inferior
+Splenius cervicis: Musculus splenius cervicis
+Spinalis: Musculus spinalis
+Longissimus: Musculus longissimus
+Iliocostalis: Musculus iliocostalis
+Semispinalis: Musculus semispinalis
+Multifidus: Musculi multifidi
+Interspinales: Musculi interspinales
+Intertransversarii: Musculi intertransversarii
+External intercostals: Musculi intercostales externi
+Internal intercostals: Musculi intercostales interni
+Innermost intercostals: Musculi intercostales intimi
+External oblique: Musculus obliquus externus abdominis
+Internal oblique: Musculus obliquus internus abdominis
+Levator scapulae: Musculus levator scapulae
+Abductor digiti minimi of the foot: Musculus abductor digiti minimi pedis
+Lumbricals of the foot: Musculi lumbricales pedis
+Flexor digiti minimi of the foot: Musculus flexor digiti minimi brevis pedis
+Opponens digiti minimi of the foot: Musculus opponens digiti minimi pedis
+Dorsal interossei of the foot: Musculi interossei dorsales pedis
+Plantar interossei: Musculi interossei plantares
+Abductor digiti minimi of the hand: Musculus abductor digiti minimi manus
+Flexor digiti minimi of the hand: Musculus flexor digiti minimi brevis manus
+Opponens digiti minimi of the hand: Musculus opponens digiti minimi manus
+Lumbricals of the hand: Musculi lumbricales manus
+Dorsal interossei of the hand: Musculi interossei dorsales manus
+Palmar interossei: Musculi interossei palmares

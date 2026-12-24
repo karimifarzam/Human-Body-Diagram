@@ -98,7 +98,7 @@ const RENAMED: Record<string, string> = {
 export function readable(n: string): string {
   if (HEADS.has(n)) return HEADS.get(n)!
   if (RENAMED[n]) return RENAMED[n]
-  let s = n.replace(/\*/g, '').replace(/\s+/g, ' ').trim()
+  let s = n.replace(/\*/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')
   const whole = /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/.exec(s)
   if (whole) s = whole[1]
   s = s.replace(/\b(first|second|third|fourth|fifth) finger of (hand|foot)/, (_, k: string, w: string) => (w === 'hand' ? FINGERS : TOES)[ORDER.indexOf(k)])

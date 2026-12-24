@@ -1,0 +1,135 @@
+// Where to start in each system: structures worth a look, and why.
+import type { System } from '../body/systems.ts'
+
+export const IDEAS: Record<System, { title: string; say: string; list: [name: string, why: string][] }> = {
+  skin: {
+    title: 'What the surface tells',
+    say: 'Pick a landmark, or drag the depth line down to go inside.',
+    list: [
+      ['Carotid triangle', 'Where you feel the pulse in the neck'],
+      ['Cubital fossa', 'The crook of the elbow, where blood is drawn'],
+      ['Radial foveola', 'The hollow beside the thumb when you stretch it'],
+      ['Triangle of auscultation', 'The thinnest place to listen to a lung'],
+      ['Femoral triangle', 'The leg’s main artery runs just beneath'],
+      ['Popliteal fossa', 'The hollow behind the knee'],
+      ['Philtrum', 'The groove above the lip'],
+    ],
+  },
+  muscle: {
+    title: 'Under the surface',
+    say: 'Pick a muscle you cannot see from outside, or tap anything on the body.',
+    list: [
+      ['Levator scapulae', 'Lifts the shoulder blade, under trapezius'],
+      ['Psoas major', 'From the spine through the pelvis to the thigh'],
+      ['Subscapularis', 'Between the shoulder blade and the ribs'],
+      ['Diaphragm', 'The dome that draws every breath'],
+      ['Piriformis', 'Deep in the buttock, beside the sciatic nerve'],
+      ['Multifidus', 'Steadies the spine one joint at a time'],
+      ['Tibialis posterior', 'Holds up the arch from behind the shin'],
+      ['Lateral pterygoid', 'Pulls the jaw open from behind the cheekbone'],
+    ],
+  },
+  bone: {
+    title: 'The frame',
+    say: 'Pick a bone to see what is attached to it, or tap any bone.',
+    list: [
+      ['Atlas (C1)', 'The ring that carries the skull'],
+      ['Hyoid bone', 'Hangs in the throat and touches no other bone'],
+      ['Sphenoid bone', 'The keystone deep inside the skull'],
+      ['Scapula', 'A blade that glides over the ribs'],
+      ['Scaphoid bone', 'The wrist bone that breaks most often'],
+      ['Sacrum', 'Five vertebrae grown into one'],
+      ['Femur', 'The longest and strongest bone'],
+      ['Patella', 'Grows inside a tendon'],
+    ],
+  },
+  joint: {
+    title: 'What holds it together',
+    say: 'Pick a ligament, disc or cartilage, or tap one on the body.',
+    list: [
+      ['Anterior cruciate ligament', 'Stops the shin sliding forward'],
+      ['Medial meniscus', 'A crescent that cushions the knee'],
+      ['Glenoid labrum', 'Deepens the shallow shoulder socket'],
+      ['Intervertebral disc L4-L5', 'Carries the most weight in the spine'],
+      ['Articular disc of temporomandibular joint', 'Lets the jaw glide as it opens'],
+      ['Anterior talofibular ligament', 'The one a twisted ankle tears'],
+      ['Interosseous membrane of forearm', 'A sheet that ties two bones side by side'],
+      ['Plantar calcaneonavicular ligament', 'The spring under the arch of the foot'],
+    ],
+  },
+  vessel: {
+    title: 'The way around',
+    say: 'Pick a vessel, or open Blood to watch the heart drive it.',
+    list: [
+      ['Left coronary artery', 'Feeds the heart itself'],
+      ['Internal carotid artery', 'The main supply of the brain'],
+      ['Vertebral artery', 'Climbs to the brain through the neck bones'],
+      ['Hepatic portal vein', 'Carries what you absorb to the liver'],
+      ['Azygos vein', 'A second way home, beside the spine'],
+      ['Radial artery', 'Where you take the pulse'],
+      ['Great saphenous vein', 'The longest vein, from ankle to groin'],
+      ['Dorsalis pedis artery', 'The pulse on top of the foot'],
+    ],
+  },
+  nerve: {
+    title: 'The wiring',
+    say: 'Pick a nerve or a part of the brain, or open Signals to send a command.',
+    list: [
+      ['Precentral gyrus', 'Where every deliberate movement starts'],
+      ['Hippocampus', 'Turns today into memory'],
+      ['Thalamus', 'The relay for nearly everything you sense'],
+      ['Corpus callosum', 'Joins the two halves of the brain'],
+      ['Phrenic nerve', 'Keeps you breathing'],
+      ['Median nerve', 'The one pinched in carpal tunnel syndrome'],
+      ['Ulnar nerve', 'What you hit when you hit your funny bone'],
+      ['Sciatic nerve', 'The thickest nerve in the body'],
+    ],
+  },
+  organ: {
+    title: 'The workings',
+    say: 'Pick an organ, or tap one on the body.',
+    list: [
+      ['Liver', 'The largest gland, under the right ribs'],
+      ['Stomach', 'Mixes a meal for two to four hours'],
+      ['Pancreas', 'Behind the stomach; makes insulin'],
+      ['Kidney', 'Filters all your blood many times a day'],
+      ['Suprarenal gland', 'A cap on the kidney that makes adrenaline'],
+      ['Vermiform appendix', 'A small blind tube at the start of the colon'],
+      ['Thyroid gland', 'Sets the pace of the whole body'],
+      ['Epiglottis', 'The lid that keeps food out of the airway'],
+    ],
+  },
+  lymph: {
+    title: 'The watch posts',
+    say: 'Pick a group of nodes or an organ of defence.',
+    list: [
+      ['Thymus', 'Where T cells are trained'],
+      ['Spleen', 'Filters blood and stores defenders'],
+      ['Palatine tonsil', 'Guards the back of the mouth'],
+      ['Jugulodigastric node', 'Swells when you have a sore throat'],
+      ['Axillary nodes', 'Drain the arm and the breast'],
+      ['Superficial inguinal nodes', 'Drain the leg, in the groin'],
+      ['Popliteal nodes', 'Behind the knee, for the foot and calf'],
+    ],
+  },
+}
+
+/** Where the blood can be followed to, and the vessel that leads there */
+export const WAYS: [string, string][] = [
+  ['Left coronary artery', 'Heart muscle'], ['Internal carotid artery', 'Brain'], ['Left renal artery', 'Kidney'], ['Common hepatic artery', 'Liver'],
+  ['Radial artery', 'Wrist pulse'], ['Femoral artery', 'Thigh'], ['Dorsalis pedis artery', 'Top of the foot'],
+]
+
+/** Offered before anything is typed */
+export const TRY = ['Levator scapulae', 'Psoas major', 'Diaphragm', 'Heart', 'Femur', 'Sciatic nerve', 'Knee joint', 'Kidney']
+
+/** Muscles worth sending a signal to, by what they do */
+export const PICKS: [string, string][] = [
+  ['Biceps brachii', 'Bend the elbow'], ['Opponens pollicis', 'Move the thumb'], ['Diaphragm', 'Take a breath'], ['Levator scapulae', 'Shrug'], ['Masseter', 'Bite'],
+  ['Rectus femoris', 'Kick'], ['Gastrocnemius', 'Rise on the toes'], ['Extensor hallucis longus', 'Lift the big toe'],
+]
+
+export const FAMOUS: ReadonlySet<string> = new Set([
+  ...Object.values(IDEAS).flatMap((i) => i.list.map(([n]) => n)), ...TRY, ...[...WAYS, ...PICKS].map(([n]) => n),
+  'Rectus abdominis', 'Gluteus maximus', 'Deltoid', 'Pectoralis major', 'Latissimus dorsi', 'Trapezius', 'Triceps brachii', 'Tibia', 'Humerus', 'Clavicle', 'Skull', 'Brain', 'Aorta', 'Knee joint', 'Shoulder joint', 'Hip joint',
+])
