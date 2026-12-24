@@ -16,6 +16,8 @@ npm run dev
 
 `npm run build` writes the finished site to `app/dist`. It is a folder of static files that any web host can serve. Opening `index.html` straight from disk does not work, because browsers do not let such pages load their own data.
 
+The body itself is in `.bin` files. Some hosts, claude.ai artifacts among them, only serve web file types and refuse those. For such hosts, `npm run build:text` writes the same site to `app/dist-text` with the body as JSON. That is about 7% more to download, provided the host compresses what it sends.
+
 ## What it does
 
 **Explore.** Skin, muscles, skeleton, joints, vessels, nerves, organs and lymph, one at a time or combined. A slider takes the muscles off layer by layer, from skin to bone. Tap any structure to select it, or press `/` and type: search knows everyday words (collarbone, six pack, ACL) as well as the English and Latin names.

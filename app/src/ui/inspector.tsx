@@ -10,6 +10,9 @@ import { texts } from '../texts.ts'
 import { Choice, Fact, Go, Range, SideChoice, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 
+/** Keeps ranges such as C1–C4 on one line */
+const whole = (text: string) => text.replace(/–/g, '\u2060–\u2060')
+
 export const TONE: Record<Kind, string> = {
   Muscle: 'var(--muscle)', 'Tendon and fascia': 'var(--tendon)', Bone: 'var(--bone)', Joint: 'var(--joint)', Artery: 'var(--artery)', Vein: 'var(--vein)', Nerve: 'var(--nerve)', 'Brain and senses': 'var(--brain)', Heart: 'var(--muscle)', Organ: 'var(--organ)', Lymph: 'var(--lymph)', Skin: 'var(--skin)',
 }
@@ -107,9 +110,9 @@ export function Details({ e }: { e: Entity }) {
       </div>
       {m && (
         <dl className="facts">
-          {m.o && <Fact name="Starts at"><i className="dot" style={{ background: 'var(--origin)' }} />{m.o}</Fact>}
-          {m.i && <Fact name="Ends at"><i className="dot" style={{ background: 'var(--insertion)' }} />{m.i}</Fact>}
-          {m.v && <Fact name="Nerve">{m.v}{hasSignal(atlas, e) && <Go onClick={() => sendSignal(e, side)}>Follow the signal</Go>}</Fact>}
+          {m.o && <Fact name="Starts at"><i className="dot" style={{ background: 'var(--origin)' }} />{whole(m.o)}</Fact>}
+          {m.i && <Fact name="Ends at"><i className="dot" style={{ background: 'var(--insertion)' }} />{whole(m.i)}</Fact>}
+          {m.v && <Fact name="Nerve">{whole(m.v)}{hasSignal(atlas, e) && <Go onClick={() => sendSignal(e, side)}>Follow the signal</Go>}</Fact>}
           {!!m.a?.length && <Fact name="Blood">{m.a.map(([n, id]) => id >= 0 ? <Go key={n} onClick={() => focusVessel(atlas.of(id)!, side)}>{n}</Go> : <span key={n} className="plain">{n}</span>)}</Fact>}
         </dl>
       )}

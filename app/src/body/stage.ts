@@ -2,6 +2,7 @@
 // picture as sharp as the device can afford, and turns gestures into camera moves.
 import type { Body } from '../engine/webgpu/engine.js'
 import { Atlas, type Content, type Manifest } from './atlas.ts'
+import { read } from './files.ts'
 import { Loader } from './loader.ts'
 
 export interface Insets { l: number; t: number; r: number; b: number }
@@ -32,14 +33,12 @@ export function guessTier(): Tier {
 export class NoGraphics extends Error {}
 
 // Packs carry a content hash in their names; these few files do not, so ask whether they changed
-async function inflate<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
-  const res = await fetch(BASE + name, { cache: 'no-cache' })
-  if (!res.ok || !res.body) throw new Error(`Could not load ${name} (${res.status})`)
-  const bytes = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+async function readIndex<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
+  const bytes = await read(BASE + name, undefined, { cache: 'no-cache' })
   return [JSON.parse(new TextDecoder().decode(bytes)) as T, bytes]
 }
 
-export const loadTexts = async () => (await inflate<Record<string, { l?: string; t?: string; u?: string }>>('about.bin'))[0]
+export const loadTexts = async () => (await readIndex<Record<string, { l?: string; t?: string; u?: string }>>('about.bin'))[0]
 
 export class Stage {
   readonly canvas: HTMLCanvasElement
@@ -82,7 +81,7 @@ export class Stage {
   static async open(canvas: HTMLCanvasElement, tier: Tier, gl = new URLSearchParams(location.search).has('gl')): Promise<Stage> {
     const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
     const has = !gl && gpu && (await gpu.requestAdapter().catch(() => null))
-    const files = Promise.all([inflate<Manifest>('atlas.bin'), inflate<Content>('content.bin')])
+    const files = Promise.all([readIndex<Manifest>('atlas.bin'), readIndex<Content>('content.bin')])
     const start = async (kind: 'webgpu' | 'webgl') => {
       const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
       await mod.default()
@@ -156,16 +155,16 @@ export class Stage {
     const i = man.systems.findIndex((s) => s.key === system)
     if (i < 0) return
     const d = man.systems[i].levels[level]
-    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] }, onBytes)
+    const bytes = await this.loader.load({ url: BASE + d.file, bytes: d.bytes, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] }, onBytes)
     if (this.gone) return
     this.body.chunk(i, level, bytes)
     this.level[i] = Math.max(this.level[i], level)
     this.wake()
   }
 
-  async fetchLines(onBytes?: (n: number) => void): Promise<void> {
+  async fetchLines(): Promise<void> {
     const l = this.atlas.man.lines
-    const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, streams: [[l.points, 8], [l.points, 8], [l.points, 4], [l.points, 4]] }, onBytes)
+    const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, streams: [[l.points, 8], [l.points, 8], [l.points, 4], [l.points, 4]] })
     if (this.gone) return
     this.body.lines(bytes)
     this.wake()
