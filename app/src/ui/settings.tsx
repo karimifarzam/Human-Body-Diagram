@@ -37,6 +37,7 @@ export default function Settings({ open }: { open: boolean }) {
               <div className="setting"><span>Detail</span><Choice<State['quality']> small label="Detail" value={quality} onChange={(v) => set({ quality: v })} options={[{ value: 'auto', name: 'Auto' }, { value: 'fine', name: 'Finest' }, { value: 'light', name: 'Lighter' }]} /></div>
               <Toggle name="Labels where muscles attach" on={labels} change={(v) => set({ labels: v })} />
               <Toggle name="Bursae, tendon sheaths and deep fascia" on={deep} change={(v) => set({ deep: v })} />
+              <Popover.Close className="text-button" onClick={() => set({ asking: true })}>See a medical report on the body</Popover.Close>
               <Popover.Close className="text-button" onClick={() => setAbout(true)}>Sources and licences</Popover.Close>
               {HOME && <a className="text-button" href={HOME.url}>More projects by {HOME.name}</a>}
               {gpu && <p className="quiet">Drawing with {gpu === 'webgpu' ? 'WebGPU' : 'WebGL 2'}</p>}

@@ -38,6 +38,16 @@ export class Body {
         return v1;
     }
     /**
+     * Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+     * part it goes with, colour. Their parts are numbered on from the last of the atlas.
+     * @param {Float32Array | number[]} v
+     */
+    beads(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.body_beads(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
      * @param {number} share
      */
@@ -402,6 +412,21 @@ export class Body {
     samples() {
         const ret = wasm.body_samples(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * See `Engine::seat`. The place, and 1 if it lies inside
+     * @param {number} part
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    seat(part, x, y, z, r) {
+        const ret = wasm.body_seat(this.__wbg_ptr, part, x, y, z, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part

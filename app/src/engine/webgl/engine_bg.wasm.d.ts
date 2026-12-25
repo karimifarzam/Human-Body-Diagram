@@ -4,6 +4,7 @@ export const memory: WebAssembly.Memory;
 export const __wbg_body_free: (a: number, b: number) => void;
 export const body_activate: (a: number, b: number, c: number) => void;
 export const body_axes: (a: number, b: number) => [number, number];
+export const body_beads: (a: number, b: number, c: number) => void;
 export const body_beat: (a: number, b: number) => void;
 export const body_bounds: (a: number, b: number) => [number, number];
 export const body_centre: (a: number, b: number) => [number, number];
@@ -40,6 +41,7 @@ export const body_put: (a: number, b: number, c: number, d: number, e: number, f
 export const body_resize: (a: number, b: number, c: number) => void;
 export const body_rest_length: (a: number, b: number) => number;
 export const body_samples: (a: number) => number;
+export const body_seat: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const body_signal_all: (a: number) => void;
 export const body_speed: (a: number, b: number) => void;

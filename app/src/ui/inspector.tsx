@@ -1,7 +1,8 @@
 // Everything about the structure in hand, and the control that makes a muscle contract or a joint turn.
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { chooseWay, clear, focusVessel, openMovement, pump, select, sendSignal, theDirector, turnJoint, watchRole } from '../actions.ts'
 import type { Entity, Kind } from '../body/atlas.ts'
+import { drained, nodesIn } from '../case/drain.ts'
 import { hasSignal } from '../flow/signal.ts'
 import { IDEAS } from './ideas.ts'
 import { jointOf, least, movers, sideAt, turnAt, type Joint, type Way } from '../move/joints.ts'
@@ -9,6 +10,7 @@ import { MOVEMENTS } from '../move/library.ts'
 import { roles } from '../move/roles.ts'
 import { set, use, type Around } from '../store.ts'
 import { texts } from '../texts.ts'
+import { Areas } from './areas.tsx'
 import { Choice, Fact, Go, Links, Range, SideChoice, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 
@@ -19,7 +21,7 @@ export const TONE: Record<Kind, string> = {
   Muscle: 'var(--muscle)', 'Tendon and fascia': 'var(--tendon)', Bone: 'var(--bone)', Joint: 'var(--joint)', Artery: 'var(--artery)', Vein: 'var(--vein)', Nerve: 'var(--nerve)', 'Brain and senses': 'var(--brain)', Heart: 'var(--muscle)', Organ: 'var(--organ)', Lymph: 'var(--lymph)', Skin: 'var(--skin)',
 }
 
-const AROUND: { value: Around; name: string }[] = [{ value: 'solid', name: 'Solid' }, { value: 'clear', name: 'Clear' }, { value: 'hidden', name: 'Hidden' }]
+export const AROUND: { value: Around; name: string }[] = [{ value: 'solid', name: 'Solid' }, { value: 'clear', name: 'Clear' }, { value: 'hidden', name: 'Hidden' }]
 
 export function useSelected(): Entity | null {
   const i = use((s) => s.selected)
@@ -159,8 +161,13 @@ export function Details({ e }: { e: Entity }) {
   const side = use((s) => s.side)
   const around = use((s) => s.around)
   use((s) => s.texts)
-  const { atlas } = theDirector()!.stage
+  const { atlas, ways } = theDirector()!.stage
   const m = e.muscle
+  const made = useMemo(() => (e.group || e.kind === 'Organ' || e.kind === 'Lymph' ? atlas.members(e) : []), [atlas, e])
+  const nodes = useMemo(() => {
+    const own = e.kind === 'Lymph' && ways ? nodesIn(atlas, atlas.ids(e, side)) : []
+    return own.length ? drained(atlas, ways!, own) : null
+  }, [atlas, ways, e, side])
   const joint = jointOf(atlas, e)
   const about = texts.get(e.name) ?? texts.get(e.title)
   const say = m?.d ?? about?.t
@@ -187,6 +194,8 @@ export function Details({ e }: { e: Entity }) {
       {work.length > 0 && <Links title="Watch it move">{work.slice(0, 6).map((r) => <Go key={r.movement.id} onClick={() => watchRole(r, e, side)} note={<Share value={r.weight} />}>{r.movement.name}</Go>)}</Links>}
       {joint && <JointLinks joint={joint} />}
       {atlas.carries(e) && <Go onClick={() => focusVessel(e, side)}>{e.kind === 'Lymph' ? 'Follow the lymph back to the blood' : e.kind === 'Vein' ? 'Follow the blood back to the heart' : 'Follow the blood from the heart'}</Go>}
+      {nodes && <section className="fate"><h2>What drains through here</h2><Areas list={nodes.areas} tone="var(--lymph)" /></section>}
+      {made.length > 1 && <Links title="Made up of">{made.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {driven.length > 0 && <Links title="Muscles it drives">{driven.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {attached.length > 0 && <Links title="Muscles attached">{attached.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {over.length > 0 && m && <Links title="Covered by">{over.map((x) => <Go key={x.index} onClick={() => select(x, { side, around: 'solid' })}>{x.title}</Go>)}</Links>}
@@ -212,6 +221,7 @@ export function Suggestions() {
           return e && <li key={n}><button className="suggestion" onClick={() => select(e)}><b>{e.title}</b><span>{why}</span></button></li>
         })}
       </ul>
+      <button className="text-button" onClick={() => set({ asking: true })}>See a medical report on the body</button>
     </section>
   )
 }

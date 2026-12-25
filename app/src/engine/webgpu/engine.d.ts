@@ -14,6 +14,11 @@ export class Body {
      */
     axes(angle: number): Float32Array;
     /**
+     * Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+     * part it goes with, colour. Their parts are numbered on from the last of the atlas.
+     */
+    beads(v: Float32Array | number[]): void;
+    /**
      * Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
      */
     beat(share: number): void;
@@ -120,6 +125,10 @@ export class Body {
     rest_length(k: number): number;
     samples(): number;
     /**
+     * See `Engine::seat`. The place, and 1 if it lies inside
+     */
+    seat(part: number, x: number, y: number, z: number, r: number): Float32Array;
+    /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
      */
     signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
@@ -162,6 +171,7 @@ export interface InitOutput {
     readonly __wbg_body_free: (a: number, b: number) => void;
     readonly body_activate: (a: number, b: number, c: number) => void;
     readonly body_axes: (a: number, b: number) => [number, number];
+    readonly body_beads: (a: number, b: number, c: number) => void;
     readonly body_beat: (a: number, b: number) => void;
     readonly body_bounds: (a: number, b: number) => [number, number];
     readonly body_centre: (a: number, b: number) => [number, number];
@@ -198,6 +208,7 @@ export interface InitOutput {
     readonly body_resize: (a: number, b: number, c: number) => void;
     readonly body_rest_length: (a: number, b: number) => number;
     readonly body_samples: (a: number) => number;
+    readonly body_seat: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly body_signal_all: (a: number) => void;
     readonly body_speed: (a: number, b: number) => void;
@@ -214,10 +225,10 @@ export interface InitOutput {
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__56: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__57: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__58: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__59: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__55: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__57: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

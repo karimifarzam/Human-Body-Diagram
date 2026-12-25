@@ -1,0 +1,148 @@
+// A case: what a medical report says about one body, as a list of structures and what becomes of each. It
+// travels in the part of a link behind the #, which browsers keep to themselves, and is only ever shown as text.
+
+/** What becomes of a structure. Drawn in this order, so that the first wins where two cover the same part. */
+export const STATES = ['removed', 'repaired', 'affected', 'risk', 'landmark'] as const
+export type Fate = (typeof STATES)[number]
+export type Sided = 'left' | 'right' | 'both'
+
+export interface CaseItem {
+  part: string
+  side?: Sided
+  /** where on it: a named place, `origin` or `insertion`, or words such as `upper outer` */
+  at?: string
+  /** how big the finding is, in centimetres */
+  size?: number
+  /** what the report calls it, such as `Lump` or `Fracture`; the structure if not given */
+  label?: string
+  state: Fate
+  note?: string
+}
+
+export interface Case {
+  title: string
+  note?: string
+  /** an operation ahead, one that is over, or none */
+  when: 'planned' | 'done' | 'now'
+  body?: 'male' | 'female'
+  items: CaseItem[]
+}
+
+/** How long a text may be, and how much of anything a link may hold */
+export const LIMITS = { title: 120, note: 1200, itemNote: 400, name: 120, label: 48, items: 60, bytes: 200_000 }
+
+const WORDS: Record<Fate, RegExp> = {
+  removed: /^(removed?|removal|resect\w*|excis\w*|cut out|taken( out)?|dissect\w*|amputat\w*|extract\w*|gone|absent|missing)$/,
+  repaired: /^(repair\w*|replac\w*|reconstruct\w*|fus(ed|ion)|fixed|fixation|implant\w*|stent\w*|bypass\w*|graft\w*|transplant\w*|treated|anastomos\w*)$/,
+  affected: /^(affect\w*|diseased?|involved|injur\w*|torn|tear|ruptur\w*|fractur\w*|broken|tumou?r|cancer\w*|lesion|inflam\w*|swollen|narrow\w*|stenos\w*|block\w*|damaged|degenerat\w*|herni\w*|prolaps\w*|abnormal|positive|findings?|biops\w*|strain\w*|sprain\w*|nodul\w*|cysts?|stones?|polyps?|mass|lump|aneurysm\w*|clot\w*|thrombos\w*|metasta\w*|bleed\w*|infect\w*|infarct\w*|ulcer\w*|plaque)$/,
+  risk: /^((at )?risk\w*|close( by)?|near(by)?|adjacent|spared?|preserv\w*|protect\w*|watch\w*|threatened|compress\w*)$/,
+  landmark: /^(landmarks?|orientation|for orientation|context|reference|normal|healthy|intact|unaffected)$/,
+}
+
+const text = (x: unknown, most: number) =>
+  (typeof x === 'string' || typeof x === 'number' ? String(x) : '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/[^\S\n]+/g, ' ').trim().slice(0, most)
+
+export function fateOf(x: unknown): Fate | undefined {
+  const w = text(x, 40).toLowerCase().replace(/[_-]+/g, ' ')
+  return STATES.find((s) => WORDS[s].test(w))
+}
+
+export function sideOf(x: unknown): Sided | undefined {
+  const w = text(x, 20).toLowerCase()
+  return /^(l|left|lt|sinister)$/.test(w) ? 'left' : /^(r|right|rt|dexter)$/.test(w) ? 'right' : /^(both|bilateral(ly)?|b|left and right|right and left)$/.test(w) ? 'both' : undefined
+}
+
+/** Centimetres from a number, `14 mm`, `2.3 cm` or `2.3 x 1.8 cm`, where the longest counts */
+export function sizeOf(x: unknown): number | undefined {
+  if (typeof x === 'number') return x > 0 ? Math.min(30, x) : undefined
+  const w = text(x, 40).toLowerCase().replace(/,(?=\d)/g, '.')
+  const all = [...w.matchAll(/\d+(\.\d+)?/g)].map((m) => Number(m[0]))
+  if (!all.length) return undefined
+  const unit = /\bmm\b|\dmm/.test(w) ? 0.1 : /\bin(ch|ches)?\b|"/.test(w) ? 2.54 : 1
+  return Math.min(30, Math.max(...all) * unit) || undefined
+}
+
+/** Make a case of whatever was given. What cannot be used is left out and named in `problems`. */
+export function clean(x: unknown): { value: Case; problems: string[] } {
+  const problems: string[] = []
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+  const list = Array.isArray(x) ? x : Array.isArray(o.items) ? o.items : []
+  if (!list.length) problems.push('There are no items. A case needs a list called "items".')
+  if (list.length > LIMITS.items) problems.push(`Only the first ${LIMITS.items} items are used.`)
+  const items = list.slice(0, LIMITS.items).flatMap((y: unknown, i): CaseItem[] => {
+    const q = (typeof y === 'string' ? { part: y } : y && typeof y === 'object' ? y : {}) as Record<string, unknown>
+    const part = text(q.part ?? q.name ?? q.structure, LIMITS.name)
+    if (!part) {
+      problems.push(`Item ${i + 1} has no "part".`)
+      return []
+    }
+    const state = fateOf(q.state ?? q.status)
+    if (!state) problems.push(q.state === undefined ? `"${part}" has no "state". Use one of: ${STATES.join(', ')}.` : `"${part}": the state "${text(q.state, 40)}" is not known. Use one of: ${STATES.join(', ')}.`)
+    const side = sideOf(q.side)
+    if (q.side !== undefined && q.side !== null && !side) problems.push(`"${part}": the side "${text(q.side, 20)}" is not known. Use left, right or both.`)
+    const size = q.size === undefined || q.size === null ? undefined : sizeOf(q.size)
+    if (q.size && !size) problems.push(`"${part}": the size "${text(q.size, 40)}" could not be read. Write it as "14 mm" or "2.3 cm".`)
+    const at = text(q.at ?? q.where, LIMITS.name), note = text(q.note, LIMITS.itemNote), label = text(q.label, LIMITS.label)
+    return [{ part, ...(side && { side }), ...(at && { at }), ...(size && { size }), ...(label && { label }), state: state ?? 'affected', ...(note && { note }) }]
+  })
+  const when = text(o.when, 20).toLowerCase(), note = text(o.note, LIMITS.note), body = text(o.body, 20).toLowerCase()
+  const value: Case = {
+    title: text(o.title, LIMITS.title) || 'What the report says',
+    ...(note && { note }),
+    when: /^(done|past|after|over|performed|completed)/.test(when) ? 'done' : /^(now|none|current)/.test(when) || (!when && !items.some((q) => q.state === 'removed' || q.state === 'repaired')) ? 'now' : 'planned',
+    ...(/^(f|female|woman)$/.test(body) ? { body: 'female' as const } : /^(m|male|man)$/.test(body) ? { body: 'male' as const } : {}),
+    items,
+  }
+  return { value, problems }
+}
+
+// ---- In a link ----
+
+export const MARK = 'case='
+
+/** The text of a link from compressed JSON (deflate without a header) */
+export function wrap(packed: Uint8Array): string {
+  let s = ''
+  for (const b of packed) s += String.fromCharCode(b)
+  return MARK + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** The text of a link, made in a browser */
+export async function pack(c: Case): Promise<string> {
+  const json = JSON.stringify(c)
+  if (typeof CompressionStream === 'undefined') return MARK + encodeURIComponent(json)
+  return wrap(new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()))
+}
+
+export function unwrap(code: string): Uint8Array<ArrayBuffer> {
+  const s = atob(code.replace(/-/g, '+').replace(/_/g, '/'))
+  return Uint8Array.from(s, (c) => c.charCodeAt(0))
+}
+
+/** The case in an address, if there is one: `case=` and compressed JSON, or the JSON itself for those who cannot compress */
+export async function read(hash: string): Promise<{ value: Case; problems: string[] } | null> {
+  const h = hash.replace(/^#/, '')
+  if (!h.startsWith(MARK)) return null
+  const code = h.slice(MARK.length)
+  if (/^(\{|\[|%7b|%5b)/i.test(code)) {
+    let json = code
+    try {
+      json = decodeURIComponent(code)
+    } catch { /* written without encoding, with a % of its own */ }
+    if (json.length > LIMITS.bytes) throw new Error('too long')
+    return clean(JSON.parse(json))
+  }
+  // A mail program may have split the link or added a full stop
+  const bytes = unwrap(code.replace(/[^A-Za-z0-9_-]/g, ''))
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    // Little can be packed to become a lot
+    if ((size += value.length) > LIMITS.bytes) throw new Error('too long')
+    parts.push(value)
+  }
+  return clean(JSON.parse(await new Blob(parts as Uint8Array<ArrayBuffer>[]).text()))
+}

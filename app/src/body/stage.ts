@@ -372,6 +372,12 @@ export class Stage {
   }
   private homing: { yaw: number; pitch: number; secs: number } | null = null
 
+  /** The area beside the interface, in CSS pixels */
+  free() {
+    const { l, t, r, b } = this.inset
+    return { l, t, r: this.css.w - r, b: this.css.h - b }
+  }
+
   private applyInset(snap: boolean) {
     const { l, t, r, b } = this.inset, k = this.px
     this.body.inset(l * k, t * k, r * k, b * k, snap)

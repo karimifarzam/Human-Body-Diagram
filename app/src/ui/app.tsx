@@ -18,6 +18,9 @@ import { SignalDetails, SignalHeading, SignalTrack, useTarget } from './signals.
 const SearchDialog = lazy(() => import('./search.tsx'))
 const Settings = lazy(() => import('./settings.tsx'))
 const Sheet = lazy(() => import('./sheet.tsx'))
+const ReportPanel = lazy(() => import('../case/panel.tsx'))
+const Callouts = lazy(() => import('../case/callouts.tsx'))
+const Ask = lazy(() => import('../case/ask.tsx'))
 
 const MODES: { key: Mode; name: string; icon: () => React.ReactNode }[] = [
   { key: 'explore', name: 'Explore', icon: BodyTab },
@@ -103,17 +106,20 @@ export function App() {
   const theme = use((s) => s.theme)
   const round = use((s) => s.round)
   const search = use((s) => s.search)
+  const report = use((s) => s.report)
+  const asking = use((s) => s.asking)
   const e = useSelected()
   const ready = theDirector() !== null && !failed
   useEffect(() => {
     document.documentElement.dataset.look = theme
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#f2f2f2' : '#000000')
   }, [theme])
-  useRoom([layout, mode, ready, e?.index, loaded === 2, round])
+  useRoom([layout, mode, ready, e?.index, loaded === 2, round, !!report])
   useKeys()
   return (
     <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 2 || undefined}>
       <Labels />
+      {report && <Suspense><Callouts few={!wide} /></Suspense>}
       <i className="scrim" />
       <header className="top" data-dock="top" data-pad="4">
         {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}Human body</p>}
@@ -127,6 +133,7 @@ export function App() {
       {ready && (wide ? <Wide key={round} mode={mode} low={layout === 'low'} /> : <Narrow key={round} mode={mode} />)}
       {failed && <Failed why={failed} />}
       {(loaded === 2 || search) && <Suspense><SearchDialog /></Suspense>}
+      {asking && <Suspense><Ask /></Suspense>}
       <div id="sheets" />
     </div>
   )
@@ -134,16 +141,17 @@ export function App() {
 
 function Wide({ mode, low }: { mode: Mode; low: boolean }) {
   const e = useSelected()
+  const report = use((s) => s.report)
   return (
     <>
       {mode === 'move' && !low && <i className="scrim start" />}
       <aside className="left" data-dock="left" data-pad="8">
-        {mode === 'explore' && <Depth />}
+        {mode === 'explore' && !report && <Depth />}
         {mode === 'move' && !low && <div className="scroll"><MovementList /></div>}
       </aside>
       <aside className="right" data-dock="right" data-pad="16">
         <div className="scroll">
-          {mode === 'explore' && (e ? <Inspector /> : <Suggestions />)}
+          {mode === 'explore' && (e ? <Inspector /> : report ? <Suspense><ReportPanel /></Suspense> : <Suggestions />)}
           {mode === 'move' && <>{low ? <PickMovement /> : <MoveHeading />}<Score /></>}
           {mode === 'blood' && <><BloodHeading /><BloodDetails /></>}
           {mode === 'signals' && <><SignalHeading /><SignalDetails /></>}
@@ -163,15 +171,19 @@ function Narrow({ mode }: { mode: Mode }) {
   const e = useSelected()
   const m = useMovement()
   const target = useTarget()
+  const report = use((s) => s.report)
   const joint = e && jointOf(theDirector()!.stage.atlas, e)
-  const peek = mode === 'explore' ? (e?.muscle ? 186 : joint ? (joint.ways.length > 1 ? 216 : 202) : 108) : mode === 'signals' && !target ? 176 : 164
+  const told = mode === 'explore' && !e && !!report
+  const finding = use((s) => s.finding)
+  const peek = told ? (finding === null ? 158 : 172) : mode === 'explore' ? (e?.muscle ? 186 : joint ? (joint.ways.length > 1 ? 216 : 202) : 108) : mode === 'signals' && !target ? 176 : 164
   return (
     <>
-      {mode === 'explore' && !e && <aside className="left"><Depth /></aside>}
-      <footer className="bottom" data-dock="bottom" data-pad="8" style={mode !== 'explore' || e ? { height: peek + 58, visibility: 'hidden' } : undefined}>
-        {mode === 'explore' && !e && <Lineup short />}
+      {mode === 'explore' && !e && !told && <aside className="left"><Depth /></aside>}
+      <footer className="bottom" data-dock="bottom" data-pad="8" style={mode !== 'explore' || e || told ? { height: peek + 58, visibility: 'hidden' } : undefined}>
+        {mode === 'explore' && !e && !told && <Lineup short />}
       </footer>
-      <Suspense><Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
+      <Suspense><Sheet open={mode !== 'explore' || !!e || told} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}${told && finding}`} label="Details">
+        {told && <ReportPanel narrow />}
         {mode === 'explore' && e && <article className="inspector"><Heading e={e} /><Control e={e} /><Details e={e} /></article>}
         {mode === 'move' && m && (
           <>

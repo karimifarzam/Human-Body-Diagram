@@ -25,8 +25,7 @@ Occipital bone: back of the skull; skull
 Temporal bone: skull; temple
 Sphenoid bone: skull
 Hyoid bone: tongue bone
-Thyroid cartilage: Adam's apple; voice box; larynx
-Cricoid cartilage: voice box; larynx
+Thyroid cartilage: Adam's apple
 Atlas (C1): first neck vertebra
 Axis (C2): second neck vertebra
 Cervical vertebrae: neck bones
@@ -101,8 +100,9 @@ Superior lobe of right lung: lungs; right lung; right upper lobe; upper lobe of 
 Middle lobe of right lung: lungs; right lung; right middle lobe; RML
 Inferior lobe of right lung: lungs; right lung; right lower lobe; lower lobe of right lung; RLL
 Thyroid gland: thyroid
-Adenohypophysis: pituitary gland
-Neurohypophysis: pituitary gland
+Adenohypophysis: anterior pituitary; front lobe of the pituitary gland
+Neurohypophysis: posterior pituitary; back lobe of the pituitary gland
+Hypophysis: pituitary; hypophysis
 Pineal gland: pineal body
 Epiglottis: windpipe lid
 Soft palate: roof of the mouth
@@ -133,8 +133,6 @@ Circumflex artery of heart: LCX; circumflex artery; left circumflex artery; left
 Left coronary artery: left main; heart artery
 Right coronary artery: RCA; heart artery
 Superior vena cava: SVC
-Inferior vena cava (abdominal part): IVC
-Inferior vena cava (thoracic part): IVC
 Internal jugular vein: jugular
 External jugular vein: jugular
 Great saphenous vein: long saphenous vein; varicose veins
@@ -152,7 +150,7 @@ Olfactory nerve (I): smell nerve
 Vestibulocochlear nerve (VIII): hearing nerve; balance nerve
 Phrenic nerve: diaphragm nerve; breathing nerve
 Lateral femoral cutaneous nerve: meralgia paraesthetica
-Common fibular nerve: common peroneal nerve; foot drop
+Common fibular nerve: common peroneal nerve; foot drop; peroneal nerve
 Deep fibular nerve: deep peroneal nerve
 Superficial fibular nerve: superficial peroneal nerve
 Cauda equina: horse's tail; spinal nerves
@@ -179,7 +177,7 @@ Lymphatic vessels of intestines: lacteals; milk vessels
 Axillary lymphatic plexus: lymph vessels of the armpit
 Lymph nodes: lymph glands; swollen glands
 Axillary nodes: armpit lymph nodes; lymph glands of the armpit
-Superficial inguinal nodes: groin lymph nodes; lymph glands of the groin
+Inguinal nodes: groin nodes; groin lymph nodes; lymph glands of the groin
 Popliteal nodes: lymph nodes behind the knee
 Jugulodigastric node: tonsillar node; swollen gland in the neck
 Submandibular nodes: lymph nodes under the jaw; neck level IB; level IB nodes
@@ -250,7 +248,7 @@ Lateral axillary nodes: humeral nodes; brachial axillary nodes
 Apical axillary nodes: subclavian nodes
 Interpectoral nodes: Rotter nodes; Rotter's nodes
 Infraclavicular nodes: deltopectoral nodes
-Left lumbar nodes: para-aortic nodes; paraaortic nodes; left para-aortic nodes
+Left lumbar nodes: left para-aortic nodes
 Right lumbar nodes: paracaval nodes; right paracaval nodes
 Intermediate lumbar nodes: interaortocaval nodes; aortocaval node
 Lateral aortic nodes: left lateral aortic nodes
@@ -270,3 +268,12 @@ Intercostobrachial nerve: intercostobrachial nerves; ICBN
 Cavernous nerves of penis: cavernous nerves; neurovascular bundle; neurovascular bundles; erectile nerves
 Greater omentum: omentum
 Mesocolon: mesentery of the colon
+
+Pelvic diaphragm: pelvic floor; pelvic floor muscles
+Medial collateral ligament of ankle: deltoid ligament; deltoid ligament of ankle
+Tibiofibular syndesmosis: ankle syndesmosis; syndesmosis; high ankle sprain
+Long thoracic nerve: nerve to serratus anterior
+Thoracodorsal nerve: nerve to latissimus dorsi
+Long head of biceps brachii: long head of biceps; long biceps tendon
+Short head of biceps brachii: short head of biceps
+Radiocarpal joint: wrist joint; wrist

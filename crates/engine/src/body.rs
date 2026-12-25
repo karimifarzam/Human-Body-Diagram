@@ -19,6 +19,21 @@ fn atria(t: f32, a: f32) -> f32 {
 fn ventricles(t: f32, a: f32, r: f32) -> f32 {
     bump(t, a, a + 0.7 * (r - a), (r + 0.35 * (r - a)).min(1.0))
 }
+/// How far along a ray a triangle lies that it passes through
+pub(crate) fn crossing(o: Vec3, d: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+    let (e1, e2) = (b - a, c - a);
+    let h = d.cross(e2);
+    let det = e1.dot(h);
+    if det.abs() < 1e-14 {
+        return None;
+    }
+    let s = o - a;
+    let u = s.dot(h) / det;
+    let q = s.cross(e1);
+    let v = d.dot(q) / det;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0).then(|| e2.dot(q) / det)
+}
+
 fn bump(t: f32, a: f32, b: f32, c: f32) -> f32 {
     let s = |x: f32| {
         let x = x.clamp(0.0, 1.0);
@@ -50,7 +65,7 @@ pub struct Vitals {
 impl Vitals {
     pub fn new(e: &Engine) -> Vitals {
         let find = |w: &[&str], sys: &str| {
-            (0..e.atlas.parts.len()).filter(|&i| {
+            (0..e.atlas.man.count).filter(|&i| {
                 let d = &e.atlas.man.parts[e.atlas.parts[i].src];
                 d.s == sys && w.iter().any(|w| d.n.contains(w))
             }).collect::<Vec<_>>()
@@ -216,20 +231,23 @@ impl Engine {
         e
     }
 
-    /// A vertex of the surface kept in memory, in the current pose
-    fn vertex(&self, part: usize, v: u32) -> Vec3 {
+    /// A corner of the surface kept in memory, with the body at rest
+    pub(crate) fn still(&self, part: usize, v: u32) -> Vec3 {
         let p = &self.atlas.parts[part];
-        let m = &self.mem[p.sys];
-        let flip = p.src != part;
-        let q = &m.pos[v as usize];
-        let mut x = self.lo + Vec3::new(q[0] as f32, q[1] as f32, q[2] as f32) / 65535.0 * self.ext;
-        if flip {
-            x.x = -x.x;
-        }
+        let q = &self.mem[p.sys].pos[v as usize];
+        let x = self.lo + Vec3::new(q[0] as f32, q[1] as f32, q[2] as f32) / 65535.0 * self.ext;
+        if p.src != part { x * Vec3::new(-1.0, 1.0, 1.0) } else { x }
+    }
+
+    /// The same in the current pose
+    fn vertex(&self, part: usize, v: u32) -> Vec3 {
+        let x = self.still(part, v);
         if self.rig.at_rest {
             return x;
         }
-        let k = &m.skin[v as usize];
+        let p = &self.atlas.parts[part];
+        let flip = p.src != part;
+        let k = &self.mem[p.sys].skin[v as usize];
         let j: [u8; 4] = std::array::from_fn(|c| if flip && k[c] < crate::rig::STOP { self.rig.mirror[k[c] as usize] as u8 } else { k[c] });
         self.rig.skin_part(part, x, &j, &std::array::from_fn(|c| k[4 + c] as f32 / 255.0))
     }
@@ -341,34 +359,18 @@ impl Engine {
         }
     }
 
-    fn hit_mesh(&self, i: usize, o: Vec3, d: Vec3) -> Option<f32> {
+    /// The triangles of a part in the finest level that is kept here, and which level that is
+    pub(crate) fn mesh(&self, i: usize) -> Option<(&[u32], usize)> {
         let p = &self.atlas.parts[i];
         let m = &self.mem[p.sys];
         let lv = if m.loaded[1] { 1 } else if m.loaded[0] { 0 } else { return None };
         let r = p.ranges?[2 - lv];
-        let at = |v: u32| self.vertex(i, v);
-        let mut best = f32::MAX;
-        for t in m.idx[lv][r[0] as usize..(r[0] + r[1]) as usize].chunks_exact(3) {
-            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
-            let (e1, e2) = (b - a, c - a);
-            let h = d.cross(e2);
-            let det = e1.dot(h);
-            if det.abs() < 1e-14 {
-                continue;
-            }
-            let s = o - a;
-            let u = s.dot(h) / det;
-            let q = s.cross(e1);
-            let v = d.dot(q) / det;
-            if u < 0.0 || v < 0.0 || u + v > 1.0 {
-                continue;
-            }
-            let t = e2.dot(q) / det;
-            if t > 0.0 && t < best {
-                best = t;
-            }
-        }
-        (best < f32::MAX).then_some(best)
+        Some((&m.idx[lv][r[0] as usize..(r[0] + r[1]) as usize], lv))
+    }
+
+    fn hit_mesh(&self, i: usize, o: Vec3, d: Vec3) -> Option<f32> {
+        let hits = self.mesh(i)?.0.chunks_exact(3).filter_map(|t| crossing(o, d, [t[0], t[1], t[2]].map(|v| self.vertex(i, v))));
+        hits.filter(|t| *t > 0.0).min_by(f32::total_cmp)
     }
 
     /// Spinal roots in order from C2, as (line, node at the cord, node at the foramen)

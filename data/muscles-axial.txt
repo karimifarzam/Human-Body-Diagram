@@ -820,7 +820,7 @@ d: Tightens the lower linea alba. About one person in five has none.
 
 = Levator ani
 parts: Pubococcygeus muscle; Iliococcygeus muscle; Pubo-analis muscle
-also: pelvic floor, kegel
+also: muscle of the pelvic floor, kegel
 o: Pubis, obturator fascia, and ischial spine
 i: Coccyx and the organs that pass through the pelvic floor
 n: Nerve to levator ani and pudendal nerve (S3–S4)
@@ -830,7 +830,7 @@ d: The sling of the pelvic floor. It holds up the bladder and bowel and helps ke
 
 = Coccygeus
 parts: Coccygeus muscle
-also: pelvic floor
+also: muscle of the pelvic floor
 o: Ischial spine
 i: Coccyx and lower sacrum
 n: Branches of S4–S5
@@ -840,7 +840,7 @@ d: Completes the back of the pelvic floor.
 
 = External anal sphincter
 parts: External anal sphincter
-also: pelvic floor
+also: muscle of the pelvic floor
 o: Coccyx and anococcygeal ligament
 i: Around the anal canal to the perineal body
 n: Pudendal nerve (S2–S4)

@@ -14,6 +14,11 @@ export class Body {
      */
     axes(angle: number): Float32Array;
     /**
+     * Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+     * part it goes with, colour. Their parts are numbered on from the last of the atlas.
+     */
+    beads(v: Float32Array | number[]): void;
+    /**
      * Take the heart to a point of its beat; holds there while `vitals` runs at no beats a minute
      */
     beat(share: number): void;
@@ -120,6 +125,10 @@ export class Body {
     rest_length(k: number): number;
     samples(): number;
     /**
+     * See `Engine::seat`. The place, and 1 if it lies inside
+     */
+    seat(part: number, x: number, y: number, z: number, r: number): Float32Array;
+    /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
      */
     signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
@@ -162,6 +171,7 @@ export interface InitOutput {
     readonly __wbg_body_free: (a: number, b: number) => void;
     readonly body_activate: (a: number, b: number, c: number) => void;
     readonly body_axes: (a: number, b: number) => [number, number];
+    readonly body_beads: (a: number, b: number, c: number) => void;
     readonly body_beat: (a: number, b: number) => void;
     readonly body_bounds: (a: number, b: number) => [number, number];
     readonly body_centre: (a: number, b: number) => [number, number];
@@ -198,6 +208,7 @@ export interface InitOutput {
     readonly body_resize: (a: number, b: number, c: number) => void;
     readonly body_rest_length: (a: number, b: number) => number;
     readonly body_samples: (a: number) => number;
+    readonly body_seat: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly body_signal_all: (a: number) => void;
     readonly body_speed: (a: number, b: number) => void;

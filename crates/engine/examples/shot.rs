@@ -37,6 +37,8 @@ fn main() {
     let only = list("only");
     let hide = list("hide");
     let focus = list("focus");
+    // half:<share>=names draws them thinned out
+    let thin: Vec<(f32, Vec<String>)> = a.iter().filter_map(|x| x.strip_prefix("half:")?.split_once('=')).map(|(k, v)| (k.parse().unwrap(), v.split(',').map(str::to_string).collect())).collect();
     let lv = num("level", 0.0) as usize;
     for s in 0..e.atlas.man.systems.len() {
         let key = e.atlas.keys[s].as_str();
@@ -54,7 +56,7 @@ fn main() {
 
     let parts = raw["parts"].as_array().unwrap();
     let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
-    for i in 0..e.atlas.parts.len() {
+    for i in 0..e.atlas.man.count {
         let p = &e.atlas.parts[i];
         let d = &parts[p.src];
         let (n, s) = (d["n"].as_str().unwrap(), d["s"].as_str().unwrap());
@@ -76,6 +78,10 @@ fn main() {
             lo = lo.min(p.centre - p.half);
             hi = hi.max(p.centre + p.half);
         }
+        if let Some((v, _)) = thin.iter().find(|(_, l)| on(l)) {
+            k.solid = *v;
+            k.ghost = 0.0;
+        }
         e.look(i, k, true);
     }
     // mark:<part>=x,y,z,r in centimetres
@@ -89,6 +95,19 @@ fn main() {
         })
         .collect();
     e.set_marks(&marks);
+    // bead:<part>=x,y,z,diameter in centimetres
+    let beads: Vec<engine::beads::Bead> = a
+        .iter()
+        .filter_map(|x| x.strip_prefix("bead:")?.split_once('='))
+        .map(|(n, v)| {
+            let on = (0..parts.len()).find(|&i| (parts[i]["n"] == *n || parts[i]["z"] == *n) && parts[i]["s"] != "patch" && parts[i]["d"] != "r").unwrap_or_else(|| panic!("no part {n}"));
+            let v: Vec<f32> = v.split(',').map(|x| x.parse::<f32>().unwrap() * 0.01).collect();
+            let (at, inside) = e.seat(on, Vec3::from_slice(&v), v[3] * 0.5);
+            println!("bead on {n}: {at} {inside}");
+            engine::beads::Bead { at, r: v[3] * 0.5, on, colour: engine::palette::srgb(0xF0A030) }
+        })
+        .collect();
+    e.set_beads(&beads);
     for x in a.iter().filter_map(|x| x.strip_prefix("dof:")) {
         let (n, v) = x.split_once('=').unwrap();
         let i = e.rig.dof(n).unwrap_or_else(|| panic!("no dof {n}"));

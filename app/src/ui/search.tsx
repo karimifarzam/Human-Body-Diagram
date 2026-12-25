@@ -11,10 +11,16 @@ import { SearchIcon } from './icons.tsx'
 import { FAMOUS, TRY } from './ideas.ts'
 import { TONE } from './inspector.tsx'
 
-const nameOf = (h: Hit) => (h.type === 'entity' ? h.entity.title : h.movement.name)
-const keyOf = (h: Hit) => (h.type === 'entity' ? `e${h.entity.index}` : `m${h.movement.id}`)
+/** Not a structure, but what someone may well look for here */
+type Row = Hit | { type: 'report' }
+const REPORT: Row = { type: 'report' }
+const ABOUT_REPORT = /\b(medical|report|results?|diagnos\w*|surger\w*|surgical|operation|scan|biops\w*|patholog\w*|mri|cancer|tumou?r|assistant|claude|chatgpt|codex|gemini)\b/i
 
-export function openHit(h: Hit) {
+const nameOf = (h: Row) => (h.type === 'entity' ? h.entity.title : h.type === 'movement' ? h.movement.name : 'See a medical report on the body')
+const keyOf = (h: Row) => (h.type === 'entity' ? `e${h.entity.index}` : h.type === 'movement' ? `m${h.movement.id}` : 'report')
+
+export function openHit(h: Row) {
+  if (h.type === 'report') return set({ asking: true })
   if (h.type === 'movement') return openMovement(h.movement)
   const mode = get().mode
   // Searching from the blood or signal view stays there when that is what the structure is about
@@ -33,13 +39,13 @@ export default function SearchDialog() {
   useEffect(() => {
     if (known) engine?.latin((e) => texts.get(e.name)?.l)
   }, [known, engine])
-  const hits = useMemo<Hit[]>(() => {
+  const hits = useMemo<Row[]>(() => {
     if (!engine) return []
-    if (query.trim()) return engine.find(query)
+    if (query.trim()) return [...(ABOUT_REPORT.test(query) ? [REPORT] : []), ...engine.find(query)]
     const { atlas } = theDirector()!.stage
-    return [...TRY.flatMap((n): Hit[] => (atlas.named(n) ? [{ type: 'entity', entity: atlas.named(n)! }] : [])), ...['walk', 'squat', 'raise-side'].map((id): Hit => ({ type: 'movement', movement: MOVEMENTS.find((m) => m.id === id)! }))]
+    return [...TRY.flatMap((n): Hit[] => (atlas.named(n) ? [{ type: 'entity', entity: atlas.named(n)! }] : [])), ...['walk', 'squat', 'raise-side'].map((id): Hit => ({ type: 'movement', movement: MOVEMENTS.find((m) => m.id === id)! })), REPORT]
   }, [engine, query, known])
-  const pick = (h: Hit) => {
+  const pick = (h: Row) => {
     set({ search: false })
     setQuery('')
     openHit(h)
@@ -59,11 +65,11 @@ export default function SearchDialog() {
               {query.trim() && hits.length === 0 ? <>Nothing called “{query.trim()}”. Try an everyday name such as shoulder blade, or part of a word.</> : null}
             </Autocomplete.Empty>
             <Autocomplete.List className="palette-list">
-              {(h: Hit) => (
+              {(h: Row) => (
                 <Autocomplete.Item key={keyOf(h)} value={h} className="hit" onClick={() => pick(h)}>
                   <i className="dot" style={{ background: h.type === 'entity' ? TONE[h.entity.kind] : 'var(--t2)' }} />
                   <span className="hit-name">{nameOf(h)}{h.type === 'entity' && h.why && <small>{h.why}</small>}</span>
-                  <span className="hit-kind">{h.type === 'movement' ? 'Movement' : h.entity.group ? `Group of ${plural(h.entity.kind)}` : h.entity.kind}</span>
+                  <span className="hit-kind">{h.type === 'report' ? 'From your assistant' : h.type === 'movement' ? 'Movement' : h.entity.group ? `Group of ${plural(h.entity.kind)}` : h.entity.kind}</span>
                 </Autocomplete.Item>
               )}
             </Autocomplete.List>

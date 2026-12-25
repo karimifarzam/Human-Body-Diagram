@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Side } from './body/atlas.ts'
 import type { System } from './body/systems.ts'
+import type { Report } from './case/scene.ts'
 import type { Load } from './move/run.ts'
 
 export type Mode = 'explore' | 'move' | 'blood' | 'signals'
@@ -48,6 +49,12 @@ export interface State {
   vessel: number | null
   /** muscle at the end of the followed signal */
   target: number | null
+  /** a medical report shown on the body, whether as things stand before or after, and the finding in hand */
+  report: Report | null
+  after: boolean
+  finding: number | null
+  /** the explanation of how to bring a report here is open */
+  asking: boolean
   labels: boolean
   theme: Theme
   quality: 'auto' | 'fine' | 'light'
@@ -68,7 +75,7 @@ const saved = (): Partial<State> => {
 let state: State = {
   loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, deep: false, selected: null, side: 'l', around: 'solid',
   contract: null, way: 0, turn: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
-  target: null, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
+  target: null, report: null, after: false, finding: null, asking: false, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }
 
 /** No muscle or joint is being worked by hand */

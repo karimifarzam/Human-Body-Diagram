@@ -1,5 +1,5 @@
 //! The browser-facing API.
-use crate::{Engine, Look, Quality, atlas::Atlas, camera::View};
+use crate::{Engine, Look, Quality, atlas::Atlas, beads::Bead, camera::View};
 use glam::{Vec2, Vec3, Vec4};
 use std::cell::Cell;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}};
@@ -15,6 +15,11 @@ pub struct Body {
 
 fn js(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
+}
+
+/// Red, green and blue from 0 to 1, as the page writes them
+fn colour(c: &[f32]) -> Vec3 {
+    crate::palette::srgb(c[..3].iter().fold(0, |a, x| a << 8 | (x.clamp(0.0, 1.0) * 255.0).round() as u32))
 }
 
 /// Give the page a turn
@@ -207,12 +212,21 @@ impl Body {
     pub fn marks(&mut self, v: &[f32]) {
         let m: Vec<[Vec4; 3]> = v
             .chunks_exact(12)
-            .map(|c| {
-                let hex = c[8..11].iter().fold(0, |a, x| a << 8 | (x.clamp(0.0, 1.0) * 255.0).round() as u32);
-                [Vec4::from_slice(c), Vec4::from_slice(&c[4..]), crate::palette::srgb(hex).extend(c[11])]
-            })
+            .map(|c| [Vec4::from_slice(c), Vec4::from_slice(&c[4..]), colour(&c[8..]).extend(c[11])])
             .collect();
         self.e.set_marks(&m);
+    }
+
+    /// Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+    /// part it goes with, colour. Their parts are numbered on from the last of the atlas.
+    pub fn beads(&mut self, v: &[f32]) {
+        let b: Vec<Bead> = v.chunks_exact(8).map(|c| Bead { at: Vec3::from_slice(c), r: c[3], on: c[4] as usize, colour: colour(&c[5..]) }).collect();
+        self.e.set_beads(&b);
+    }
+    /// See `Engine::seat`. The place, and 1 if it lies inside
+    pub fn seat(&self, part: usize, x: f32, y: f32, z: f32, r: f32) -> Vec<f32> {
+        let (p, inside) = self.e.seat(part, Vec3::new(x, y, z), r);
+        vec![p.x, p.y, p.z, inside as u32 as f32]
     }
 
     pub fn theme(&mut self, light: bool) {

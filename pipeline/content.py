@@ -98,7 +98,7 @@ for line in open(f"{repo}/data/common-names.txt", encoding="utf-8"):
 
 # ---- Groups and places that surgeons name ----
 sets, places, clinical = [], [], {}
-known = ids.keys() | groups | pieces | {m["n"] for m in muscles}
+known = {p["n"] for p in atlas["parts"]} | groups | pieces | {m["n"] for m in muscles}
 for b in blocks(f"{repo}/data/clinical.txt"):
     more = {"also": split(b["also"])} if "also" in b else {}
     if "d" in b:

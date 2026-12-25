@@ -61,7 +61,7 @@ export function chooseWay(way: number) {
 }
 
 export function clear() {
-  set({ selected: null, ...STILL, solo: null })
+  set({ selected: null, finding: null, ...STILL, solo: null })
 }
 
 export function showSystem(k: System, add = get().combine) {
@@ -69,7 +69,7 @@ export function showSystem(k: System, add = get().combine) {
   let shown: System[]
   if (add) shown = s.shown.includes(k) ? (s.shown.length > 1 ? s.shown.filter((x) => x !== k) : s.shown) : [...s.shown, k]
   else shown = [k]
-  set({ mode: 'explore', shown, peel: (k === 'muscle' || k === 'fascia') && !add ? 0 : s.peel, selected: null, ...STILL, around: 'solid' })
+  set({ mode: 'explore', shown, peel: (k === 'muscle' || k === 'fascia') && !add ? 0 : s.peel, selected: null, ...STILL, around: s.report ? s.around : 'solid' })
 }
 
 /** Depth from the skin (0) over the fascia (1) and through the muscle layers to the bones (layers + 2) */

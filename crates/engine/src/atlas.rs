@@ -169,10 +169,13 @@ pub struct Part {
     pub flow: i32,
 }
 
+/// Balls that can stand for findings of a known size, such as a nodule. Their parts come after all others.
+pub const BEADS: usize = 8;
+
 pub struct Atlas {
     pub man: Manifest,
     pub parts: Vec<Part>,
-    /// systems that carry meshes, then the tube system
+    /// systems that carry meshes, then the tube system, which holds the beads as well
     pub keys: Vec<String>,
 }
 
@@ -183,7 +186,8 @@ impl Atlas {
         let tube = keys.len();
         keys.push("tubes".into());
         let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1 };
-        let mut parts = vec![blank; man.count];
+        let mut parts = vec![blank.clone(); man.count];
+        parts.extend((man.count..man.count + BEADS).map(|src| Part { sys: tube, mat: 11, src, ..blank.clone() }));
         let mut end = vec![[0u32; 3]; keys.len()];
         for (i, p) in man.parts.iter().enumerate() {
             let half = Vec3::from(p.h);

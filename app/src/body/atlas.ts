@@ -94,6 +94,8 @@ export interface Entity {
   also: string[]
   /** set when this stands for a whole group, such as the cervical vertebrae */
   group?: boolean
+  /** a group that surgeons name, across the divisions of the atlas */
+  set?: boolean
   /** set when this is a piece of an organ, which it is part of */
   piece?: boolean
   /** missing in some people */
@@ -118,7 +120,7 @@ const HEADS = new Map(Object.entries(UNITS).filter(([, p]) => p.length === 1).ma
 // Labels in the brain model that are shorthand rather than names
 const RENAMED: Record<string, string> = {
   'Lat_Fis-ant-Vertical': 'Lateral sulcus, ascending branch', 'Lat_Fis-ant-Horizont': 'Lateral sulcus, anterior branch', 'Lat_Fis-post': 'Lateral sulcus, posterior branch',
-  'Sulcus interm_prim-Jensen': 'Intermediate sulcus of Jensen', 'Insula (Subcentral gyrus and ant. and post. sulci*)': 'Subcentral gyrus and sulci',
+  'Sulcus interm_prim-Jensen': 'Intermediate sulcus of Jensen', 'Insula (Subcentral gyrus and ant. and post. sulci*)': 'Subcentral gyrus and sulci', Hypophysis: 'Pituitary gland',
 }
 
 /** Atlas name to the words shown on screen */
@@ -244,7 +246,7 @@ export class Atlas {
     }
     for (const { n, p, also = [] } of content.sets) {
       const of = p.map((x) => this.byName.get(x)).filter((e) => e !== undefined)
-      if (of.length) this.add(n, n, of[0].kind, of.flatMap((e) => [...e.left, ...e.right]), { also, group: true })
+      if (of.length) this.add(n, n, of[0].kind, of.flatMap((e) => [...e.left, ...e.right]), { also, group: true, set: true })
     }
 
     this.layer = new Uint8Array(count)
@@ -303,6 +305,15 @@ export class Atlas {
 
   of(part: number): Entity | undefined {
     return this.entities[this.owner[part]]
+  }
+
+  /** What a group or an organ is made up of, in its largest pieces */
+  members(e: Entity): Entity[] {
+    const all = (x: Entity) => [...x.left, ...x.right]
+    const own = new Set(all(e))
+    const inside = this.entities.filter((x) => x !== e && (e.set || !x.set) && x.left.length + x.right.length < own.size && all(x).every((i) => own.has(i)))
+    const sets = inside.map((x) => new Set(all(x)))
+    return inside.filter((x, k) => !sets.some((s, j) => j !== k && s.size > sets[k].size && all(x).every((i) => s.has(i)))).sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }))
   }
 
   /** What a vessel carries; nothing for everything that is no vessel */

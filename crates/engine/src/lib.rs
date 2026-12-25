@@ -1,5 +1,6 @@
 //! Interactive human anatomy renderer (Rust, WebGPU with a WebGL2 fallback).
 pub mod atlas;
+pub mod beads;
 pub mod body;
 pub mod camera;
 pub mod gpu;
@@ -13,7 +14,7 @@ pub mod pack;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-use atlas::Atlas;
+use atlas::{Atlas, BEADS};
 use camera::Camera;
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use gpu::{Draw, Frame, Gpu, Lists, STRIDE};
@@ -105,6 +106,8 @@ pub struct Engine {
     tint: Vec<Vec3>,
     /// colours of the living tissue, to go back to
     own: Vec<Vec3>,
+    /// what `set_beads` was given last
+    beads: Vec<beads::Bead>,
     /// skin of each part's centre, to follow it in any pose
     grip: Vec<([u8; 4], [f32; 4])>,
     context: Vec<f32>,
@@ -160,11 +163,11 @@ impl Engine {
                 }
             }
         }
-        let name = |i: usize| atlas.man.parts[atlas.parts[i].src].n.as_str();
+        let name = |i: usize| atlas.man.parts.get(atlas.parts[i].src).map_or("", |d| d.n.as_str());
         let tint: Vec<Vec3> = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
-        let depth = |i: &usize| match atlas.man.parts[*i].s.as_str() { "skin" => 0, "fascia" => 1, "muscle" => 2, "deep" => 3, _ => 4 };
-        let mut order: Vec<usize> = (0..atlas.man.parts.len()).collect();
+        let depth = |i: &usize| match atlas.man.parts.get(*i).map_or("", |d| d.s.as_str()) { "skin" => 0, "fascia" => 1, "muscle" => 2, "deep" => 3, _ => 4 };
+        let mut order: Vec<usize> = (0..atlas.man.parts.len()).chain(atlas.man.count..n).collect();
         order.sort_by_key(depth);
         let mut e = Engine {
             order,
@@ -193,6 +196,7 @@ impl Engine {
             pivot: atlas.parts.iter().map(|p| p.centre).collect(),
             own: tint.clone(),
             tint,
+            beads: vec![],
             grip: vec![([0; 4], [1.0, 0.0, 0.0, 0.0]); n],
             context: vec![1.0; sys],
             settled: 1.0,
@@ -209,7 +213,7 @@ impl Engine {
             ext: hi - lo,
             atlas,
         };
-        e.muscles = (0..n).filter(|&i| e.atlas.man.parts[e.atlas.parts[i].src].q.len() > 3).map(|i| (i, 0.0)).collect();
+        e.muscles = (0..e.atlas.man.count).filter(|&i| e.atlas.man.parts[e.atlas.parts[i].src].q.len() > 3).map(|i| (i, 0.0)).collect();
         for k in 0..e.muscles.len() {
             e.muscles[k].1 = e.belly(e.muscles[k].0).max(1e-3);
         }
@@ -298,7 +302,7 @@ impl Engine {
     pub fn lines(&mut self, bytes: &[u8]) {
         self.lines = Lines::decode(bytes, &self.atlas.man.lines, self.lo, self.ext);
         let (verts, indices) = self.lines.size();
-        self.gpu.grow_system(self.atlas.keys.len() - 1, verts, indices);
+        self.gpu.grow_system(self.atlas.keys.len() - 1, verts + BEADS * beads::BALL.0, indices + BEADS * beads::BALL.1);
         self.woven = 0;
         let nj = self.rig.names.len();
         let mut acc: std::collections::HashMap<usize, Vec<f32>> = Default::default();
@@ -313,6 +317,7 @@ impl Engine {
         for (i, a) in acc {
             self.set_grip(i, a);
         }
+        self.string_beads();
     }
 
     /// Build the walls of vessels and nerves along the next `nodes` points or so. `false` when all are done.

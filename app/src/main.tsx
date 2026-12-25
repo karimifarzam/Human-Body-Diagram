@@ -66,8 +66,18 @@ async function revive(old: Director) {
 /** The address names what is on screen, so a view can be shared or returned to */
 function followAddress(d: Director) {
   const { atlas } = d.stage
+  /** a report is on its way: its address stays until it is there */
+  let held = false
   const go = () => {
-    const h = decodeURIComponent(location.hash.slice(1))
+    const { hash } = location
+    if (hash.startsWith('#case=')) {
+      held = true
+      return void import('./case/open.ts').then((m) => m.openReport(hash)).catch(() => {}).finally(() => (held = false))
+    }
+    let h = ''
+    try {
+      h = decodeURIComponent(location.hash.slice(1))
+    } catch { /* cut off in the middle of a character */ }
     if (!h) return
     const [, mode, rest] = /^(move|blood|signals)(?:-(.+))?$/.exec(h) ?? []
     const e = atlas.bySlug.get(rest ?? h)
@@ -81,13 +91,15 @@ function followAddress(d: Director) {
   let mine = location.hash
   addEventListener('hashchange', () => location.hash !== mine && go())
   watch((s) => {
+    if (held && !s.report) return
     const slug = (i: number | null) => (i === null ? '' : `-${atlas.entities[i].slug}`)
     const system = s.shown.length === 1 && s.shown[0] === 'muscle' ? '' : addressOf(s.shown)
-    const h = s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1) || system
+    const h = s.report && s.mode === 'explore' ? s.report.link : s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1) || system
     if (`#${h}` === mine || (!h && !mine)) return
     mine = h ? `#${h}` : ''
     try {
       history.replaceState(null, '', mine || location.pathname + location.search)
+      mine = location.hash
     } catch { /* not allowed in some frames */ }
   })
 }

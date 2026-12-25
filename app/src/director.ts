@@ -30,6 +30,18 @@ export interface Route {
   lymph: boolean
 }
 
+/** Something with a say of its own in how the body is drawn while exploring, such as a medical report */
+export interface Guest {
+  /** choose what stays solid */
+  scene(s: Scene): void
+  /** change how parts are drawn, four numbers for each */
+  paint(looks: Float32Array): void
+  /** set the colours for the present state */
+  colours(): void
+  /** what of its own a part belongs to */
+  tap(part: number): number | null
+}
+
 export class Director {
   readonly player: Player
   readonly stage: Stage
@@ -38,7 +50,7 @@ export class Director {
   ms = 0
   signalPlaying = true
   route: Route | null = null
-  /** origin and insertion of the selected muscle in the body, for the labels */
+  guest: Guest | null = null
   private looks: Float32Array
   private reveal = 0
   private pump = 0
@@ -152,7 +164,8 @@ export class Director {
     if (changed('mode', 'contract', 'way', 'turn', 'selected', 'side', 'pumping')) this.applyHand(now, was)
     if (changed('mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
     if (changed('mode', 'target', 'side')) this.applySignal(now, was)
-    if (changed('mode', 'shown', 'peel', 'deep', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target')) this.draw()
+    if (changed('mode', 'after')) this.guest?.colours()
+    if (changed('mode', 'shown', 'peel', 'deep', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target', 'after', 'finding')) this.draw()
     if (changed('mode', 'shown', 'selected')) this.wanted()
     this.stage.wake()
   }
@@ -179,6 +192,7 @@ export class Director {
         if (s.around === 'clear') scene.firm = [...scene.firm, 'muscle', 'eye']
       }
     }
+    if (s.mode === 'explore') this.guest?.scene(scene)
     if (s.mode === 'move') {
       scene.shown = ['muscle']
       scene.peel = 0
@@ -204,6 +218,7 @@ export class Director {
     }
     compose(atlas, scene, this.looks)
     const l = this.looks
+    if (s.mode === 'explore') this.guest?.paint(l)
     if (s.mode === 'signals' && this.signal) {
       // The route glows by itself; everything beside it steps back
       const on = new Set(this.signal.parts)
@@ -501,7 +516,9 @@ export class Director {
       else if (s.mode === 'move') set({ solo: null })
       return
     }
-    if (s.mode === 'explore') select(e, { side, fly: false })
+    const own = s.mode === 'explore' && s.selected === null ? this.guest?.tap(t.part) ?? null : null
+    if (own !== null) set({ finding: s.finding === own ? null : own })
+    else if (s.mode === 'explore') select(e, { side, fly: false })
     else if (s.mode === 'move') set({ solo: s.solo === e.index ? null : e.index })
     else if (s.mode === 'blood' && atlas.carries(e)) focusVessel(e, side)
     else if (s.mode === 'signals' && e.muscle) sendSignal(e, side)

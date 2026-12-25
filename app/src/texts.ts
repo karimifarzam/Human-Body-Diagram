@@ -4,7 +4,8 @@ import { set } from './store.ts'
 
 export const texts = new Map<string, { l?: string; t?: string; u?: string }>()
 
-export async function bringTexts() {
+let coming: Promise<void> | null = null
+export const bringTexts = () => (coming ??= (async () => {
   for (const [k, v] of Object.entries(await loadTexts())) texts.set(k, v)
   set({ texts: true })
-}
+})())
