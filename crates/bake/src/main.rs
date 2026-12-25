@@ -2007,6 +2007,9 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
             if !p.lines.is_empty() {
                 o["f"] = json!(if flow::flows(p) || p.name == flow::TWIG { flow::group(p) as i32 } else { -1 });
             }
+            if fat::holds(p) {
+                o["t"] = json!(1);
+            }
             if p.cover > 0.0 {
                 o["k"] = json!(r3(p.cover));
                 o["o"] = json!(p.over.iter().map(|x| json!([x.0, r3(x.1)])).collect::<Vec<_>>());

@@ -57,6 +57,14 @@ const PIECES: [Piece; 27] = [
     piece("Subcutaneous fat of toes", &["Dorsal surfaces of digits of foot", "Plantar surfaces of digits of foot"], 1.1, 0.7),
 ];
 
+/// Whether a vessel or nerve runs in the fat for most of its way, so that it is seen once the skin is off.
+/// Those of the parts between the legs, which have no fat around them, are left out.
+pub fn holds(p: &Part) -> bool {
+    let steps = || p.lines.iter().flat_map(|l| l.windows(2)).map(|w| (w[0].p.distance(w[1].p), w[0].cover.min(w[1].cover)));
+    let (all, some) = steps().fold((0.0, 0.0), |(a, s), (d, c)| (a + d, s + d * step(0.4, 0.6, c)));
+    some > 0.5 * all && !(p.name.contains("penis") || p.name.contains("pudendal"))
+}
+
 /// Rows of a wall from the surface of the fat down to the fascia, as shares of the way
 pub const ROWS: usize = 4;
 const DOWN: [f32; ROWS] = [0.0, 0.34, 0.67, 1.0];
