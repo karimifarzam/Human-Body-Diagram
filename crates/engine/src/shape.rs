@@ -227,6 +227,7 @@ impl Engine {
         }
         let mut r = rig(&self.atlas, &|p| self.carried(p, false, 0.0));
         std::mem::swap(&mut r.pose, &mut self.rig.pose);
+        r.turn = self.rig.turn;
         self.rig = r;
         self.measure();
         let heart = Vitals::new(self);

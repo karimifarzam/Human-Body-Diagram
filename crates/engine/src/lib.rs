@@ -117,6 +117,8 @@ pub struct Engine {
     marks: Vec<[Vec4; 3]>,
     /// skin of each part's centre, to follow it in any pose
     grip: Vec<([u8; 4], [f32; 4])>,
+    /// parts that a ray was tested against in the present pose
+    casts: std::cell::RefCell<std::collections::HashMap<(usize, usize), std::rc::Rc<body::Cast>>>,
     context: Vec<f32>,
     /// 1 in the rest pose, easing to 0 once the body moves
     settled: f32,
@@ -205,6 +207,7 @@ impl Engine {
             beads: vec![],
             marks: vec![],
             grip: vec![([0; 4], [1.0, 0.0, 0.0, 0.0]); n],
+            casts: Default::default(),
             context: vec![1.0; sys],
             settled: 1.0,
             lists: Lists::default(),

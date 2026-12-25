@@ -154,6 +154,8 @@ pub struct Rig {
     lead: Vec<Quat>,
     pub mirror: Vec<usize>,
     pub at_rest: bool,
+    /// goes up whenever things may have moved
+    pub turn: u64,
 }
 
 impl Rig {
@@ -198,6 +200,7 @@ impl Rig {
             mirror,
             dofs,
             at_rest: true,
+            turn: 0,
         }
     }
 
@@ -363,6 +366,7 @@ impl Rig {
             self.placed[k] = grid;
         }
         self.at_rest = self.pose.iter().all(|v| v.abs() < 1e-5);
+        self.turn += 1;
     }
 
     fn solve(&self, pose: &[f32]) -> (Vec<Rigid>, Vec<Quat>) {

@@ -1,6 +1,7 @@
 //! What the interface asks of the engine: picking, measuring muscles, tracing signals, vital signs.
 use crate::Engine;
 use glam::{Vec2, Vec3};
+use std::rc::Rc;
 
 /// Flow groups of the lines that carry signals; the others carry blood or lymph
 const NERVES: std::ops::Range<i32> = 5..7;
@@ -9,6 +10,26 @@ pub struct Hit {
     pub part: usize,
     pub at: Vec3,
     pub depth: f32,
+}
+
+/// So many triangles share a box
+const RUN: usize = 24;
+
+/// A part in the pose it is in, for finding what a ray meets
+pub(crate) struct Cast {
+    /// the pose it was worked out for
+    when: u64,
+    pos: Vec<Vec3>,
+    tri: Vec<[u32; 3]>,
+    /// around each run of triangles, and around all
+    boxes: Vec<(Vec3, Vec3)>,
+    whole: (Vec3, Vec3),
+}
+
+/// Where a ray enters a box and leaves it; `inv` is one over its direction
+fn through(o: Vec3, inv: Vec3, (l, h): (Vec3, Vec3)) -> (f32, f32) {
+    let (a, b) = ((l - o) * inv, (h - o) * inv);
+    (a.min(b).max_element(), a.max(b).min_element())
 }
 
 /// Contracting shape of the heart over one beat, `t` in 0..1 from the start of the P wave. The
@@ -296,7 +317,8 @@ impl Engine {
 
     pub fn pick(&self, x: f32, y: f32, tol: f32) -> Option<Hit> {
         let (o, d) = self.cam.ray(x, y);
-        let mut best: Option<Hit> = None;
+        // What the ray may meet, nearest first
+        let mut near: Vec<(f32, usize)> = vec![];
         for (i, p) in self.atlas.parts.iter().enumerate() {
             if p.ranges.is_none() || self.goal_look(i).solid < 0.5 || p.sys + 1 == self.atlas.keys.len() {
                 continue;
@@ -304,16 +326,22 @@ impl Engine {
             let (c, r) = self.sphere(i);
             let (c, r) = (c - o, r * 1.02);
             let t = c.dot(d);
-            if (c - d * t).length() > r || t + r < 0.0 {
-                continue;
+            let aside = (c - d * t).length_squared();
+            if aside <= r * r && t + r >= 0.0 {
+                near.push((t - (r * r - aside).sqrt(), i));
             }
-            if best.as_ref().is_some_and(|b| b.depth < t - r) {
-                continue;
+        }
+        near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut best: Option<Hit> = None;
+        for (front, i) in near {
+            if best.as_ref().is_some_and(|b| b.depth < front) {
+                break;
             }
-            if let Some(t) = self.hit_mesh(i, o, d) {
-                if best.as_ref().is_none_or(|b| t < b.depth) {
-                    best = Some(Hit { part: i, at: o + d * t, depth: t });
-                }
+            if let Some(m) = self.mesh(i)
+                && let Some(t) = self.hit(&self.cast(i, m), o, d)
+                && best.as_ref().is_none_or(|b| t < b.depth)
+            {
+                best = Some(Hit { part: i, at: o + d * t, depth: t });
             }
         }
         // Thin vessels and nerves get a finger-sized tolerance
@@ -365,16 +393,106 @@ impl Engine {
 
     /// The triangles of a part in the finest level that is kept here, and which level that is
     pub(crate) fn mesh(&self, i: usize) -> Option<(&[u32], usize)> {
-        let p = &self.atlas.parts[i];
-        let m = &self.mem[p.sys];
-        let lv = if m.loaded[1] { 1 } else if m.loaded[0] { 0 } else { return None };
-        let r = p.ranges?[2 - lv];
-        Some((&m.idx[lv][r[0] as usize..(r[0] + r[1]) as usize], lv))
+        self.mesh_at(i, 1).or_else(|| self.mesh_at(i, 0))
     }
 
-    fn hit_mesh(&self, i: usize, o: Vec3, d: Vec3) -> Option<f32> {
-        let hits = self.mesh(i)?.0.chunks_exact(3).filter_map(|t| crossing(o, d, [t[0], t[1], t[2]].map(|v| self.vertex(i, v))));
-        hits.filter(|t| *t > 0.0).min_by(f32::total_cmp)
+    fn mesh_at(&self, i: usize, level: usize) -> Option<(&[u32], usize)> {
+        let p = &self.atlas.parts[i];
+        let m = &self.mem[p.sys];
+        let r = p.ranges.filter(|_| m.loaded[level])?[2 - level];
+        Some((&m.idx[level][r[0] as usize..(r[0] + r[1]) as usize], level))
+    }
+
+    /// A part as it stands now. The pointer asks for the same few again and again, so they are kept until things move.
+    fn cast(&self, i: usize, (idx, level): (&[u32], usize)) -> Rc<Cast> {
+        if let Some(c) = self.casts.borrow().get(&(i, level)).filter(|c| c.when == self.rig.turn) {
+            return c.clone();
+        }
+        let mut ids = idx.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        let pos: Vec<Vec3> = ids.iter().map(|&v| self.vertex(i, v)).collect();
+        let tri: Vec<[u32; 3]> = idx.chunks_exact(3).map(|t| [t[0], t[1], t[2]].map(|v| ids.binary_search(&v).unwrap() as u32)).collect();
+        let around = |r: &[[u32; 3]]| r.iter().flatten().fold((Vec3::MAX, Vec3::MIN), |(l, h), &v| (l.min(pos[v as usize]), h.max(pos[v as usize])));
+        let (boxes, whole) = (tri.chunks(RUN).map(around).collect(), around(&tri));
+        let c = Rc::new(Cast { when: self.rig.turn, pos, tri, boxes, whole });
+        let mut all = self.casts.borrow_mut();
+        if all.values().next().is_some_and(|c| c.when != self.rig.turn) {
+            all.clear();
+        }
+        all.insert((i, level), c.clone());
+        c
+    }
+
+    fn hit(&self, c: &Cast, o: Vec3, d: Vec3) -> Option<f32> {
+        let inv = d.recip();
+        let (into, out) = through(o, inv, c.whole);
+        if into > out || out < 0.0 {
+            return None;
+        }
+        let mut best = f32::MAX;
+        for (around, run) in c.boxes.iter().zip(c.tri.chunks(RUN)) {
+            let (into, out) = through(o, inv, *around);
+            if into > out || out < 0.0 || into > best {
+                continue;
+            }
+            for t in run {
+                if let Some(x) = crossing(o, d, t.map(|v| c.pos[v as usize])).filter(|x| *x > 0.0) {
+                    best = best.min(x);
+                }
+            }
+        }
+        (best < f32::MAX).then_some(best)
+    }
+
+    /// How much of some parts shows from each of several directions, in square metres: what turns that way and has
+    /// nothing solid in front of it
+    pub fn shown(&self, parts: &[usize], ways: &[Vec3]) -> Vec<f32> {
+        const LOOKS: usize = 56;
+        // Points spread evenly over the whole surface, with the way it faces there
+        let (mut faces, mut all) = (vec![], 0.0);
+        for &i in parts {
+            let Some(m) = self.mesh(i) else { continue };
+            let c = self.cast(i, m);
+            let out = if self.atlas.parts[i].src == i { 1.0 } else { -1.0 };
+            for t in &c.tri {
+                let [a, b, c] = t.map(|v| c.pos[v as usize]);
+                let n = (b - a).cross(c - a) * out;
+                all += n.length() * 0.5;
+                faces.push((all, (a + b + c) / 3.0, n.normalize_or_zero()));
+            }
+        }
+        if faces.is_empty() {
+            return vec![0.0; ways.len()];
+        }
+        let share = all / LOOKS as f32;
+        let looks: Vec<(Vec3, Vec3)> = (0..LOOKS).map(|k| &faces[faces.partition_point(|f| f.0 < (k as f32 + 0.5) * share).min(faces.len() - 1)]).map(|f| (f.1 + f.2 * 0.001, f.2)).collect();
+        let (lo, hi) = looks.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), x| (l.min(x.0), h.max(x.0)));
+        let (mid, wide) = ((lo + hi) * 0.5, lo.distance(hi) * 0.5);
+        let solid = |i: &usize| {
+            let p = &self.atlas.parts[*i];
+            p.ranges.is_some() && p.sys + 1 != self.atlas.keys.len() && self.goal_look(*i).solid >= 0.5 && !parts.contains(i)
+        };
+        let solid: Vec<(usize, Vec3, f32)> = (0..self.atlas.parts.len()).filter(solid).map(|i| (i, self.sphere(i))).map(|(i, (c, r))| (i, c, r * 1.02)).collect();
+        let meets = |o: Vec3, d: Vec3, c: Vec3, r: f32| {
+            let t = (c - o).dot(d);
+            t + r > 0.0 && (c - o - d * t).length_squared() < r * r
+        };
+        ways.iter()
+            .map(|&d| {
+                let near: Vec<_> = solid.iter().filter(|x| meets(mid - d * wide, d, x.1, x.2 + wide)).collect();
+                // The simplest shape will do for what stands in the way
+                let hides = |k: usize, p: Vec3| meets(p, d, near[k].1, near[k].2) && self.mesh_at(near[k].0, 0).is_some_and(|m| self.hit(&self.cast(near[k].0, m), p, d).is_some());
+                // What hid the last point is likely to hide the next one
+                let mut last = 0;
+                let mut open = |p: Vec3| {
+                    let k = (0..near.len()).map(|k| (k + last) % near.len()).find(|&k| hides(k, p));
+                    last = k.unwrap_or(last);
+                    k.is_none()
+                };
+                looks.iter().map(|(p, n)| if n.dot(d) > 0.0 && open(*p) { n.dot(d) } else { 0.0 }).sum::<f32>() * share
+            })
+            .collect()
     }
 
     /// Spinal roots in order from C2, as (line, node at the cord, node at the foramen)

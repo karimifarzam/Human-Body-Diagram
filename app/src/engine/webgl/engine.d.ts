@@ -145,6 +145,10 @@ export class Body {
      */
     share(): number;
     /**
+     * See `Engine::shown`. A direction is a yaw and a pitch.
+     */
+    shown(parts: Uint32Array | number[], ways: Float32Array | number[]): Float32Array;
+    /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
      */
     signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
@@ -233,6 +237,7 @@ export interface InitOutput {
     readonly body_seat: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly body_shape: (a: number, b: number, c: number) => void;
     readonly body_share: (a: number) => number;
+    readonly body_shown: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly body_signal_all: (a: number) => void;
     readonly body_speed: (a: number, b: number) => void;
