@@ -4,7 +4,7 @@ import { deflateRawSync } from 'node:zlib'
 import { test } from 'node:test'
 import { drained } from '../src/case/drain.ts'
 import { EXAMPLE } from '../src/case/example.ts'
-import { clean, LIMITS, pack, read, sizeOf, wrap, type Case } from '../src/case/format.ts'
+import { clean, LIMITS, plain, quick, read, sizeOf, wrap, type Case } from '../src/case/format.ts'
 import { Names } from '../src/case/names.ts'
 import { middle, patches, resolve } from '../src/case/resolve.ts'
 import { spread } from '../src/case/spread.ts'
@@ -38,17 +38,32 @@ test('sizes are read as reports write them', () => {
 
 test('a link brings back what was put in, compressed or plain', async () => {
   const json = JSON.stringify(EXAMPLE)
-  for (const link of [await pack(EXAMPLE), wrap(deflateRawSync(json)), `case=${encodeURIComponent(json)}`, `#case=${json}`]) {
+  for (const link of [plain(EXAMPLE), wrap(deflateRawSync(json)), `case=${encodeURIComponent(json)}`, `#case=${json}`]) {
     const got = await read(link)
     assert.deepEqual(got?.value, EXAMPLE)
     assert.deepEqual(got?.problems, [])
   }
   // Split by a mail program, with the full stop of a sentence behind it
-  const code = await pack(EXAMPLE)
+  const code = wrap(deflateRawSync(json))
   assert.deepEqual((await read(`${code.slice(0, 40)}\n${code.slice(40)}.`))?.value, EXAMPLE)
   assert.equal(await read('#levator-scapulae'), null)
   await assert.rejects(read(code.slice(0, 60)))
   await assert.rejects(read(wrap(deflateRawSync(' '.repeat(LIMITS.bytes + 1)))))
+})
+
+test('an item fits on one line, and a case in a link that a person could write', async () => {
+  assert.deepEqual(quick('Lump = left lobe of thyroid gland, 2.3 cm: Seen in March: grows'), { part: 'left lobe of thyroid gland', label: 'Lump ', size: '2.3 cm', note: ' Seen in March: grows' })
+  assert.deepEqual(quick('L5/S1 disc, left, back, 7 mm'), { part: 'L5/S1 disc', side: 'left', at: 'back', size: '7 mm' })
+  assert.deepEqual(quick('Tibia, right, distal third, about 2,5 x 1,5 cm'), { part: 'Tibia', side: 'right', at: 'distal third', size: 'about 2.5 x 1.5 cm' })
+  assert.deepEqual(quick('Spleen'), { part: 'Spleen' })
+  const got = await read('#case?title=Left+armpit%2C+surgery&when=planned&removed=left+axillary+level+I+nodes&removed=axillary%20level%20II%20nodes,%20left:%20Behind%20the%20muscle&close+by=left long thoracic nerve&colour=red')
+  assert.deepEqual(got?.value, {
+    title: 'Left armpit, surgery', when: 'planned', items: [
+      { part: 'left axillary level I nodes', state: 'removed' }, { part: 'axillary level II nodes', side: 'left', state: 'removed', note: 'Behind the muscle' }, { part: 'left long thoracic nerve', state: 'risk' },
+    ],
+  })
+  assert.equal(got?.problems.length, 1)
+  assert.deepEqual(resolve(got!.value, names, atlas).snags, [])
 })
 
 test('report words mean the right structures', () => {

@@ -69,6 +69,13 @@ export class Ways {
     return [up, flip]
   }
 
+  /** Where a vessel or nerve runs with the body at rest, and half its width there; nothing for anything else */
+  course(part: number): { at: [number, number, number]; r: number }[] {
+    const src = this.atlas.source[part], ends = this.first.get(src) ?? [], out: { at: [number, number, number]; r: number }[] = []
+    for (let i = 0; i < ends.length; i += 2) for (let k = ends[i]; k <= ends[i + 1]; k++) out.push({ at: this.at(k, src !== part), r: (this.place[k * 4 + 3] / 65535) * this.atlas.man.lines.rMax })
+    return out
+  }
+
   /** From the heart to the far end of a vessel, or for lymph from where it joins the blood */
   to(part: number): Stop[] {
     const src = this.atlas.source[part], ends = this.first.get(src)

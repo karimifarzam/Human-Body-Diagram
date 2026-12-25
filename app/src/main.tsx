@@ -70,7 +70,7 @@ function followAddress(d: Director) {
   let held = false
   const go = () => {
     const { hash } = location
-    if (hash.startsWith('#case=')) {
+    if (/^#case[=?]/.test(hash)) {
       held = true
       return void import('./case/open.ts').then((m) => m.openReport(hash)).catch(() => {}).finally(() => (held = false))
     }

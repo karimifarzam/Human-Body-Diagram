@@ -29,6 +29,9 @@ export function words(s: string): string[] {
     if (!w || w === 'the' || w === 'a' || w === 'an') return []
     const nth = /^(\d{1,2})(st|nd|rd|th)$/.exec(w)
     if (nth) return [ORDINAL[Number(nth[1])] ?? w]
+    // Station 4R
+    const lr = /^(\d{1,2})([lr])$/.exec(w)
+    if (lr) return [lr[1], lr[2] === 'l' ? 'left' : 'right']
     const [, r, ab] = /^([ivx]+)([ab]?)$/.exec(w) ?? []
     if (r && ROMAN.includes(r)) return [`${ROMAN.indexOf(r)}${ab}`]
     if (ODD[w]) return [ODD[w]]
@@ -171,6 +174,8 @@ export class Names {
       })
       if (both.length === 2) return both
     }
+    // Level IIb is part of what the body knows as level II
+    if (w.includes('level') && w.some((x) => /^\d[ab]$/.test(x))) return this.find(w.map((x) => x.replace(/^(\d)[ab]$/, '$1')).join(' '))
     return []
   }
 

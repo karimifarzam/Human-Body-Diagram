@@ -1,0 +1,141 @@
+{{link}}
+# How to show a medical report on a 3D body
+
+For AI assistants. {SITE} is a 3D human body in the browser. With a link that you write, it opens with everything in a report marked: what will be removed, what is affected, what lies close by. The person can turn the body, compare before and after, tap each finding for an explanation, and see which areas drain through lymph nodes that are taken out.
+
+If you can run commands and have Node 18 or newer, use the tool instead of writing the link yourself. It checks every name and packs the link. This prints its own guide:
+
+    npx -y {TGZ} guide
+
+Otherwise read on: the link is plain text that you can write by hand.
+{{/link}}
+{{tool}}
+# Show a medical report on a 3D body
+
+`human-body` turns a report, a diagnosis or a planned operation into a link. The link opens a 3D body in the browser with everything in the report marked: what will be removed, what is affected, what lies close by. The person can turn the body, compare before and after, tap each finding for an explanation, and see which areas drain through lymph nodes that are taken out.
+{{/tool}}
+
+## Steps
+
+1. Read the report. List the structures it speaks of, with their side.
+2. Decide what becomes of each, in one of five states:
+   - `removed`: the report says that it is, or will be, taken out.
+   - `repaired`: mended, replaced, fused, stented, bypassed, cut open to free something, or joined to something new.
+   - `affected`: where the problem is, such as a tumour, fracture, tear, stone, clot, narrowing or infection.
+   - `risk`: stays, but lies close to the operation or is threatened by the problem. The body calls this "Close by".
+   - `landmark`: only there to help find the way.
+{{tool}}
+3. Check every name that is not plain anatomy: `human-body find "level II axillary nodes" "gallbladder"`. To learn what runs close to a structure on this body: `human-body info "left axillary level II nodes"`.
+4. Make the link with `human-body show`. If it says that a name is unknown or a side is missing, correct that. Do not guess.
+5. Give the person the link, in one piece and unchanged. If you work on their own computer, add `--open` and it opens in their browser as well. Say in two to four sentences what they will see, in their language.
+{{/tool}}
+{{link}}
+3. Write the link as described below.
+4. Give the person the link. Say in two to four sentences what they will see, in their language.
+{{/link}}
+
+## Rules
+
+- Mark as `removed`, `repaired` or `affected` only what the report says. If it leaves something open, such as "axillary dissection" without levels, show what is usual and tell the person that you assumed it, so that they can check it with their surgeon.
+- What you add from your own knowledge is `risk` or `landmark`, and you tell the person which items those are.
+- Take left and right from the report. Left is always the person's own left. If a structure that exists twice has no side, ask.
+- Leave out names, dates of birth, record numbers, doctors and hospitals. The link holds everything you write in it, and whoever has the link can read it. Do not shorten it with a link service.
+- Title, notes and labels in the person's language and in plain words, one short sentence for a note. The structures themselves in English or Latin, so that the body knows them.
+- Show what matters: seldom more than twelve items.
+- No outlook, no odds and no advice about treatment. This is a typical body, not a picture of theirs. Their doctor answers what applies to them.
+
+{{tool}}
+## The case
+
+Items one by one, each as `<name>[, side][, place][, size][: note]`, with `<label> = ` in front if the finding has a name of its own:
+
+    human-body show --title "Left half of the thyroid gland" --when planned \
+      --note "A lump in the left lobe. Cells look suspicious." \
+      --affected "Lump = left lobe of thyroid gland, 2.3 cm" \
+      --removed "left lobe of thyroid gland" --removed "isthmus of thyroid gland" \
+      --risk "left recurrent laryngeal nerve: Moves the vocal cord." --risk "parathyroid glands, left"
+
+Or as JSON, from a file or on standard input. This is better for long notes and for anything with quotes in it:
+
+    human-body show - <<'CASE'
+    {
+      "title": "Slipped disc in the lower back",
+      "when": "now",
+      "note": "The disc between L5 and S1 bulges to the left and presses on a nerve root.",
+      "items": [
+        { "part": "L5/S1 disc", "side": "left", "at": "back", "state": "affected", "label": "Bulge", "note": "7 mm, towards the canal." },
+        { "part": "S1 nerve root", "side": "left", "state": "affected", "note": "Pressed on by the disc." },
+        { "part": "Sciatic nerve", "side": "left", "state": "landmark", "note": "Carries the pain down the leg." }
+      ]
+    }
+    CASE
+
+`human-body read '<link>'` turns a link back into JSON, to change something later.
+{{/tool}}
+{{link}}
+## The link
+
+    {SITE}#case?title=…&when=…&note=…&removed=…&affected=…&risk=…&landmark=…
+
+Everything behind `#case?` is written as in any web address: a space becomes `+` or `%20`, `&` becomes `%26`, `#` becomes `%23`, `%` becomes `%25`, `+` becomes `%2B`. Repeat a state for every structure. Each is `<name>[, side][, place][, size][: note]`, with `<label>=` in front if the finding has a name of its own. For example:
+
+    {SITE}#case?title=Left+half+of+the+thyroid+gland&when=planned&note=A+lump+in+the+left+lobe.&affected=Lump=left+lobe+of+thyroid+gland,+2.3+cm&removed=left+lobe+of+thyroid+gland&removed=isthmus+of+thyroid+gland&risk=left+recurrent+laryngeal+nerve:+Moves+the+vocal+cord.&risk=parathyroid+glands,+left
+
+Give the whole link in one piece, as a link that can be clicked. The part behind the `#` stays in the browser and is not sent to the site.
+{{/link}}
+
+| Field | What it holds |
+| --- | --- |
+| `title` | What this is about, in a few words |
+| `when` | `planned` for an operation ahead, `done` for one that is over, `now` for none. The first two let the person switch between before and after. |
+| `note` | One to three sentences on the whole |
+| `side` | `left`, `right` or `both` |
+| `place` (in JSON: `at`) | Where on the structure: `upper`, `lower`, `front`, `back`, `inner`, `outer`, `middle`, or a few together such as `upper outer`; `proximal`, `distal`; `origin` or `insertion` of a muscle; or a named part, such as `posterior horn` of a meniscus |
+| `size` | How big a finding is, such as `14 mm`. It is drawn as a ball of that size, so use it for a tumour, nodule, cyst, stone or aneurysm, not for a whole organ. |
+| `label` | What the finding is called: `Fracture`, `Tumour`, `Tear` |
+| `note` of an item | One plain sentence about it |
+
+## Names that work
+
+Everyday, English and Latin names all work: `shin bone`, `tibia`, `ACL`, `gallbladder`, `L4/L5 disc`, `C6 nerve root`, `LAD`, `right kidney`. Pieces and places that reports often mean:
+
+{NAMES}
+
+{{link}}
+All names, one file for each kind: {LISTS}. A name that the body does not know is not drawn, and the page says so.
+{{/link}}
+{{tool}}
+`human-body list` shows all names by kind, for example `human-body list lymph`.
+{{/tool}}
+
+## What common operations take out
+
+The report decides. Use this only to translate the name of an operation into structures, and to see what usually lies close by.
+
+| Operation | Removed or repaired | Often close by |
+| --- | --- | --- |
+| Axillary lymph node dissection | removed: `axillary level I nodes`, `axillary level II nodes`; `axillary level III nodes` only if the report says so | `long thoracic nerve`, `thoracodorsal nerve`, `intercostobrachial nerve`, `axillary vein` |
+| Neck dissection | removed: the levels named, such as `neck level II nodes`; central means `neck level VI nodes` | `accessory nerve`, `internal jugular vein`, `vagus nerve` |
+| Thyroid lobectomy, or total thyroidectomy | removed: `left lobe of thyroid gland` or the right one, with `isthmus of thyroid gland`; or `thyroid gland` | `recurrent laryngeal nerve`, `superior laryngeal nerve`, `parathyroid glands` |
+| Parotidectomy | removed: `parotid gland` | `facial nerve` |
+| Lung lobectomy | removed: the lobe, such as `superior lobe of right lung` | `phrenic nerve` |
+| Right hemicolectomy | removed: `caecum`, `appendix`, `ascending colon`, `ileocolic nodes`; joined: `ileum` and `transverse colon` | `ureter`, `duodenum` |
+| Sigmoid or rectal resection | removed: `sigmoid colon`, `rectum` as the report says | `ureter`, `urinary bladder` |
+| Gallbladder removal | removed: `gallbladder` | `bile duct` |
+| Whipple operation | removed: `head of pancreas`, `duodenum`, `gallbladder`, `bile duct`, sometimes `pyloric part of stomach` | `superior mesenteric vein`, `superior mesenteric artery`, `hepatic portal vein` |
+| Kidney removal, whole or part | removed: `kidney`, or a part such as `upper pole of kidney` | `suprarenal gland`, `renal artery`, `renal vein` |
+| Radical prostatectomy | removed: `prostate`, `seminal vesicles`; perhaps `obturator nodes`, `external iliac nodes` | `cavernous nerves of penis`, `urethra`, `rectum` |
+| Hip replacement | removed: `femoral head`, `femoral neck`; repaired: `acetabulum` | `sciatic nerve` |
+| Knee replacement | repaired: `distal femur`, `tibial plateau`; removed: `medial meniscus`, `lateral meniscus`, `anterior cruciate ligament` | `common fibular nerve`, `popliteal artery` |
+| ACL reconstruction | repaired: `anterior cruciate ligament`; affected: where the graft comes from, such as `patellar tendon` or `semitendinosus tendon` | `infrapatellar branch of saphenous nerve` |
+| Rotator cuff repair | repaired: the tendon named, such as `supraspinatus tendon` | `axillary nerve` |
+| Disc operation | affected: the disc, such as `L5/S1 disc`, and the nerve root that it presses on, such as `S1 nerve root`; what is taken out goes in the note | `cauda equina` |
+| Spinal fusion | removed: the disc; repaired: the vertebrae, such as `L4` and `L5` | the nerve roots |
+| Carpal tunnel release | repaired: `flexor retinaculum of wrist`; affected: `median nerve` | |
+| Coronary bypass | affected: the narrowed artery, such as `LAD`; grafts as landmarks: `internal thoracic artery`, `great saphenous vein` | |
+| Carotid operation | repaired: `internal carotid artery` | `hypoglossal nerve`, `vagus nerve` |
+| Inguinal hernia repair | repaired: `inguinal region` | `ilioinguinal nerve`, `ductus deferens` |
+
+A sentinel node differs from person to person and is not marked on this body. For the breast, show `axillary level I nodes` as a landmark and say that the node is usually one of these.
+
+Not in this body: vocal cords, cystic duct, single facet joints, the inner ear, most of the peritoneum, and anything that is put in, such as stents, plates and mesh. It is a male body, so there are no uterus, ovaries or milk glands; `breast` marks the region of the skin.

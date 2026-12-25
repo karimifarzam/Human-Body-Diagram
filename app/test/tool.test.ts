@@ -1,0 +1,92 @@
+// The command-line tool, and that what its guide teaches is true.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { read } from '../src/case/format.ts'
+import { Names } from '../src/case/names.ts'
+import { resolve } from '../src/case/resolve.ts'
+import { guide, names as listed, skill } from '../tool/guide.ts'
+import { hintFor } from '../tool/hints.ts'
+import { atlas } from './data.ts'
+
+const names = new Names(atlas)
+const run = (args: string[], input = '') => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, '../tool/cli.ts'), ...args], { input, encoding: 'utf8' })
+  return { status, out: stdout, err: stderr }
+}
+const caseIn = async (out: string) => (await read(out.slice(out.indexOf('#') + 1).split(/\s/)[0]))!
+
+test('every name in the guide is a name in the body', () => {
+  const text = guide('link', atlas), table = text.slice(text.indexOf('## What common operations'))
+  const said = [...table.matchAll(/`([^`]+)`/g)].map((m) => m[1])
+  assert.ok(said.length > 70)
+  for (const n of said) if (n !== 'human-body') assert.ok(names.find(n).length, n)
+  for (const line of listed(atlas).split('\n')) for (const n of line.slice(line.indexOf(':') + 1).split(', ')) {
+    const clean = n.trim().replace(/^discs such as |^nerve roots such as /, '')
+    for (const x of clean.split(/ to | and /)) assert.ok(names.find(x).length, `${x} in "${line.slice(0, 40)}"`)
+  }
+})
+
+test('the links in the guide open as they stand', async () => {
+  const links = [...guide('link', atlas).matchAll(/#(case\?title=Left\S+)/g)]
+  assert.equal(links.length, 1)
+  const got = await read(links[0][1])
+  assert.deepEqual(got?.problems, [])
+  const { items, snags } = resolve(got!.value, names, atlas)
+  assert.deepEqual(snags, [])
+  assert.deepEqual(items.map((i) => i.state), ['affected', 'removed', 'removed', 'risk', 'risk'])
+  assert.equal(items[0].size, 2.3)
+})
+
+test('the instructions for assistants keep to the form that they read', () => {
+  const s = skill(atlas)
+  const [, head] = /^---\n([^]*?)\n---\n/.exec(s) ?? []
+  assert.match(head, /^name: human-body\ndescription: /)
+  const about = head.split('\n')[1].slice('description: '.length)
+  assert.ok(about.length < 1024 && !about.includes(': ') && !about.includes(' #'), 'plain YAML text')
+  assert.ok(!/\{\{|\}\}|\{(SITE|TGZ|NAMES|LISTS)\}/.test(s + guide('link', atlas, 'x')))
+})
+
+test('show makes a link that holds the case', async () => {
+  const c = { title: 'Mum’s hip (right)', when: 'done', note: 'She fell. 50% better & walking: slowly.', items: [{ part: 'Femoral head', side: 'right', state: 'removed', note: 'Broken; now metal, 32 mm.' }, { part: 'Acetabulum', side: 'right', state: 'repaired', label: 'New socket' }] }
+  const { status, out } = run(['show'], '```json\n' + JSON.stringify(c, null, 1) + '\n```')
+  assert.equal(status, 0)
+  assert.match(out.split('\n')[0], /^https:\/\/\S+#case\?\S+$/)
+  assert.deepEqual((await caseIn(out)).value, c)
+  assert.match(out, /Was removed\s+Femoral head, right/)
+  // What the plain form cannot say goes into the packed one
+  const odd = run(['show'], JSON.stringify({ items: [{ part: 'liver', state: 'affected', label: 'a=b: c' }] }))
+  assert.match(odd.out, /#case=/)
+  assert.equal((await caseIn(odd.out)).value.items[0].label, 'a=b: c')
+  assert.equal(JSON.parse(run(['read', odd.out.split('\n')[0]]).out).items[0].part, 'liver')
+})
+
+test('show takes items one by one and tells what drains', () => {
+  const { status, out } = run(['show', '--title', 'Armpit', '--removed', 'left axillary level I nodes', '--removed', 'axillary level II nodes, left', '--risk', 'left long thoracic nerve: Moves the shoulder blade', '--site', 'https://example.org/body/'])
+  assert.equal(status, 0)
+  assert.match(out, /^https:\/\/example\.org\/body\/#case\?title=Armpit&when=planned&removed=/)
+  assert.match(out, /Skin of the arm and hand: all of it/)
+})
+
+test('there is no link for names that are not known, unless asked for', () => {
+  const items = ['--affected', 'warp core', '--affected', 'left kidney']
+  const no = run(['show', ...items])
+  assert.equal(no.status, 1)
+  assert.equal(no.out, '')
+  assert.match(no.err, /"warp core"/)
+  assert.equal(run(['show', ...items, '--anyway']).status, 0)
+  assert.match(run(['show', '--affected', 'kidney']).err, /left and on the right/)
+  assert.equal(run(['show'], '{').status, 2)
+  assert.equal(run(['fly']).status, 2)
+})
+
+test('find and info answer in words', () => {
+  const { status, out } = run(['find', 'gallbladder', 'meniscus', 'sentinel node'])
+  assert.equal(status, 1)
+  assert.match(out, /"gallbladder": Gallbladder/)
+  assert.match(out, /Medial meniscus/)
+  assert.ok(out.includes(hintFor('sentinel node')!))
+  assert.match(run(['info', 'left axillary level II nodes']).out, /Axillary vein/)
+  assert.match(run(['list', 'lymph']).out, /Axillary level I nodes \[left, right\]/)
+})

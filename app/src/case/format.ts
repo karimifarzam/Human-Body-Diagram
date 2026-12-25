@@ -96,9 +96,53 @@ export function clean(x: unknown): { value: Case; problems: string[] } {
   return { value, problems }
 }
 
+/** An item on one line: `Lump = left lobe of thyroid gland, 2.3 cm: seen in March`. What stands behind the
+ *  commas is a side, a size or a place on the structure. */
+export function quick(line: string): Record<string, unknown> {
+  const [, label, body = '', note] = /^(?:([^=,:]*)=)?([^:]*)(?::([^]*))?$/.exec(line) ?? []
+  const [part, ...more] = body.replace(/(\d),(\d)/g, '$1.$2').split(',').map((s) => s.trim()).filter(Boolean)
+  const out: Record<string, unknown> = { part, ...(label?.trim() && { label }), ...(note?.trim() && { note }) }
+  const at: string[] = []
+  for (const m of more) {
+    if (sideOf(m)) out.side = m
+    else if (/^\D{0,8}\d[\d.\s]*([x×]|by|mm|cm|inch)/i.test(m)) out.size = m
+    else at.push(m)
+  }
+  if (at.length) out.at = at.join(' ')
+  return out
+}
+
+/** The other way round */
+const asLine = (i: CaseItem) => `${i.label ? `${i.label}=` : ''}${[i.part, i.side, i.at, i.size && `${i.size} cm`].filter(Boolean).join(', ')}${i.note ? `: ${i.note}` : ''}`
+
 // ---- In a link ----
 
+/** Compressed, for what does not fit the plain form */
 export const MARK = 'case='
+/** `case?title=…&removed=left kidney&risk=…`: one item each as `quick` reads them. An assistant or a person can
+ *  write it by hand, and a slip in copying it costs a word and not the whole report. */
+export const PLAIN = 'case?'
+
+/** The plain text of a link */
+export function plain(c: Case): string {
+  const hex = (x: string) => `%${x.charCodeAt(0).toString(16).toUpperCase()}`
+  const code = (s: string) => encodeURIComponent(s).replace(/[()'*!]/g, hex).replace(/%20/g, '+').replace(/%(2C|3A|2F|3D)/g, (x) => decodeURIComponent(x))
+  const all: [string, string | undefined][] = [['title', c.title], ['when', c.when], ['body', c.body], ['note', c.note], ...c.items.map((i): [string, string] => [i.state, asLine(i)])]
+  // Programs that find links in a text leave out a mark at the very end
+  return PLAIN + all.flatMap(([k, v]) => (v ? [`${k}=${code(v)}`] : [])).join('&').replace(/[.,:;?]$/, hex)
+}
+
+function plainCase(query: string): { value: Case; problems: string[] } {
+  const o: Record<string, unknown> = {}, items: Record<string, unknown>[] = [], odd: string[] = []
+  for (const [k, v] of new URLSearchParams(query)) {
+    const key = k.trim().toLowerCase(), state = fateOf(key)
+    if (/^(title|note|when|body)$/.test(key)) o[key] = v
+    else if (state) items.push({ ...quick(v), state })
+    else odd.push(`"${text(k, 40)}" is not known. Use title, note, when or one of: ${STATES.join(', ')}.`)
+  }
+  const { value, problems } = clean({ ...o, items })
+  return { value, problems: [...odd, ...problems] }
+}
 
 /** The text of a link from compressed JSON (deflate without a header) */
 export function wrap(packed: Uint8Array): string {
@@ -107,21 +151,30 @@ export function wrap(packed: Uint8Array): string {
   return MARK + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-/** The text of a link, made in a browser */
-export async function pack(c: Case): Promise<string> {
-  const json = JSON.stringify(c)
-  if (typeof CompressionStream === 'undefined') return MARK + encodeURIComponent(json)
-  return wrap(new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()))
-}
-
 export function unwrap(code: string): Uint8Array<ArrayBuffer> {
   const s = atob(code.replace(/-/g, '+').replace(/_/g, '/'))
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
 }
 
-/** The case in an address, if there is one: `case=` and compressed JSON, or the JSON itself for those who cannot compress */
-export async function read(hash: string): Promise<{ value: Case; problems: string[] } | null> {
+async function inflate(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    // Little can be packed to become a lot
+    if ((size += value.length) > LIMITS.bytes) throw new Error('too long')
+    parts.push(value)
+  }
+  return new Blob(parts as Uint8Array<ArrayBuffer>[]).text()
+}
+
+/** The case in an address, if there is one: a line for every item, compressed JSON, or the JSON itself */
+export async function read(hash: string, unpack = inflate): Promise<{ value: Case; problems: string[] } | null> {
   const h = hash.replace(/^#/, '')
+  if (h.length > LIMITS.bytes) throw new Error('too long')
+  if (h.startsWith(PLAIN)) return plainCase(h.slice(PLAIN.length))
   if (!h.startsWith(MARK)) return null
   const code = h.slice(MARK.length)
   if (/^(\{|\[|%7b|%5b)/i.test(code)) {
@@ -133,16 +186,5 @@ export async function read(hash: string): Promise<{ value: Case; problems: strin
     return clean(JSON.parse(json))
   }
   // A mail program may have split the link or added a full stop
-  const bytes = unwrap(code.replace(/[^A-Za-z0-9_-]/g, ''))
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
-  const parts: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    // Little can be packed to become a lot
-    if ((size += value.length) > LIMITS.bytes) throw new Error('too long')
-    parts.push(value)
-  }
-  return clean(JSON.parse(await new Blob(parts as Uint8Array<ArrayBuffer>[]).text()))
+  return clean(JSON.parse(await unpack(unwrap(code.replace(/[^A-Za-z0-9_-]/g, '')))))
 }

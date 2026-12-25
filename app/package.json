@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "build:text": "tsc --noEmit && vite build --mode text --outDir dist-text",
+    "tool": "node tool/pack.ts",
+    "check": "tsc --noEmit && tsc --noEmit -p tool",
+    "build": "npm run check && node tool/pack.ts && vite build",
+    "build:text": "npm run check && node tool/pack.ts && vite build --mode text --outDir dist-text",
     "preview": "vite preview",
     "test": "node --test 'test/*.test.ts'"
   },
@@ -19,6 +21,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

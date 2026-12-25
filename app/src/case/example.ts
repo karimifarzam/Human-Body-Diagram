@@ -8,7 +8,7 @@ export const EXAMPLE: Case = {
   items: [
     { part: 'Axillary level I nodes', side: 'left', state: 'removed', note: 'Below the smaller chest muscle. Most of the lymph of the breast and arm comes here first.' },
     { part: 'Axillary level II nodes', side: 'left', state: 'removed', note: 'Behind and in front of the smaller chest muscle.' },
-    { part: 'Breast, upper outer quadrant', side: 'left', state: 'affected', size: 1.8, label: 'Tumour' },
+    { part: 'Breast', side: 'left', at: 'upper outer quadrant', state: 'affected', size: 1.8, label: 'Tumour' },
     { part: 'Long thoracic nerve', side: 'left', state: 'risk', note: 'Holds the shoulder blade against the ribs.' },
     { part: 'Thoracodorsal nerve', side: 'left', state: 'risk', note: 'Drives the broad muscle of the back.' },
     { part: 'Intercostobrachial nerve', side: 'left', state: 'risk', note: 'Feels the skin of the inner arm, which is often numb after this operation.' },

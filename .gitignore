@@ -2,5 +2,9 @@ target/
 node_modules/
 dist/
 dist-text/
+# written by app/tool/pack.ts
+app/public/human-body*.tgz
+app/public/agents.md
+app/public/names/
 .DS_Store
 *.log

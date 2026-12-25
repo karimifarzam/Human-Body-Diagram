@@ -1,0 +1,13 @@
+human-body
+{SITE}
+
+The names, descriptions and vessel lines in "data" are part of a 3D body adapted from Z-Anatomy
+(https://www.z-anatomy.com) by Gauthier Kervyn and contributors, shared under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/), and so is this adaptation. Z-Anatomy builds on
+BodyParts3D, (c) The Database Center for Life Science, CC BY 4.0. Some descriptions are shortened from
+English Wikipedia, CC BY-SA. Changes: cleaned, renamed in part, divided into the pieces that surgeons
+name, with lymph vessels, several nerves and all everyday names added.
+
+meshoptimizer (https://github.com/zeux/meshoptimizer), (c) Arseny Kapoulkine, MIT licence, is built in.
+
+This is a learning tool, not medical advice.

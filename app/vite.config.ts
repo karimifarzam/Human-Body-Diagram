@@ -89,7 +89,8 @@ export default defineConfig(({ mode }) => {
   const marks = mode === 'text' ? {} : stamps(import.meta.dirname)
   return {
     base: './',
-    define: { STAMPS: JSON.stringify(marks) },
+    // The tool has a mark of its content in its name too, because npx never looks again at an address it knows
+    define: { STAMPS: JSON.stringify(marks), TOOL: JSON.stringify(readdirSync(join(import.meta.dirname, 'public')).find((f) => /^human-body-.*\.tgz$/.test(f)) ?? 'human-body.tgz') },
     plugins: [react(), earlyStart(marks), atlasAsText()],
     worker: { format: 'es' },
     build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },

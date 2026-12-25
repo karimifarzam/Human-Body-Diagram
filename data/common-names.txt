@@ -149,7 +149,9 @@ Optic nerve (II): eye nerve; sight
 Olfactory nerve (I): smell nerve
 Vestibulocochlear nerve (VIII): hearing nerve; balance nerve
 Phrenic nerve: diaphragm nerve; breathing nerve
-Lateral femoral cutaneous nerve: meralgia paraesthetica
+Lateral femoral cutaneous nerve: meralgia paraesthetica; lateral cutaneous nerve of thigh
+Internal thoracic artery: internal mammary artery; LIMA; RIMA
+Internal thoracic veins: internal mammary vein
 Common fibular nerve: common peroneal nerve; foot drop; peroneal nerve
 Deep fibular nerve: deep peroneal nerve
 Superficial fibular nerve: superficial peroneal nerve
@@ -237,11 +239,11 @@ Scapholunate interosseous ligament: scapholunate ligament
 Plantar calcaneonavicular ligament: spring ligament
 Superior deep lateral nodes: upper deep cervical nodes
 Inferior deep lateral cervical nodes: lower deep cervical nodes
-Paratracheal thoracic nodes: mediastinal station 2; mediastinal station 4; paratracheal nodes; stations 2 and 4
-Node of ligamentum arteriosum: aortopulmonary window node; aortopulmonary nodes; mediastinal station 5; subaortic mediastinal node
-Inferior tracheobronchial nodes: subcarinal nodes; subcarinal node; mediastinal station 7
-Juxta-oesophageal nodes: paraesophageal nodes; paraoesophageal nodes; mediastinal station 8
-Intrapulmonary nodes: hilar nodes; hilar lymph nodes; pulmonary nodes; stations 10 to 14
+Paratracheal thoracic nodes: mediastinal station 2; mediastinal station 4; paratracheal nodes; upper paratracheal nodes; lower paratracheal nodes; station 2; station 4; stations 2 and 4
+Node of ligamentum arteriosum: aortopulmonary window node; aortopulmonary nodes; mediastinal station 5; subaortic mediastinal node; station 5
+Inferior tracheobronchial nodes: subcarinal nodes; subcarinal node; mediastinal station 7; station 7
+Juxta-oesophageal nodes: paraesophageal nodes; paraoesophageal nodes; mediastinal station 8; station 8
+Intrapulmonary nodes: hilar nodes; hilar lymph nodes; pulmonary nodes; station 10; station 11; station 12; stations 10 to 14
 Anterior axillary nodes: pectoral nodes; pectoral axillary nodes
 Posterior axillary nodes: subscapular nodes; subscapular axillary nodes
 Lateral axillary nodes: humeral nodes; brachial axillary nodes
