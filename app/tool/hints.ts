@@ -13,7 +13,7 @@ const HINTS: [RegExp, string][] = [
   [/mesentery|peritoneum|mesorectum/i, 'The peritoneum is there only in part. Use the bowel that it holds, or "Greater omentum", "Lesser omentum" or "Mesocolon".'],
   [/inguinal canal|hernia sac/i, 'Use "Inguinal region" for the place, and "Ilioinguinal nerve" for what runs there, with "Ductus deferens" in a man or "Round ligament of uterus" in a woman.'],
   [/\b(stent|screw|plate|mesh|port|drain|catheter|prosthes|implant|pacemaker|flap)/i, 'Things that are put in are not drawn. Mark the structure that they are put into as "repaired" and name them in its note.'],
-  [/\b(scar|incision|wound|margin)s?\b/i, 'Use the region of the skin, such as "Right iliac region" or "Inguinal region".'],
+  [/\b(scar|incision|wound|margin)s?\b/i, 'Use the region of the skin, such as "Inguinal region" or "Hypochondriac region".'],
   [/(ectomy|otomy|ostomy|plasty|scopy|desis|rrhaphy)\b|\b(dissection|clearance|resection|excision|biopsy|replacement|fusion|reconstruction|bypass|repair)\b/i, 'That is an operation. Name the structures that it removes or repairs; "guide" has a table of common operations.'],
 ]
 

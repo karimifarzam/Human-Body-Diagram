@@ -84,6 +84,22 @@ After that, start the assistant anew, give it the report and say "show this on t
 npx -y https://farzamkarimi.com/projects/human-body/human-body.tgz show --title "Gallbladder operation" --removed "gallbladder" --risk "bile duct"
 ```
 
+### Connect any other agent
+
+Agents of all kinds can use the same tool, also those that run a model on your own computer, in which case a report never leaves it. This puts the tool into `~/.human-body` and prints what to enter in each kind of program:
+
+```bash
+npx -y https://farzamkarimi.com/projects/human-body/human-body.tgz connect
+```
+
+| What the program takes | What it gets |
+| --- | --- |
+| A command, such as LM Studio, Cursor, Claude Desktop, Gemini CLI or VS Code | `human-body mcp`: the [Model Context Protocol](https://modelcontextprotocol.io) over standard input and output |
+| An address, such as Open WebUI or n8n | `human-body serve`: the same at `http://127.0.0.1:7315/mcp`, and as OpenAPI at `/openapi.json` |
+| Functions for a model that you run yourself, for example with Ollama, llama.cpp or vLLM | `human-body tools` prints them, `human-body call <name> '<json>'` runs one |
+
+There are six functions: `show_report`, `find_names`, `describe_structure`, `list_names`, `read_link` and `read_guide`. The tool speaks revision 2026-07-28 of the protocol and the four before it. `serve` listens on this computer only and turns away web pages from elsewhere. With `--host` it can be reached from outside, and then asks for a token.
+
 The source is in `app/tool`. `npm run tool` packs it and writes `agents.md` and the lists of names into `app/public`; `npm run build` does that too. The address of the site is in `app/tool/guide.ts` and can be set with `HUMAN_BODY_SITE`.
 
 ## How it works
@@ -93,6 +109,8 @@ The source is in `app/tool`. `npm run tool` packs it and writes `agents.md` and 
 **The light** follows cinematic rendering of CT scans. While the body moves, six softboxes are worked out in closed form, with one soft shadow and ambient occlusion. As soon as it rests, every frame adds real shadowed light samples, several hundred in the end, so that soft shadows, light caught between muscles and light glowing through thin tissue settle into a finished picture. CT cinematic rendering traces rays through a scanned volume; this reaches a similar look on surfaces that can still be peeled apart and moved.
 
 **The model** has 1,923 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (1.4, 5.6 and 14 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
+
+**The start** is a small script in the page itself (`app/src/early.ts`). It asks for all that the first picture needs at once and shows how that comes along on a still of the skeleton, which fills from the feet up and then gives way to the real one in the same place. `pipeline/figures.py` draws the still with the same renderer. The browser moves the line by itself, so it does not stop while the renderer starts. What the first picture took stays on the device for later visits.
 
 **The female body** is the same model carried into a second shape by two smooth fields, one for what lies inside and one for the skin. The renderer applies them once, when you switch, so she costs no more to draw. The fields take 0.4 MB, and what only she has another 0.05 to 1 MB, depending on the detail. Nothing of it loads before you reach for the switch.
 
@@ -105,7 +123,7 @@ The source is in `app/tool`. `npm run tool` packs it and writes `agents.md` and 
 | Folder | What is in it |
 | --- | --- |
 | `app/` | The site: interface, movements, heart, signals, tests |
-| `app/tool/` | The command for assistants, and the guide that it and the site give them |
+| `app/tool/` | The command for assistants, the connection for other agents, and the guide that it and the site give them |
 | `crates/engine/` | The renderer, for the browser and for test pictures |
 | `crates/bake/` | Turns the source models into small packs, with muscle tracks, joints and baked shade |
 | `pipeline/` | Downloads and prepares the source models |
@@ -136,7 +154,7 @@ The female body is worked out the first time and kept. To make it again, after a
 
 ## Check it
 
-`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, that all of this holds for both bodies, that the heart keeps to physiology, that the names in reports find what they mean, and that everything the guide for assistants teaches is true.
+`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, that all of this holds for both bodies, that the heart keeps to physiology, that the names in reports find what they mean, that everything the guide for assistants teaches is true, and that agents can connect over both ways and all revisions.
 
 `cargo test --release -p bake` checks the steps that cut, close and round parts of the source model.
 

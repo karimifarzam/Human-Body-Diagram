@@ -29,7 +29,7 @@ export async function tell(value: Case, bodies: Bodies): Promise<Told> {
 }
 
 export const sayBody = ({ value, body, sure }: Told) =>
-  !sure ? 'Body: nothing here tells which, so it opens on the one that the person used last, at first the male one. If you know, add --body female or --body male.' : `Body: ${body}${value.body ? '' : ', because of what is named'}.`
+  !sure ? 'Body: nothing here tells which, so it opens on the one that the person used last, at first the male one. If you know, say so: "body" is female or male.' : `Body: ${body}${value.body ? '' : ', because of what is named'}.`
 
 // ---- Names ----
 

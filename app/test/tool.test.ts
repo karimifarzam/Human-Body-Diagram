@@ -1,11 +1,13 @@
 // The command-line tool, and that what its guide teaches is true.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { read } from '../src/case/format.ts'
 import { Names } from '../src/case/names.ts'
 import { resolve, seats } from '../src/case/resolve.ts'
+import { abilities, call } from '../tool/abilities.ts'
+import { serve } from '../tool/connect.ts'
 import { guide, names as listed, skill } from '../tool/guide.ts'
 import { hintFor } from '../tool/hints.ts'
 import { atlas, bodies, her } from './data.ts'
@@ -48,7 +50,7 @@ test('the instructions for assistants keep to the form that they read', () => {
   assert.match(head, /^name: human-body\ndescription: /)
   const about = head.split('\n')[1].slice('description: '.length)
   assert.ok(about.length < 1024 && !about.includes(': ') && !about.includes(' #'), 'plain YAML text')
-  assert.ok(!/\{\{|\}\}|\{(SITE|TGZ|NAMES|LISTS)\}/.test(s + guide('link', bodies, 'x')))
+  assert.ok(!/\{\{|\}\}|\{(SITE|TGZ|NAMES|LISTS)\}/.test(s + guide('link', bodies, 'x') + guide('agent', bodies)))
 })
 
 test('show makes a link that holds the case', async () => {
@@ -102,7 +104,7 @@ test('sizes, distances and places are told apart', () => {
   assert.match(out, /Cyst: Breast, 3 o'clock, left, 6 mm/)
   assert.match(run(['show', '--affected', 'left breast, upper outer, 2.4 cm, 4 cm from the skin edge']).err, /"4 cm from the skin edge" is a distance and not a size/)
   assert.match(run(['show', '--affected', 'left breast, upper outer, 2.4 cm, 1.1 cm']).err, /more than one size: "2\.4 cm" and "1\.1 cm"/)
-  assert.match(run(['show', '--affected', "left kidney, 10 o'clock"]).err, /"10 o'clock" can be shown on a breast/)
+  assert.match(run(['show', '--affected', "left kidney, 10 o'clock"]).err, /"10 o'clock" is not a place on "Kidney": only a breast is read like a clock/)
 })
 
 test('the hours of a breast run as on a clock that is seen from in front', () => {
@@ -169,4 +171,92 @@ test('find and info answer in words', () => {
   assert.ok(out.includes(hintFor('sentinel node')!))
   assert.match(run(['info', 'left axillary level II nodes']).out, /Axillary vein/)
   assert.match(run(['list', 'lymph']).out, /Axillary level I nodes \[left, right\]/)
+})
+
+// ---- The connection for other agents ----
+
+const NEW = '2026-07-28', META = { 'io.modelcontextprotocol/protocolVersion': NEW, 'io.modelcontextprotocol/clientCapabilities': {} }
+const ask = (id: number, method: string, params: object = {}) => ({ jsonrpc: '2.0', id, method, params })
+const CASE = { title: 'Gallbladder', when: 'planned', items: [{ part: 'gallbladder', state: 'removed' }, { part: 'bile duct', state: 'risk' }] }
+
+test('agents connect over a pipe, with and without the handshake of old', async () => {
+  const p = spawn(process.execPath, [join(import.meta.dirname, '../tool/cli.ts'), 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const lines = [
+    ask(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } }), { jsonrpc: '2.0', method: 'notifications/initialized' },
+    ask(2, 'tools/list'), ask(3, 'tools/call', { name: 'show_report', arguments: CASE }), ask(4, 'nothing/here'),
+    ask(5, 'server/discover', { _meta: META }), ask(6, 'tools/call', { name: 'find_names', arguments: { names: 'gallbladder' }, _meta: META }), ask(7, 'tools/list', { _meta: { ...META, 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } }),
+    ask(8, 'initialize', { protocolVersion: '1999-01-01' }), ask(9, 'tools/call', { name: 'nothing' }),
+  ]
+  p.stdin.end(lines.map((l) => JSON.stringify(l)).join('\n') + '\nnot json\n')
+  let text = ''
+  for await (const c of p.stdout) text += c
+  // Nothing but answers on that pipe, one to a line
+  const got = new Map(text.trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.id, r]))
+  assert.equal(got.size, 10)
+  assert.equal(got.get(1).result.protocolVersion, '2025-06-18')
+  assert.equal(got.get(1).result.serverInfo.name, 'human-body')
+  assert.equal(got.get(2).result.tools.length, 6)
+  assert.equal(got.get(2).result.resultType, undefined)
+  assert.match(got.get(3).result.content[0].text, /^https:\/\/\S+#case\?title=Gallbladder&when=planned&removed=gallbladder&risk=bile\+duct\n/)
+  assert.equal(got.get(4).error.code, -32601)
+  assert.ok(got.get(5).result.supportedVersions.includes(NEW) && got.get(5).result.ttlMs > 0 && got.get(5).result.capabilities.tools)
+  assert.equal(got.get(6).result.resultType, 'complete')
+  assert.equal(got.get(6).result.content[0].text, '"gallbladder": Gallbladder')
+  assert.equal(got.get(7).error.code, -32022)
+  assert.equal(got.get(8).result.protocolVersion, '2025-11-25')
+  assert.equal(got.get(9).error.code, -32602)
+  assert.equal(got.get(null).error.code, -32700)
+})
+
+test('agents connect at an address, and nobody else does', async () => {
+  const open = await serve(abilities(true), '1', { host: '127.0.0.1', port: 0, origins: ['https://tools.example'] }), locked = await serve(abilities(false), '1', { host: '127.0.0.1', port: 0, origins: [], token: 'secret' })
+  const post = async (path: string, body: unknown, headers: Record<string, string> = {}, port = open.port) => {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+    const text = await res.text()
+    return { status: res.status, body: text ? JSON.parse(text) : null, head: res.headers }
+  }
+  try {
+    const list = ask(1, 'tools/list'), now = ask(2, 'tools/call', { name: 'show_report', arguments: CASE, _meta: META })
+    assert.equal((await post('/mcp', list)).body.result.tools.length, 6)
+    assert.equal((await post('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202)
+    const right = { 'mcp-protocol-version': NEW, 'mcp-method': 'tools/call', 'mcp-name': 'show_report' }
+    assert.match((await post('/mcp', now, right)).body.result.content[0].text, /^https:/)
+    for (const wrong of [{}, { ...right, 'mcp-name': 'read_guide' }, { ...right, 'mcp-protocol-version': '2025-11-25' }]) {
+      const got = await post('/mcp', now, wrong)
+      assert.deepEqual([got.status, got.body.error.code], [400, -32020])
+    }
+    // Pages from elsewhere are turned away, those on this computer and invited ones are not
+    for (const [origin, status] of [['https://evil.example', 403], ['null', 403], ['http://localhost.evil.example', 403], ['http://localhost:3000', 200], ['https://tools.example', 200]] as const) assert.equal((await post('/mcp', list, { origin })).status, status, origin)
+    assert.equal((await post('/mcp', list, {}, locked.port)).status, 401)
+    assert.equal((await post('/mcp', list, { authorization: 'Bearer secret' }, locked.port)).status, 200)
+    // Without the protocol
+    const plain = await post('/tools/show_report', { ...CASE, items: JSON.stringify(CASE.items) })
+    assert.ok(plain.body.ok && plain.body.text.startsWith('https:'))
+    const api = await (await fetch(`http://127.0.0.1:${open.port}/openapi.json`)).json() as { paths: object }
+    assert.deepEqual(Object.keys(api.paths), abilities(true).map((a) => `/tools/${a.name}`))
+  } finally {
+    open.close()
+    locked.close()
+  }
+})
+
+test('what small models get wrong is understood or explained', async () => {
+  const all = abilities(false), say = async (name: string, args: unknown) => (await call(all, name, args))!
+  const short = await say('show_report', { title: 'x', items: [{ part: 'left kidney, upper, 2 cm', state: 'removed', note: 'A cyst.' }] })
+  assert.match(short.text, /removed=left\+kidney,\+upper,\+2\+cm:\+A\+cyst/)
+  assert.match((await say('show_report', { title: 'x', items: [{ part: 'kidney', state: 'removed' }] })).text, /no link yet[^]*left and on the right/)
+  assert.match((await say('show_report', { title: 'x', body: 'dog', items: [{ part: 'liver', state: 'affected' }] })).text, /"body" is "dog"/)
+  const forced = await say('show_report', { title: 'x', note: 'none', body: 'unknown', when: 'planned', items: [{ part: 'liver', state: 'affected', size: 'bulges to the left' }, { part: 'long thoracic nerve', side: 'right', at: 'right', size: 'none', label: 'N/A', state: 'risk', note: '' }] })
+  assert.match(forced.text, /#case\?title=x&when=planned&affected=liver&risk=long\+thoracic\+nerve,\+right\n[^]*Check: nothing is marked as removed/)
+  assert.match((await say('show_report', { title: 'x', items: [{ part: 'breast', side: 'right', state: 'affected', at: "10 o'clock", size: '4 cm from the nipple' }] })).text, /no link yet[^]*is a distance[^]*belongs into "at"/)
+  assert.match((await say('show_report', { title: 'x', items: [{ part: 'axillary level I nodes', side: 'right', state: 'removed', at: 'right axillary region' }] })).text, /removed=axillary\+level\+I\+nodes,\+right/)
+  assert.match((await say('show_report', { title: 'x', items: [{ part: 'stomach', state: 'removed', at: 'moon region' }] })).text, /^There is no link yet[^]*"moon region" is not a place on "Stomach"/)
+  assert.match((await say('find_names', {})).text, /Give "names"/)
+  assert.match((await say('find_names', '["liver"]')).text, /JSON object/)
+  assert.match((await say('describe_structure', { name: 'levator scapulae' })).text, /See it: https:\/\/\S+#levator-scapulae$/)
+  assert.equal(await call(all, 'delete_everything', {}), undefined)
+  // Opening a browser is only for agents that work on the person's own computer
+  assert.ok(!JSON.stringify(all).includes('"open"') && JSON.stringify(abilities(true)).includes('"open"'))
+  assert.equal(JSON.parse(run(['tools']).out).length, 6)
+  assert.match(run(['call', 'find_names', '{"names":["liver"]}']).out, /^"liver": Liver\n$/)
 })

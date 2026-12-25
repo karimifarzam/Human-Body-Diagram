@@ -89,6 +89,13 @@ export function leaving(items: Item[], atlas: Atlas): Map<Item, Item> {
  *  Breast is a word for a region of the man's skin, and a structure in the woman. */
 export const misfit = ({ items, snags }: { items: Item[]; snags: Snag[] }) => snags.filter((s) => s.kind === 'unknown').length * 100 + items.filter((i) => i.known).length
 
+/** `axillary region` for the axillary nodes, or `right hypochondriac region` for the liver: that is where they are
+ *  anyway, and says nothing about a part of them */
+const around = (at: string, m: Match, names: Names) => {
+  const own = words(m.entity.title), said = words(at).filter((w) => !/^(left|right|region|area|the|of|in|side)$/.test(w))
+  return said.every((w) => own.includes(w)) || names.find(at).some((x) => x.entity.kind === 'Skin')
+}
+
 function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], text: string) => void): (Match & { known?: string })[] {
   // `Right breast at 10 o'clock`
   const [, front, hour] = (!q.at && CLOCK.test(q.part) && /^(.*?)[\s,]*(?:\bat\s+)?(\d.*)$/.exec(q.part)) || []
@@ -118,8 +125,8 @@ function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], 
     if (q.at) {
       const at = names.on(m, q.at, m.side ?? q.side)
       if (at) m = at
-      else if (CLOCK.test(q.at)) snag('place', `"${q.at}" can be shown on a breast, once it is said which: "breast, left" or "breast, right". Elsewhere it belongs in the note.`)
-      else snag('place', `"${q.at}" is not a place on "${m.title}". Use a named place such as "femoral neck", "origin" or "insertion" of a muscle, or directions: upper, lower, middle, front, back, inner, outer.`)
+      else if (CLOCK.test(q.at)) snag('place', /breast|mammary/i.test(m.entity.title) ? `"${q.at}" can be shown once it is said which breast: left or right.` : `"${q.at}" is not a place on "${m.title}": only a breast is read like a clock. Leave the place out, or put it in the note.`)
+      else if (!around(q.at, m, names)) snag('place', `"${q.at}" is not a place on "${m.title}". Leave the place out if all of it is meant. Otherwise use a named place such as "femoral neck", "origin" or "insertion" of a muscle, or directions: upper, lower, middle, front, back, inner, outer.`)
     }
     if (whole && m.entity === m0.entity) {
       const x = whole === 'left' ? 1 : -1

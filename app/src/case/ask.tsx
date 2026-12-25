@@ -40,6 +40,8 @@ export default function Ask() {
           <Copy name="Copy the request" text={`Show me my medical report on a 3D body. Read ${here('agents.md')} first: it explains how to turn the report into a link.`} />
           <p>In Claude Code, Codex or Antigravity, install the tool once. After that it is enough to say “show my report on the body”.</p>
           <Copy name="Copy the command" text={`npx -y ${here(TOOL)} install`} />
+          <p>Any other agent can connect to the tool as well, such as LM Studio, Cursor or a model that runs on your own computer. This puts the tool on the computer and says what to enter in your program.</p>
+          <Copy name="Copy the command" text={`npx -y ${here(TOOL)} connect`} />
           <p className="quiet">What the link shows is written in the link itself, behind the # sign, a part that browsers never send. This site receives nothing. Your assistant does read the report, and so can anyone you give the link to, so leave out names and dates of birth.</p>
           <button className="text-button" onClick={() => {
             close()

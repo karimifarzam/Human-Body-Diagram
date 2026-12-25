@@ -1,4 +1,5 @@
-// The guide in its two forms: for assistants that run the tool, and for those that write the link by hand.
+// The guide in its three forms: for assistants that run the tool, for those that write the link by hand, and for
+// agents that are connected.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Atlas, Kind, Sex } from '../src/body/atlas.ts'
@@ -34,8 +35,8 @@ export function names(bodies: Bodies): string {
   ].join('\n')
 }
 
-/** `what`: the parts of the guide to keep. `tgz`: address of the packed tool. */
-export const guide = (what: 'tool' | 'link', bodies: Bodies, tgz = '', printed = false) => text('guide.md')
+/** `what`: the parts of the guide to keep, for assistants that run commands, write links by hand, or are connected. `tgz`: address of the packed tool. */
+export const guide = (what: 'tool' | 'link' | 'agent', bodies: Bodies, tgz = '', printed = false) => text('guide.md')
   .replace(/\{\{print\}\}\n([^]*?)\{\{\/print\}\}\n/, (_, inside: string) => (printed ? inside : ''))
   .replace(/\{\{(\w+)\}\}\n?([^]*?)\{\{\/\1\}\}\n?/g, (_, k: string, inside: string) => (k === what ? inside : ''))
   .replace('{NAMES}', names(bodies)).replace('{LISTS}', LISTS.map(([f, title]) => `[${title.toLowerCase()}](${SITE}names/${f}.txt)`).join(', '))

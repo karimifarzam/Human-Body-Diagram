@@ -1,22 +1,16 @@
 #!/usr/bin/env node
 // human-body: shows what a medical report says on a 3D body. Works without a network connection: what a report
 // says goes into a link, and only the person who opens the link sees it.
-import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import type { Sex } from '../src/body/atlas.ts'
-import { clean, LIMITS, plain, quick, read as readHash, STATES, wrap, type Case } from '../src/case/format.ts'
-import { sided } from '../src/case/resolve.ts'
-import { openBodies, type Bodies } from './data.ts'
-import { install, uninstall } from './install.ts'
-import { after, closest, LISTS, meant, nameOf, sayAreas, sayCase, sayEntity, sayList, saySnag, sayUnknown, tell } from './say.ts'
-
-/** Where the body is. Another copy of the site can be named with --site or HUMAN_BODY_SITE. */
-const SITE = process.env.HUMAN_BODY_SITE || 'https://farzamkarimi.com/projects/human-body/'
-const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)))
+import { clean, quick, STATES } from '../src/case/format.ts'
+import { abilities, call, functions } from './abilities.ts'
+import { find, guide, HERE, info, list, NOTICE, openLink, readLink, show, type Answer } from './answers.ts'
+import { isLocal, newToken, overPipe, serve } from './connect.ts'
+import { connect, install, uninstall } from './install.ts'
+import { LISTS } from './say.ts'
 
 const HELP = `human-body: see a medical report on a 3D body
 
@@ -34,15 +28,24 @@ const HELP = `human-body: see a medical report on a 3D body
   read <link>          The case that a link holds, as JSON, to change it
   guide                How to turn a report into a case, for assistants. Read this first.
   install              Add this tool to Claude Code, Codex and Antigravity as a skill
-  uninstall            Take it out again
+  uninstall            Take it out again, and what "connect" put here
+
+For any other agent, local ones included
+  connect              Put the tool on this computer and print what to enter in your agent program
+  mcp                  Speak the Model Context Protocol over standard input and output
+  serve                The same under an address on this computer, also with an OpenAPI description
+      --port <number>  7315 if not given
+      --host <address> listen on other addresses than this computer's own. Needs a token.
+      --token <text>   ask for this token. "auto" makes one up.
+      --origin <url>   let web pages from there connect. Those on this computer always can.
+  tools                The functions as JSON, in the form that chat APIs take
+  call <name> [json]   Run one of them. The arguments are JSON, or come on standard input.
 
 Example
   human-body show --title "Left armpit" --removed "left axillary level I nodes" \\
     --removed "left axillary level II nodes" --risk "left long thoracic nerve" --open
 
 This program sends nothing anywhere. The link itself holds what you write, so leave out names and dates of birth.`
-
-const read = (hash: string) => readHash(hash, async (b) => inflateRawSync(b, { maxOutputLength: LIMITS.bytes }).toString())
 
 const say = (s: string) => process.stdout.write(s + '\n')
 // Whoever reads the answer may stop after the first line
@@ -52,9 +55,6 @@ const stop = (s: string, code = 1): never => {
   process.exit(code)
 }
 
-let bodies: Bodies | undefined
-const both = () => (bodies ??= openBodies([join(HERE, 'data'), join(HERE, '../public/atlas')].find((d) => existsSync(d))!))
-
 /** Takes `--body female` out of what was typed */
 function choice(args: string[]): { only?: Sex; rest: string[] } {
   const at = args.findIndex((a) => /^--body(=|$)/.test(a))
@@ -62,11 +62,6 @@ function choice(args: string[]): { only?: Sex; rest: string[] } {
   const [, said] = args[at].split('='), only = clean({ body: said ?? args[at + 1], items: [] }).value.body
   if (!only) stop('--body needs "female" or "male".', 2)
   return { only, rest: args.filter((_, i) => i !== at && (said !== undefined || i !== at + 1)) }
-}
-
-function openLink(url: string) {
-  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
-  spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).on('error', () => process.stderr.write('No browser could be opened here. Open the link yourself.\n')).unref()
 }
 
 function input(file: string | undefined): unknown {
@@ -85,18 +80,7 @@ function input(file: string | undefined): unknown {
   }
 }
 
-/** The case in a link: in plain words if they say all there is to say, or else packed */
-async function linkTo(value: Case, site: string): Promise<string> {
-  const gist = async (c: Case) => {
-    const { items, snags } = await tell(c, both())
-    return JSON.stringify([c.title, c.note, c.when, c.body, items.map(({ entity, ...i }) => [entity.index, i]), snags.length])
-  }
-  const words = plain(value), back = await read(words)
-  const same = back !== null && !back.problems.length && (await gist(back.value)) === (await gist(value))
-  return new URL('#', site).href + (same ? words : wrap(deflateRawSync(JSON.stringify(value), { level: 9 })))
-}
-
-async function show(argv: string[]) {
+async function showCase(argv: string[]) {
   const text = { type: 'string' } as const, on = { type: 'boolean' } as const, many = { type: 'string', multiple: true } as const
   const { values: v, positionals, tokens } = parseArgs({
     args: argv, allowPositionals: true, tokens: true,
@@ -105,83 +89,91 @@ async function show(argv: string[]) {
   const typed = tokens.flatMap((t) => (t.kind === 'option' && (STATES as readonly string[]).includes(t.name) ? [{ ...quick(t.value ?? ''), state: t.name }] : []))
   const given = typed.length ? {} : input(positionals[0])
   const head = Object.fromEntries((['title', 'note', 'when', 'body'] as const).flatMap((k) => (v[k] ? [[k, v[k]]] : [])))
-  const { value, problems } = clean({ ...(Array.isArray(given) ? { items: given } : (given as object)), ...head, ...(typed.length && { items: typed }) })
-  if (v.body && !value.body) problems.push(`--body needs "female" or "male", not "${v.body}".`)
-  const told = await tell(value, both())
-  const snags = [...problems, ...told.snags.map((s) => saySnag(s, both(), told.body))]
-  const good = told.items.length > 0 && (!snags.length || !!v.anyway)
-  // Written down, so that the link opens on that body whatever the person looked at before
-  const link = await linkTo({ ...value, ...(told.sure && { body: told.body }) }, String(v.site ?? SITE))
+  const all = { ...(Array.isArray(given) ? { items: given } : (given as object)), ...head, ...(typed.length && { items: typed }) }
+  const { ok, link, what, snags, guessed, json } = await show(all, { anyway: !!v.anyway, ...(v.site ? { site: String(v.site) } : {}) })
+  const why = snags.map((s) => `- ${s}`).join('\n')
   if (v.json) {
-    say(JSON.stringify({
-      ...(good && { link }), title: value.title, when: value.when, body: told.sure ? told.body : null, problems: snags,
-      items: told.items.map((i) => ({ name: nameOf(i), state: i.state, structure: i.entity.title, ...(i.note && { note: i.note }) })),
-      ...(told.drained && { drains: sayAreas(told.drained) }), ...after(told),
-    }, null, 2))
-    if (!good) process.exitCode = 1
+    say(JSON.stringify(json, null, 2))
+    if (!ok) process.exitCode = 1
     return
   }
-  if (!good) {
-    if (told.items.length) process.stderr.write(sayCase(told) + '\n\n')
-    stop(`There is no link yet, because:\n${snags.map((s) => `- ${s}`).join('\n')}\n\nCorrect these, or add --anyway to leave out what is not known.`)
+  if (!ok) {
+    if (what) process.stderr.write(what + '\n\n')
+    stop(`There is no link yet, because:\n${why}\n\nCorrect these, or add --anyway to leave out what is not known.`)
   }
-  say(`${link}\n\n${sayCase(told)}`)
-  if (value.when === 'planned' && !v.when && !(given as { when?: unknown }).when) say('\nIt is told as an operation ahead, because nothing says when. If it is over, add --when done.')
-  if (snags.length) say(`\nLeft out or unclear:\n${snags.map((s) => `- ${s}`).join('\n')}`)
-  say('\nA typical body, not the person\'s own. The link holds everything above, and whoever has it can read it.')
-  if (v.open) openLink(link)
+  say(`${link}\n\n${what}`)
+  if (guessed) say('\nIt is told as an operation ahead, because nothing says when. If it is over, add --when done.')
+  if (snags.length) say(`\nLeft out or unclear:\n${why}`)
+  say(`\n${NOTICE}`)
+  if (v.open) openLink(link!, () => process.stderr.write('No browser could be opened here. Open the link yourself.\n'))
 }
 
-function find(args: string[]) {
-  const { only, rest: terms } = choice(args)
-  if (!terms.length) stop('What should I look for? For example: human-body find "gallbladder"', 2)
-  let some = false
-  for (const t of terms) {
-    const all = meant(t, both(), only)
-    some ||= !!all.length
-    if (!all.length) say(sayUnknown(t, both(), only))
-    for (const { sex, body: { atlas }, found } of all) for (const m of found) {
-      const where = m.spot ? ` (a place on ${m.entity.title})` : m.title !== m.entity.title ? ` (part of ${m.entity.title})` : ''
-      const which = !sex || only ? '' : all.length > 1 ? ` in the ${sex} body` : `, which only the ${sex} body has`
-      say(`"${t}": ${m.title}${where}${which}${m.side ? (/^(left|right) /i.test(m.title) ? '' : `, ${m.side}`) : sided(m, atlas) ? '. There is one on each side: give "side".' : ''}`)
-    }
-  }
-  if (!some) process.exitCode = 1
+/** An answer goes out as it is. What is wrong goes where errors go. */
+const tellOf = ({ text, ok }: Answer, code = 1) => (ok ? say(text) : stop(text, code))
+
+function findAll(args: string[]) {
+  const { only, rest } = choice(args)
+  if (!rest.length) stop('What should I look for? For example: human-body find "gallbladder"', 2)
+  const { text, ok } = find(rest, only)
+  say(text)
+  if (!ok) process.exitCode = 1
 }
 
-async function info(args: string[]) {
+async function infoOn(args: string[]) {
   const { only, rest } = choice(args), t = rest.join(' ')
   if (!t) stop('Which structure? For example: human-body info "left axillary level II nodes"', 2)
-  const all = meant(t, both(), only)
-  if (!all.length) stop(sayUnknown(t, both(), only) + (closest(t, both(), only).length ? '' : ' "human-body list" shows all names.'))
-  const out: string[] = []
-  for (const { sex, body, found } of all) for (const m of found) out.push(await sayEntity(m, body, sex))
-  say(out.join('\n\n'))
+  tellOf(await info(t, only))
 }
 
-function list(args: string[]) {
+function listOf(args: string[]) {
   const { only, rest: [group] } = choice(args)
-  if (!group) return say(LISTS.map(([f, title]) => `${f.padEnd(10)}${title}`).join('\n') + '\n\nFor example: human-body list lymph')
-  const l = LISTS.find(([f]) => f === group.toLowerCase())
-  if (!l) stop(`There is no list "${group}". There are: ${LISTS.map(([f]) => f).join(', ')}.`, 2)
-  say(sayList(l![2], both(), only))
+  tellOf(list(group, only), 2)
+  if (!group) say('\nFor example: human-body list lymph')
 }
 
-async function readLink([link = '']: string[]) {
-  const got = await read(link.slice(link.indexOf('#') + 1)).catch(() => null)
-  if (!got) return stop('This link holds no case, or a part of it is missing.')
-  say(JSON.stringify({ ...got.value, items: got.value.items.map((i) => ({ ...i, ...(i.size && { size: `${Number(i.size.toFixed(2))} cm` }) })) }, null, 2))
+// ---- For other agents ----
+
+const version = () => {
+  try {
+    return String(JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version)
+  } catch {
+    return '1.0.0'
+  }
 }
 
-const guide = () => say(readFileSync([join(HERE, 'GUIDE.md'), join(HERE, 'guide.md')].find((f) => existsSync(f))!, 'utf8').trim().replace('{TOOL}', `node "${realpathSync(fileURLToPath(import.meta.url))}"`))
+async function serveAt(argv: string[]) {
+  const text = { type: 'string' } as const
+  const { values: v } = parseArgs({ args: argv, options: { port: text, host: text, token: text, origin: { ...text, multiple: true } } })
+  const host = v.host ?? '127.0.0.1', here = isLocal(host), port = Number(v.port ?? 7315)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) stop(`"${v.port}" is not a port.`, 2)
+  const given = v.token ?? process.env.HUMAN_BODY_TOKEN
+  // Whatever others can reach must not be open to all of them
+  const token = given === 'auto' || (!given && !here) ? newToken() : given
+  const on = await serve(abilities(here), version(), { host, port, token, origins: (v.origin ?? []).map((o) => o.replace(/\/$/, '')) })
+  const at = `http://${here ? '127.0.0.1' : host}:${on.port}`
+  say(`Ready for agents. Stop it with Ctrl+C.
+
+  ${at}/mcp            for programs that speak the Model Context Protocol
+  ${at}/openapi.json   for programs that read OpenAPI, such as Open WebUI
+  ${at}/tools          the functions, in the form that chat APIs take
+${token ? `\nSend this token with every request, as "Authorization: Bearer ${token}"\n` : ''}
+${here ? 'Only programs on this computer can reach it.' : 'Others in your network can reach it if they have the token. What they send is not encrypted on the way.'} It keeps nothing and sends nothing on.`)
+}
+
+async function callOne([name = '', json]: string[]) {
+  const all = abilities(true)
+  const text = json ?? (process.stdin.isTTY ? '{}' : readFileSync(0, 'utf8')), got = await call(all, name, text)
+  tellOf(got ?? { ok: false, text: `There is no tool "${name}". There are: ${all.map((a) => a.name).join(', ')}.` }, got ? 1 : 2)
+}
 
 const [command = 'help', ...rest] = process.argv.slice(2)
 const COMMANDS: Record<string, () => unknown> = {
-  show: () => show(rest), find: () => find(rest), info: () => info(rest), list: () => list(rest), read: () => readLink(rest), guide,
+  show: () => showCase(rest), find: () => findAll(rest), info: () => infoOn(rest), list: () => listOf(rest), read: async () => tellOf(await readLink(rest[0] ?? '')), guide: () => say(guide('GUIDE')),
   install: () => say(install(HERE, rest)), uninstall: () => say(uninstall(rest)),
+  connect: () => say(connect(HERE)), mcp: () => overPipe(abilities(true), version()), serve: () => serveAt(rest), tools: () => say(JSON.stringify(functions(abilities(true)), null, 2)), call: () => callOne(rest),
 }
 try {
-  if (COMMANDS[command]) await COMMANDS[command]()
+  if (Object.hasOwn(COMMANDS, command)) await COMMANDS[command]()
   else if (/^(help|--help|-h)$/.test(command)) say(HELP)
   else stop(`There is no command "${command}".\n\n${HELP}`, 2)
 } catch (e) {

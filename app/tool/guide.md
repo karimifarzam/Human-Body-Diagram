@@ -7,6 +7,10 @@ If you can run commands and have Node 18 or newer, use the tool instead of writi
 
     npx -y {TGZ} guide
 
+If your program connects to tools over the Model Context Protocol, or runs a model of its own, this prints what to enter there:
+
+    npx -y {TGZ} connect
+
 Otherwise read on: the link is plain text that you can write by hand.
 {{/link}}
 {{tool}}
@@ -20,6 +24,11 @@ In what follows, `human-body` stands for this command:
 {{/print}}
 `human-body` turns a report, a diagnosis or a planned operation into a link. The link opens a 3D body in the browser with what matters in the report marked: what will be removed, what is affected, what lies close by. The person can turn the body, compare before and after, tap each finding for an explanation, and see which areas drain through lymph nodes that are taken out.
 {{/tool}}
+{{agent}}
+# Show a medical report on a 3D body
+
+`show_report` turns a report, a diagnosis or a planned operation into a link. The link opens a 3D body in the browser with what matters in the report marked: what will be removed, what is affected, what lies close by. The person can turn the body, compare before and after, tap each finding for an explanation, and see which areas drain through lymph nodes that are taken out.
+{{/agent}}
 
 ## Steps
 
@@ -36,6 +45,12 @@ In what follows, `human-body` stands for this command:
 5. Give the person the link, bare and on a line of its own, exactly as it came. If you work on their own computer, add `--open` and it opens in their browser as well.
 6. Say in a few sentences, in their language, what they will see (below). If the answer lists what drains through the nodes, say which part of the body that is, without saying how likely a swelling is. Then what you assumed and what you added, if anything.
 {{/tool}}
+{{agent}}
+3. Check every name that is not plain anatomy with `find_names`. To learn what runs close to a structure on this body, use `describe_structure`, with `body` set to `female` for a woman.
+4. Make the link with `show_report`. If it says that a name is unknown or a side is missing, correct that. Do not guess. Its answer lists what the person will see: check that against the report, sides above all.
+5. Give the person the link, bare and on a line of its own, exactly as it came. If `open` can be set and you work on their own computer, set it to `true` and the link opens in their browser as well.
+6. Say in a few sentences, in their language, what they will see (below). If the answer lists what drains through the nodes, say which part of the body that is, without saying how likely a swelling is. Then what you assumed and what you added, if anything.
+{{/agent}}
 {{link}}
 3. Write the link as described below.
 4. Give the person the link.
@@ -98,6 +113,28 @@ Or as JSON, from a file or on standard input. This is better for long notes and 
 
 `human-body read '<link>'` turns a link back into JSON, to change something later.
 {{/tool}}
+{{agent}}
+## The case
+
+What `show_report` takes, for example:
+
+    {
+      "title": "Left half of the thyroid gland",
+      "when": "planned",
+      "body": "female",
+      "note": "A lump in the left lobe. Cells look suspicious.",
+      "items": [
+        { "part": "Left lobe of thyroid gland", "state": "affected", "size": "2.3 cm", "label": "Lump" },
+        { "part": "Left lobe of thyroid gland", "state": "removed" },
+        { "part": "Isthmus of thyroid gland", "state": "removed" },
+        { "part": "Recurrent laryngeal nerve", "side": "left", "state": "risk", "note": "Moves the vocal cord." }
+      ]
+    }
+
+In what follows, a line such as `breast, left, upper outer, 18 mm` is short for `part`, `side`, `at` and `size`.
+
+`read_link` turns a link back into this form, to change something later.
+{{/agent}}
 {{link}}
 ## The link
 
@@ -117,7 +154,7 @@ Give the whole link in one piece, as a link that can be clicked. The part behind
 | `body` | `female` or `male` |
 | `note` | One to three sentences on the whole, such as why the operation is planned |
 | `side` | `left`, `right` or `both`. It may also stand in front of the name: `left kidney`. |
-| `place`{{tool}} (in JSON: `at`){{/tool}} | Where on the structure: `upper`, `lower`, `front`, `back`, `inner`, `outer`, `middle`, or a few together such as `upper outer`; `proximal`, `distal`; `origin` or `insertion` of a muscle; or a named part, such as `posterior horn` of a meniscus |
+| `place`{{tool}} (in JSON: `at`){{/tool}}{{agent}} (called `at`){{/agent}} | Where on the structure: `upper`, `lower`, `front`, `back`, `inner`, `outer`, `middle`, or a few together such as `upper outer`; `proximal`, `distal`; `origin` or `insertion` of a muscle; or a named part, such as `posterior horn` of a meniscus |
 | `size` | How big a finding is, with its unit, such as `14 mm`. It is drawn as a ball of that size, so use it for a tumour, nodule, cyst, stone or aneurysm, not for a whole organ. |
 | `label` | What the finding is called: `Fracture`, `Tumour`, `Tear` |
 | `note` of an item | One plain sentence about it. Everything after the first colon belongs to it, commas and all. |
@@ -134,6 +171,9 @@ All names, one file for each kind: {LISTS}. A name that the body does not know i
 {{tool}}
 `human-body list` shows all names by kind, for example `human-body list lymph`.
 {{/tool}}
+{{agent}}
+`list_names` shows all names of one kind, such as `lymph`.
+{{/agent}}
 
 ## What common operations take out
 

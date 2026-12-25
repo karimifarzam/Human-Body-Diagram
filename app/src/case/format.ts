@@ -105,6 +105,7 @@ export function clean(x: unknown): { value: Case; problems: string[] } {
     if (q.side !== undefined && q.side !== null && !side) problems.push(`"${part}": the side "${text(q.side, 20)}" is not known. Use left, right or both.`)
     const sizes = Array.isArray(q.size) ? q.size : [q.size], read = sizes[0] === undefined || sizes[0] === null ? undefined : sizeOf(sizes[0]), size = read && Number(read.toFixed(2))
     if (sizes.length > 1) problems.push(`"${part}" has more than one size: ${sizes.map((s) => `"${text(s, 40)}"`).join(' and ')}. Give the one of the finding, and the rest in the note.`)
+    if (typeof sizes[0] === 'string' && size && AWAY.test(sizes[0])) problems.push(`"${part}": the size "${text(sizes[0], 40)}" is a distance. Give how big the finding is itself. ${NIPPLE.test(sizes[0]) ? 'A distance from the nipple belongs into "at", such as "10 o\'clock 5 cm from the nipple".' : 'Put the distance in the note.'}`)
     if (q.away) problems.push(`"${part}": "${text(q.away, 60)}" is a distance and not a size. Put it in the note, and say where the finding is in words such as "upper outer".`)
     if (sizes[0] && !size) problems.push(`"${part}": the size "${text(sizes[0], 40)}" could not be read. Write it as "14 mm" or "2.3 cm".`)
     const at = text(q.at ?? q.place ?? q.where, LIMITS.name), note = text(q.note, LIMITS.itemNote), label = text(q.label, LIMITS.label)
@@ -127,6 +128,9 @@ export function clean(x: unknown): { value: Case; problems: string[] } {
 /** `5 cm from the nipple`, or `5 cm FN`: how reports on the breast say how far out something is */
 export const NIPPLE = /(\d+(?:[.,]\d+)?)\s*(mm|cm)\s*(?:from\s+(?:the\s+)?nipple|fn\b)/i
 
+/** Words that make a length a distance, and not the size of something */
+const AWAY = /\b(from|above|below|beyond|away|behind|under|beside|past|to|off|into)\b|\bFN\b/i
+
 /** An item on one line: `Lump = left lobe of thyroid gland, 2.3 cm: seen in March`. What stands behind the
  *  commas is a side, a size or a place on the structure. */
 export function quick(line: string): Record<string, unknown> {
@@ -137,7 +141,7 @@ export function quick(line: string): Record<string, unknown> {
   for (const m of more) {
     if (sideOf(m)) out.side = m
     else if (!/^\D{0,8}\d[\d.\s]*([x×]|by|mm|cm|inch)/i.test(m) || NIPPLE.test(m)) at.push(m)
-    else (/\b(from|above|below|beyond|away|behind|under|beside|past|to|off|into)\b/i.test(m) ? away : sizes).push(m)
+    else (AWAY.test(m) ? away : sizes).push(m)
   }
   if (at.length) out.at = at.join(' ')
   if (sizes.length) out.size = sizes.length > 1 ? sizes : sizes[0]
