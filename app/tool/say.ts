@@ -3,7 +3,7 @@ import { wordFor, type Atlas, type Entity, type Kind, type Sex } from '../src/bo
 import { amount, drained, nodesIn, type Drained } from '../src/case/drain.ts'
 import { STATES, type Case, type Fate } from '../src/case/format.ts'
 import type { Match } from '../src/case/names.ts'
-import { misfit, resolve, type Item, type Snag } from '../src/case/resolve.ts'
+import { leaving, misfit, resolve, taken, type Item, type Snag } from '../src/case/resolve.ts'
 import { otherOf, SEXES, type Bodies, type Body } from './data.ts'
 import { hintFor } from './hints.ts'
 
@@ -20,7 +20,7 @@ const cm = (n: number) => (n < 1 ? `${Math.round(n * 10)} mm` : `${Math.round(n 
 export const nameOf = (i: Item) => `${i.label ? `${i.label}: ` : ''}${i.title}${i.side && !/\b(left|right)\b/i.test(i.title) ? `, ${SIDES[i.side]}` : ''}${i.size ? `, ${cm(i.size)}` : ''}${i.known ? ` (${i.known})` : ''}`
 
 /** `body`: the one it is shown on; `sure` if the case or what it names leaves no choice */
-export interface Told { value: Case; body: Sex; sure: boolean; items: Item[]; snags: Snag[]; drained: Drained | null }
+export interface Told { value: Case; body: Sex; sure: boolean; items: Item[]; leaving: Set<Item>; snags: Snag[]; drained: Drained | null }
 
 /** The body that a case is about, or else the one that has more of what it names. Nothing if they are equal in that. */
 export function bodyFor(value: Case, bodies: Bodies): Sex | undefined {
@@ -31,8 +31,8 @@ export function bodyFor(value: Case, bodies: Bodies): Sex | undefined {
 
 export async function tell(value: Case, bodies: Bodies): Promise<Told> {
   const sex = bodyFor(value, bodies), body = bodies[sex ?? 'male'], { items, snags } = resolve(value, body.names, body.atlas)
-  const out = items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts)
-  return { value, body: body.atlas.sex, sure: sex !== undefined, items, snags, drained: nodesIn(body.atlas, out).length ? drained(body.atlas, await body.ways(), out) : null }
+  const out = taken(items)
+  return { value, body: body.atlas.sex, sure: sex !== undefined, items, leaving: leaving(items, body.atlas), snags, drained: nodesIn(body.atlas, out).length ? drained(body.atlas, await body.ways(), out) : null }
 }
 
 export const sayBody = ({ value, body, sure }: Told) =>
@@ -77,9 +77,9 @@ export const sayAreas = (d: Drained) => d.areas.map((a) => {
 })
 
 /** What the body leaves out once something is removed, and what is named twice */
-export function after(items: Item[]): { gone: string[]; twice: string[] } {
+export function after({ items, leaving }: Told): { gone: string[]; twice: string[] } {
   const whole = (i: Item) => !i.spot && !i.size, bare = (i: Item) => nameOf({ ...i, label: undefined, size: undefined, known: undefined })
-  const gone = items.filter((i) => i.state === 'removed').map((i) => (i.size ? `${i.label ?? 'The finding'} of ${cm(i.size)}. ${bare(i)}: the rest of it stays` : i.spot ? `${bare(i)}, but not the rest of the ${lower(i.entity.title)}` : bare(i)))
+  const gone = [...leaving].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)).map((i) => (i.state !== 'removed' ? `${i.label ?? bare(i)}, along with it` : i.size ? `${i.label ?? 'The finding'} of ${cm(i.size)}. ${bare(i)}: the rest of it stays` : i.spot ? `${bare(i)}, but not the rest of the ${lower(i.entity.title)}` : bare(i)))
   const twice = items.flatMap((i, k) => items.slice(k + 1).filter((j) => whole(i) && whole(j) && i.state !== j.state && i.parts.some((p) => j.parts.includes(p))).map((j) => {
     const [first, last] = STATES.indexOf(i.state) < STATES.indexOf(j.state) ? [i, j] : [j, i]
     return `${bare(first)} is there as "${first.state}" and as "${last.state}". The body draws it as "${first.state}".`
@@ -95,7 +95,7 @@ export function sayCase(told: Told): string {
     own.forEach((i, k) => lines.push(`  ${(k ? '' : FATES[f][value.when]).padEnd(18)}${nameOf(i)}`))
   }
   lines.push('', sayBody(told))
-  const { gone, twice } = after(items)
+  const { gone, twice } = after(told)
   if (gone.length) lines.push('', `Gone in the view "${value.when === 'planned' ? 'Afterwards' : 'Now'}":`, ...gone.map((g) => `  ${g}`))
   if (d) lines.push('', 'What drains through the nodes that are removed, on this body:', ...sayAreas(d).map((a) => `  ${a}`))
   if (twice.length) lines.push('', 'Named twice:', ...twice.map((t) => `  ${t}`))

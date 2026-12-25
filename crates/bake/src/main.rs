@@ -99,6 +99,8 @@ pub struct Part {
     cover: f32,
     over: Vec<(usize, f32)>,
     view: [f32; 3],
+    /// on the first piece of an organ that was cut: cover and view of all of it
+    whole: Option<(f32, [f32; 3])>,
     // tubes
     pub lines: Vec<Vec<flow::Pt>>,
 }
@@ -423,6 +425,7 @@ fn main() {
     lap("skin weights");
     cut::apply(&mut parts);
     pads::folds(&mut parts);
+    pads::lining(&mut parts);
     lap("organs cut");
     if a.iter().any(|x| x == "--shape") {
         shape::dump(out, &parts, &rg);
@@ -1754,7 +1757,7 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
     // Organs in him and in her, and whose each triangle is. The omentum is folded away for what lies under it.
     let organs = [None, her].map(|w| {
         let (mut t, mut whose) = (vec![], vec![]);
-        for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.sys == sys("organ") && !matches!(p.mat, mat::FASCIA | mat::FAT) && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
+        for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.sys == sys("organ") && p.name != "Greater omentum" && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
             for c in p.lod[2].chunks(3) {
                 let q = [c[0], c[1], c[2]].map(|i| w.map_or(p.pos[i as usize], |w| w.place(p, i)));
                 t.push(q.map(|v| v.into()));
@@ -1772,6 +1775,41 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
         (Bvh::new(t), whose)
     });
     let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
+    let some = |p: &Part, n: usize| (0..p.pos.len()).step_by((p.pos.len() / n).max(1)).map(|i| (p.pos[i], p.nrm[i])).collect::<Vec<(Vec3, Vec3)>>();
+    // From where most of some points on a part are in view, and how much of them other organs hide even from there
+    let look = |p: &Part, pts: &[(Vec3, Vec3)]| {
+        let mut best = (f32::MIN, 0.0, Vec3::Z);
+        let mut buf = vec![];
+        let bones = if p.sex == woman::HERS { her_bones.unwrap() } else { bones };
+        let (round, whose) = &organs[(p.sex == woman::HERS) as usize];
+        let organ = p.sys == sys("organ");
+        let aside = pts.iter().map(|x| x.0.x).sum::<f32>() / pts.len() as f32;
+        for a in 0..32 {
+            for el in [-8f32, 8.0, 24.0] {
+                let (a, el) = (a as f32 / 32.0 * std::f32::consts::TAU, el.to_radians());
+                let d = Vec3::new(a.sin() * el.cos(), el.sin(), a.cos() * el.cos());
+                let (mut s, mut hidden) = (0.0, 0.0);
+                for (q, nn) in pts {
+                    let c = nn.dot(d);
+                    if c > 0.0 && !bones.occluded((*q + *nn * 0.002).into(), d.into(), 0.4) {
+                        s += c;
+                        if organ {
+                            round.crossings((*q + *nn * 0.0008).into(), d.into(), 0.4, &mut buf);
+                            hidden += if buf.iter().any(|&t| names[whose[t as usize]] != p.name) { c } else { 0.0 };
+                        }
+                    }
+                }
+                // Prefer calm, near-frontal or near-dorsal angles when it costs little. An open belly is looked
+                // into from the front, and what lies to one side from that side.
+                let turn = if organ { 0.3 * a.cos() + 0.15 * a.sin() * (aside * 50.0).clamp(-1.0, 1.0) } else { 0.06 * a.cos().abs() };
+                let clear = (s - 0.8 * hidden) * (1.0 + turn - 0.05 * (el.to_degrees() - 8.0).abs() / 16.0);
+                if clear > best.0 {
+                    best = (clear, hidden / s.max(1e-6), d);
+                }
+            }
+        }
+        (best.1, best.2.to_array())
+    };
     let res: Vec<(f32, Vec<(usize, f32)>, [f32; 3])> = parts
         .par_iter()
         .enumerate()
@@ -1779,8 +1817,7 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
             if p.pos.is_empty() {
                 return (0.0, vec![], [0.0, 0.0, 1.0]);
             }
-            let step = (p.pos.len() / 400).max(1);
-            let pts: Vec<(Vec3, Vec3)> = (0..p.pos.len()).step_by(step).map(|i| (p.pos[i], p.nrm[i])).collect();
+            let pts = some(p, 400);
             let mut hits: BTreeMap<usize, f32> = BTreeMap::new();
             let mut n = 0f32;
             let mut buf = vec![];
@@ -1803,42 +1840,23 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
             }
             let mut over: Vec<(usize, f32)> = hits.into_iter().map(|(o, c)| (o, c / n.max(1.0))).filter(|x| x.1 > 0.08).collect();
             over.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let mut cover = over.iter().map(|x| x.1).sum();
-            let mut best = (f32::MIN, Vec3::Z);
-            let bones = if p.sex == woman::HERS { her_bones.unwrap() } else { bones };
-            let (round, whose) = &organs[(p.sex == woman::HERS) as usize];
-            let organ = p.sys == sys("organ");
-            let aside = pts.iter().map(|x| x.0.x).sum::<f32>() / pts.len() as f32;
-            for a in 0..32 {
-                for el in [-8f32, 8.0, 24.0] {
-                    let (a, el) = (a as f32 / 32.0 * std::f32::consts::TAU, el.to_radians());
-                    let d = Vec3::new(a.sin() * el.cos(), el.sin(), a.cos() * el.cos());
-                    let (mut s, mut hidden) = (0.0, 0.0);
-                    for (q, nn) in &pts {
-                        let c = nn.dot(d);
-                        if c > 0.0 && !bones.occluded((*q + *nn * 0.002).into(), d.into(), 0.4) {
-                            s += c;
-                            if organ {
-                                round.crossings((*q + *nn * 0.0008).into(), d.into(), 0.4, &mut buf);
-                                hidden += if buf.iter().any(|&t| names[whose[t as usize]] != p.name) { c } else { 0.0 };
-                            }
-                        }
-                    }
-                    // Prefer calm, near-frontal or near-dorsal angles when it costs little. An open belly is looked
-                    // into from the front, and what lies to one side from that side.
-                    let turn = if organ { 0.3 * a.cos() + 0.15 * a.sin() * (aside * 50.0).clamp(-1.0, 1.0) } else { 0.06 * a.cos().abs() };
-                    let clear = (s - 0.8 * hidden) * (1.0 + turn - 0.05 * (el.to_degrees() - 8.0).abs() / 16.0);
-                    if clear > best.0 {
-                        best = (clear, d);
-                        cover = if organ { hidden / s.max(1e-6) } else { cover };
-                    }
-                }
-            }
-            (cover, over.into_iter().take(8).collect(), best.1.to_array())
+            let (hidden, view) = look(p, &pts);
+            let cover = if p.sys == sys("organ") { hidden } else { over.iter().map(|x| x.1).sum() };
+            (cover, over.into_iter().take(8).collect(), view)
         })
         .collect();
+    // An organ that was cut is looked at as a whole as well. Its first piece keeps that view.
+    let mut cut: BTreeMap<(&str, u8), Vec<usize>> = BTreeMap::new();
+    for (i, p) in parts.iter().enumerate().filter(|(_, p)| !p.piece.is_empty() && p.side != "r" && !p.pos.is_empty()) {
+        cut.entry((&p.name, p.sex)).or_default().push(i);
+    }
+    let cut: Vec<Vec<usize>> = cut.into_values().filter(|x| x.len() > 1).collect();
+    let whole: Vec<_> = cut.par_iter().map(|c| look(&parts[c[0]], &c.iter().flat_map(|&i| some(&parts[i], 800 / c.len())).collect::<Vec<_>>())).collect();
     for (p, r) in parts.iter_mut().zip(res) {
         (p.cover, p.over, p.view) = r;
+    }
+    for (c, w) in cut.iter().zip(whole) {
+        parts[c[0]].whole = Some(w);
     }
 }
 
@@ -2085,6 +2103,9 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
             }
             if p.cover > 0.0 {
                 o["k"] = json!(r3(p.cover));
+            }
+            if let Some((cover, view)) = p.whole {
+                o["a"] = json!([r3(cover), view.map(r3)]);
             }
             if !p.over.is_empty() {
                 o["o"] = json!(p.over.iter().map(|x| json!([x.0, r3(x.1)])).collect::<Vec<_>>());

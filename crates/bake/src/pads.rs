@@ -216,6 +216,46 @@ pub fn folds(parts: &mut [Part]) {
     }
 }
 
+/// The lining of the chest lies on the lungs like a film. In the source the two cross over and over, so it is led
+/// along just outside of them.
+pub fn lining(parts: &mut [Part]) {
+    const OFF: f32 = 0.0008;
+    const FAR: f32 = 0.004;
+    let lungs: Vec<usize> = (0..parts.len()).filter(|&i| parts[i].mat == mat::LUNG && !parts[i].tri.is_empty()).collect();
+    let lung = Bvh::new(lungs.iter().flat_map(|&i| parts[i].tri.iter().map(|t| t.map(|v| parts[i].pos[v as usize].into())).collect::<Vec<_>>()).collect());
+    // Where one lobe faces the next, the film passes over the gap
+    let spots: Vec<(Vec3, Vec3)> = lungs.iter().flat_map(|&i| parts[i].pos.iter().copied().zip(parts[i].nrm.iter().copied())).filter(|(q, n)| !lung.occluded((*q + *n * 0.0004).into(), (*n).into(), 0.012)).collect();
+    let Some(p) = parts.iter_mut().find(|p| p.name == "Pleura") else { return };
+    let adj = geom::Adj::new(p.pos.len(), &p.tri);
+    let old = p.pos.clone();
+    for round in 0..6 {
+        // How far each corner has to go: past the lung along its own line, and past each corner of the lung near it
+        let mut need: Vec<f32> = p.pos.par_iter().zip(&p.nrm).map(|(q, n)| lung.nearest((*q + *n * FAR).into(), (-*n).into(), FAR + OFF).map_or(0.0, |h| FAR - h.t + OFF)).collect();
+        let film = Bvh::new(p.tri.iter().map(|t| t.map(|v| p.pos[v as usize].into())).collect());
+        let more: Vec<(u32, f32)> = spots.par_iter().filter_map(|(q, n)| film.nearest((*q + *n * OFF).into(), (-*n).into(), 0.003).map(|h| (h.tri, h.t))).collect();
+        for (t, by) in more {
+            for v in p.tri[t as usize] {
+                need[v as usize] = need[v as usize].max(by);
+            }
+        }
+        let worst = need.iter().fold(0f32, |a, b| a.max(*b));
+        if round == 0 || round == 5 {
+            println!("  Pleura: {} of {} corners not clear of the lungs, by up to {:.1} mm", need.iter().filter(|x| **x > 0.0001).count(), need.len(), worst * 1000.0);
+        }
+        let mut by = need.clone();
+        for _ in 0..12 {
+            by = (0..by.len()).into_par_iter().map(|i| (adj.of(i).iter().map(|&j| by[j as usize]).sum::<f32>() / adj.of(i).len().max(1) as f32).max(need[i])).collect();
+        }
+        for ((q, n), d) in p.pos.iter_mut().zip(&p.nrm).zip(&by) {
+            *q += *n * *d;
+        }
+        p.nrm = geom::normals(&p.pos, &p.tri);
+    }
+    let mut by: Vec<f32> = old.iter().zip(&p.pos).map(|(a, b)| a.distance(*b) * 1000.0).collect();
+    by.sort_by(f32::total_cmp);
+    println!("  Pleura: moved by {:.1} mm, at most {:.1}", by[by.len() / 2], by[by.len() - 1]);
+}
+
 pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, rg: &rig::Rig) {
     let mut made: Vec<Part> = vec![];
     // ---- Pads of fat between muscles and bones ----

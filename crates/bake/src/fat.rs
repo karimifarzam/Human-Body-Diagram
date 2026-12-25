@@ -195,6 +195,30 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
                 }
             }
         }
+        // but not so far that a triangle turns over
+        for round in 0..6 {
+            let flat = |q: [Vec3; 3]| (q[1] - q[0]).cross(q[2] - q[0]);
+            let turned: HashSet<u32> = cover
+                .tri
+                .iter()
+                .filter(|t| t.iter().any(|v| to.contains_key(v)))
+                .filter(|t| {
+                    let (old, new) = (flat(t.map(|v| top[v as usize])), flat(t.map(|v| to.get(&v).copied().unwrap_or(top[v as usize]))));
+                    old.dot(new) < 0.15 * old.length_squared()
+                })
+                .flatten()
+                .copied()
+                .filter(|v| to.contains_key(v))
+                .collect();
+            for v in turned {
+                if round < 5 {
+                    let q = to.get_mut(&v).unwrap();
+                    *q = q.lerp(top[v as usize], 0.5);
+                } else {
+                    to.remove(&v);
+                }
+            }
+        }
         let most = to.iter().map(|(&v, p)| p.distance(top[v as usize])).fold(0.0, f32::max);
         to.iter().for_each(|(&v, p)| top[v as usize] = *p);
         let own = PIECES.iter().position(|p| p.name == "Adipose tissue of breast").unwrap();
@@ -208,6 +232,8 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
         }
         println!("  fat: the breast takes {more} triangles more, {} corners moved onto its outline by up to {:.1} mm", to.len(), most * 1e3);
     }
+    let crumbs = tidy(&cover.tri, &mut piece);
+    println!("  fat: {crumbs} triangles stood apart from their region, or out of its border");
     let kept: Vec<[u32; 3]> = cover.tri.iter().zip(&use_tri).filter(|x| *x.1).map(|x| *x.0).collect();
     let nrm = {
         let mut m = geom::normals(&top, &kept);
@@ -306,6 +332,60 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
     Fat { skin: shell, top: Bvh::new(kept.iter().map(|t| t.map(|i| top[i as usize].into())).collect()), high, rim }
 }
 
+/// Crumbs of a region that hang on the rest of it by a corner at most, and teeth along its border, go to the
+/// region they lie in
+fn tidy(tri: &[[u32; 3]], piece: &mut [Option<usize>]) -> usize {
+    let edge = |t: usize, k: usize| (tri[t][k], tri[t][(k + 1) % 3]);
+    let at: HashMap<(u32, u32), usize> = (0..tri.len()).flat_map(|t| (0..3).map(move |k| (t, k))).map(|(t, k)| (edge(t, k), t)).collect();
+    let next = |t: usize| (0..3).filter_map(|k| at.get(&(edge(t, k).1, edge(t, k).0)).copied()).collect::<Vec<_>>();
+    let mut seen = vec![false; tri.len()];
+    let mut lumps: Vec<Vec<usize>> = vec![];
+    for t in 0..tri.len() {
+        if seen[t] || piece[t].is_none() {
+            continue;
+        }
+        seen[t] = true;
+        let mut lump = vec![t];
+        let mut k = 0;
+        while k < lump.len() {
+            for o in next(lump[k]) {
+                if !seen[o] && piece[o] == piece[t] {
+                    seen[o] = true;
+                    lump.push(o);
+                }
+            }
+            k += 1;
+        }
+        lumps.push(lump);
+    }
+    let mut moved = 0;
+    let crumbs: Vec<&Vec<usize>> = lumps.iter().filter(|l| l.len() < 60 && lumps.iter().any(|o| o.len() > l.len() && piece[o[0]] == piece[l[0]])).collect();
+    for lump in crumbs {
+        let mut round: std::collections::BTreeMap<usize, usize> = Default::default();
+        lump.iter().flat_map(|&t| next(t)).filter_map(|o| piece[o].filter(|k| Some(*k) != piece[lump[0]])).for_each(|k| *round.entry(k).or_default() += 1);
+        if let Some((&k, _)) = round.iter().max_by_key(|x| x.1) {
+            lump.iter().for_each(|&t| piece[t] = Some(k));
+            moved += lump.len();
+        }
+    }
+    // Teeth: triangles with one neighbour at most in their own region, and two in another
+    for _ in 0..12 {
+        let teeth: Vec<(usize, usize)> = (0..tri.len())
+            .filter_map(|t| {
+                let own = piece[t]?;
+                let round: Vec<usize> = next(t).iter().filter_map(|&o| piece[o]).collect();
+                round.iter().copied().find(|&k| k != own && round.iter().filter(|&&x| x == k).count() > 1).map(|k| (t, k))
+            })
+            .collect();
+        moved += teeth.len();
+        if teeth.is_empty() {
+            break;
+        }
+        teeth.into_iter().for_each(|(t, k)| piece[t] = Some(k));
+    }
+    moved
+}
+
 /// Penis and scrotum have no fat under their skin. A sheet of fibres and smooth muscle takes its place.
 fn dartos(cover: &Cover, tri: &[[u32; 3]], edge: &HashSet<u32>, top: &[Vec3]) -> Part {
     let far = geom::dijkstra(&cover.pos, &cover.adj, &tri.iter().flatten().filter(|v| edge.contains(v)).copied().collect::<Vec<_>>());
@@ -348,9 +428,19 @@ fn membrane(parts: &[Part], cover: &Cover, used: &[bool], top: &[Vec3], foot: &[
         let p = &parts.iter().find(|p| p.name == "Umbilicus").unwrap().pos;
         p.iter().map(|p| p.y).sum::<f32>() / p.len() as f32
     };
-    let low = |t: &[u32; 3]| t.iter().all(|&v| cover.pos[v as usize].y < navel + 0.012);
-    let tri: Vec<[u32; 3]> = (0..cover.tri.len()).filter(|&t| used[t] && of[cover.from[t] as usize] && low(&cover.tri[t])).map(|t| cover.tri[t]).collect();
-    let end: Vec<u32> = rim(&tri).into_iter().flat_map(|e| [e.0, e.1]).filter(|&v| cover.pos[v as usize].x > 0.001).collect();
+    // Its outline is a smooth line across the triangles, where this passes one half
+    let mut on = vec![(0f32, 0f32); cover.pos.len()];
+    for (t, tri) in cover.tri.iter().enumerate() {
+        for &v in tri {
+            let o = &mut on[v as usize];
+            *o = (o.0 + (used[t] && of[cover.from[t] as usize]) as u8 as f32, o.1 + 1.0);
+        }
+    }
+    let mut on: Vec<f32> = on.into_iter().map(|(a, b)| a / b.max(1.0)).collect();
+    geom::smooth(&mut on, &cover.adj, 14);
+    let on: Vec<f32> = on.iter().zip(&cover.pos).map(|(o, p)| o.min(0.5 + (navel + 0.012 - p.y) / 0.02) - 0.5).collect();
+    let tri: Vec<[u32; 3]> = (0..cover.tri.len()).filter(|&t| used[t]).map(|t| cover.tri[t]).filter(|t| t.iter().any(|&v| on[v as usize] > 0.0)).collect();
+    let end: Vec<u32> = tri.iter().flatten().copied().filter(|&v| on[v as usize] <= 0.0).chain(rim(&tri).into_iter().flat_map(|e| [e.0, e.1]).filter(|&v| cover.pos[v as usize].x > 0.001)).collect();
     let far = geom::dijkstra(&cover.pos, &cover.adj, &end);
     let mut p = Part {
         name: "Membranous layer of subcutaneous tissue of abdomen".into(),
@@ -361,28 +451,40 @@ fn membrane(parts: &[Part], cover: &Cover, used: &[bool], top: &[Vec3], foot: &[
         mirrored: true,
         ..Default::default()
     };
-    let mut to: HashMap<u32, u32> = HashMap::new();
+    // A corner of the mesh, or the place on the edge between two of them where the outline crosses it
+    let mut to: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut corner = |p: &mut Part, a: u32, b: u32| {
+        *to.entry((a.min(b), a.max(b))).or_insert_with(|| {
+            let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+            let k = if a == b { 0.0 } else { on[a] / (on[a] - on[b]) };
+            let (low, high) = (foot[a].lerp(foot[b], k), top[a].lerp(top[b], k));
+            let up = if a == b { step(0.0, 0.035, far[a]) } else { 0.0 };
+            let mut q = low.lerp(high, (0.44 * up).max((0.00035 / low.distance(high).max(1e-5)).min(0.5)));
+            // Both halves meet over the groove in the middle
+            if top[a].x == 0.0 && top[b].x == 0.0 {
+                q.x = 0.0;
+            }
+            p.pos.push(q);
+            // round the body, and down it
+            p.uv.push(Vec2::new(4.0 + q.x.atan2(q.z + 0.03) * 0.13 / 0.045, (navel + 0.02 - q.y) / 0.18));
+            p.dense.push(0.30 + 0.32 * up);
+            p.mask.push(0.0);
+            p.skin.push(crate::flow::blend(&cover.skin[a], &cover.skin[b], k));
+            p.pos.len() as u32 - 1
+        })
+    };
     for t in &tri {
-        let q = t.map(|v| {
-            *to.entry(v).or_insert_with(|| {
-                let v = v as usize;
-                let on = step(0.0, 0.035, far[v]);
-                let (a, b) = (foot[v], top[v]);
-                let mut q = a.lerp(b, (0.44 * on).max((0.00035 / a.distance(b).max(1e-5)).min(0.5)));
-                // Both halves meet over the groove in the middle
-                if b.x == 0.0 {
-                    q.x = 0.0;
-                }
-                p.pos.push(q);
-                // round the body, and down it
-                p.uv.push(Vec2::new(4.0 + q.x.atan2(q.z + 0.03) * 0.13 / 0.045, (navel + 0.02 - q.y) / 0.18));
-                p.dense.push(0.30 + 0.32 * on);
-                p.mask.push(0.0);
-                p.skin.push(cover.skin[v]);
-                p.pos.len() as u32 - 1
-            })
-        });
-        p.tri.push(q);
+        let mut ring: Vec<u32> = vec![];
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            if on[a as usize] > 0.0 {
+                ring.push(corner(&mut p, a, a));
+            }
+            if (on[a as usize] > 0.0) != (on[b as usize] > 0.0) {
+                ring.push(corner(&mut p, a, b));
+            }
+        }
+        p.tri.extend((2..ring.len()).map(|k| [ring[0], ring[k - 1], ring[k]]));
     }
     p.nrm = geom::normals(&p.pos, &p.tri);
     p.nrm.iter_mut().zip(&p.pos).filter(|x| x.1.x == 0.0).for_each(|(n, _)| *n = Vec3::new(0.0, n.y, n.z).normalize_or(Vec3::Z));

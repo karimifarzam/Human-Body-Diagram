@@ -11,6 +11,7 @@ const LEAST = 21
 export default function Callouts({ few }: { few: boolean }) {
   const report = use((s) => s.report)
   const mode = use((s) => s.mode)
+  const after = use((s) => s.after)
   const finding = use((s) => s.finding)
   const selected = use((s) => s.selected)
   const labels = use((s) => s.labels)
@@ -33,10 +34,12 @@ export default function Callouts({ few }: { few: boolean }) {
     const place = () => {
       cancelAnimationFrame(raf)
       raf = 0
-      const p = stage.project(items.flatMap((i) => scene.anchor(i)))
+      const at = items.map((i) => scene.anchor(i))
+      // What is there twice has its line on one side, and yet no name should lie on the other
+      const p = stage.project([...at, ...at.filter((_, k) => items[k].side === 'both').map(([x, y, z]) => [-x, y, z])].flat())
       const free = stage.free(), far = few ? 40 : 96
       const xs = items.map((_, k) => p[k * 3]), ys = items.map((_, k) => p[k * 3 + 1])
-      const lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2, wide = [...p].filter((_, k) => k % 3 === 0), lo = Math.min(...wide), hi = Math.max(...wide)
       // Once on a side, a name stays there until it clearly belongs on the other
       items.forEach((_, k) => {
         const s = now[k].side
@@ -83,7 +86,7 @@ export default function Callouts({ few }: { few: boolean }) {
   return (
     <div className="callouts" aria-hidden="true">
       <svg ref={lines}>{items.map((i) => <g key={i.n} data-on={i.n === finding || undefined} style={{ '--tone': i.state === 'landmark' ? 'var(--t2)' : `var(--${i.state})` } as React.CSSProperties}><path /><circle r="3.5" /></g>)}</svg>
-      <div ref={box}>{items.map((i) => <button key={i.n} tabIndex={-1} data-on={i.n === finding || undefined} onClick={() => point(i.n === finding ? null : i.n)}>{i.label ?? i.title}</button>)}</div>
+      <div ref={box}>{items.map((i) => <button key={i.n} tabIndex={-1} data-on={i.n === finding || undefined} data-gone={(after && report.leaving.has(i)) || undefined} onClick={() => point(i.n === finding ? null : i.n)}>{i.label ?? i.title}</button>)}</div>
     </div>
   )
 }

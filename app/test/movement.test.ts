@@ -42,7 +42,8 @@ test('the heart keeps to physiology', () => {
     const peak = steps.concat(steps.map((t) => t + 1 / 96)).reduce((a, t) => (ecg(t, bpm) > ecg(a, bpm) ? t : a), 0)
     assert.ok(Math.abs(peak - p[1].from) < 0.08, `spike at ${peak}, ventricles from ${p[1].from}`)
   }
-  assert.ok(litresPerMinute(68) > 4 && litresPerMinute(68) < 6)
-  assert.ok(litresPerMinute(160) > 13 && litresPerMinute(160) < 22)
-  assert.ok(strokeVolume(68) > 60 && strokeVolume(68) < 90)
+  assert.ok(litresPerMinute(68, 'male') > 4 && litresPerMinute(68, 'male') < 6)
+  assert.ok(litresPerMinute(160, 'male') > 13 && litresPerMinute(160, 'male') < 22)
+  assert.ok(strokeVolume(68, 'male') > 60 && strokeVolume(68, 'male') < 90)
+  assert.ok(strokeVolume(68, 'female') > 48 && litresPerMinute(68, 'female') > 3.5 && litresPerMinute(160, 'female') > 10)
 })

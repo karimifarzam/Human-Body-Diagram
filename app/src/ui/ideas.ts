@@ -126,7 +126,7 @@ export const IDEAS: Record<System, { title: string; say: string; hers?: string; 
     hers: 'Womb, tubes, ovaries and vagina lie between the bladder and the rectum.',
     list: [
       ['Liver', 'The largest gland, under the right ribs'],
-      ['Stomach', 'Mixes a meal for two to four hours'],
+      ['Stomach', 'Mixes a meal for two to five hours'],
       ['Pancreas', 'Behind the stomach; makes insulin'],
       ['Kidney', 'Filters all your blood many times a day'],
       ['Suprarenal gland', 'A cap on the kidney that makes adrenaline'],

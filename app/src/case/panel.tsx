@@ -66,7 +66,7 @@ export function ReportDetails() {
         return own.length > 0 && (
           <section key={f} className="fate">
             <h2>{FATES[f][r.case.when]}</h2>
-            <ul>{own.map((i) => <Finding key={i.n} i={i} gone={f === 'removed' && after} />)}</ul>
+            <ul>{own.map((i) => <Finding key={i.n} i={i} gone={after && r.leaving.has(i)} />)}</ul>
           </section>
         )
       })}

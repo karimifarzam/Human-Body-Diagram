@@ -24,7 +24,7 @@ FIGURES = {
     "joint": ["show=joint", "ghost=bone"],
     "vessel": ["show=artery,vein,heart"],
     "nerve": ["show=nerve,brain"],
-    "organ": ["show=organ,heart", "ghost=bone"],
+    "organ": ["show=organ,heart", "hide=Pleura", "ghost=bone"],
     "lymph": ["show=lymph", "ghost=bone"],
 }
 

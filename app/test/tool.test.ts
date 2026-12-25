@@ -85,6 +85,12 @@ test('the side of a nerve root counts, and shows', () => {
 test('show tells what is gone afterwards, and what is named twice', () => {
   const { out } = run(['show', '--removed', 'breast, left, upper outer, 18 mm', '--removed', 'axillary level I nodes, left', '--landmark', 'axillary level I nodes, left', '--removed', 'right kidney, upper'])
   assert.match(out, /Gone in the view "Afterwards":\n  The finding of 1\.8 cm\. Breast, upper outer, left: the rest of it stays\n  Axillary level I nodes, left\n  Kidney, upper, right, but not the rest of the kidney\n/)
+  // A lump goes with the organ that it lies in, even if the report only names the organ as a whole, and stays in one that stays
+  const lump = (...rest: string[]) => run(['show', '--affected', 'Lump = left lobe of thyroid gland, 2.3 cm', ...rest]).out
+  assert.match(lump('--removed', 'left lobe of thyroid gland'), /Afterwards":\n  Left lobe of thyroid gland\n  Lump, along with it\n/)
+  assert.match(lump('--removed', 'thyroid gland'), /Lump, along with it\n/)
+  assert.doesNotMatch(lump('--removed', 'right lobe of thyroid gland'), /along with it/)
+  assert.match(run(['show', '--affected', 'Tumour = breast, left, upper outer, 12 mm', '--removed', 'breast, left, upper outer, 3 cm']).out, /Tumour, along with it/)
   assert.match(out, /Named twice:\n  Axillary level I nodes, left is there as "removed" and as "landmark"/)
   assert.match(out, /Skin of the chest and upper back: all of it\n  Breast: most of it/)
 })

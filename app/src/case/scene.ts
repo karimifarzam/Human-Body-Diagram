@@ -6,7 +6,7 @@ import type { Director, Guest } from '../director.ts'
 import { get } from '../store.ts'
 import type { Drained } from './drain.ts'
 import { STATES, type Case, type Fate } from './format.ts'
-import { middle, patches, type Item } from './resolve.ts'
+import { middle, patches, seats, type Item } from './resolve.ts'
 
 type Vec = [number, number, number]
 
@@ -16,6 +16,8 @@ export interface Report {
   /** the body that its items belong to */
   body: Sex
   items: Item[]
+  /** those of them that are not there afterwards */
+  leaving: Set<Item>
   /** what it names and the body does not have */
   missing: string[]
   /** what runs through the nodes that are removed */
@@ -86,10 +88,10 @@ export class ReportScene implements Guest {
       const flesh = new Set(atlas.flesh(parts))
       parts.forEach((p) => flesh.has(p) || this.veil.add(p))
     }
-    for (const item of report.items) if (item.size && this.beads.length < 8) {
-      for (const parts of item.side === 'both' ? [item.parts.filter((p) => atlas.sideOf[p] !== 2), item.parts.filter((p) => atlas.sideOf[p] === 2)] : [item.parts]) {
-        if (!parts.length || this.beads.length > 7) continue
-        const { part, at } = middle(atlas, { ...item, parts }), r = item.size / 200
+    for (const item of report.items) if (item.size) {
+      for (const { parts, part, at } of seats(atlas, item)) {
+        if (this.beads.length > 7) break
+        const r = item.size / 200
         let [x, y, z, inside] = body.seat(part, ...at, r)
         const [yaw, pitch] = atlas.view(item.entity, atlas.sideOf[part] === 2 ? 'r' : 'l'), b = atlas.box(part)
         const out: Vec = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]
@@ -142,7 +144,7 @@ export class ReportScene implements Guest {
     return get().mode === 'explore'
   }
 
-  private gone = (i: Item) => i.state === 'removed' && get().after
+  private gone = (i: Item) => get().after && this.report.leaving.has(i)
 
   /** Colours, spots and balls. Call when before turns to after, or the view changes. */
   colours() {
@@ -161,7 +163,7 @@ export class ReportScene implements Guest {
     }
     if (after) this.report.drained?.parts.forEach((p) => tint(p, COLOUR.affected))
     for (const [p, i] of this.of) if (i.state !== 'landmark' && !i.spot && !i.size) tint(p, COLOUR[i.state])
-    const marks = this.report.items.flatMap((i) => (i.state === 'landmark' || i.size || !i.spot ? [] : patches(atlas, i).map((m) => [...m.at, m.r, ...m.dir, m.part, ...rgb(this.gone(i) ? GONE : COLOUR[i.state as keyof typeof COLOUR]), 0.0015])))
+    const marks = this.report.items.flatMap((i) => (i.state === 'landmark' || i.size || !i.spot || (i.state !== 'removed' && this.gone(i)) ? [] : patches(atlas, i).map((m) => [...m.at, m.r, ...m.dir, m.part, ...rgb(this.gone(i) ? GONE : COLOUR[i.state as keyof typeof COLOUR]), 0.0015])))
     // Whatever is removed is drawn last, over the rest
     body.marks(Float32Array.from(marks.reverse().flat()))
     body.beads(Float32Array.from(this.beads.filter((b) => !this.gone(b.item)).flatMap((b) => {

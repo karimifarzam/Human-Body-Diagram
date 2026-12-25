@@ -17,6 +17,8 @@ interface RawPart {
   r?: unknown
   v?: [number, number, number]
   k?: number
+  /** on the first piece of an organ that was cut: `k` and `v` of all of it together */
+  a?: [number, [number, number, number]]
   o?: [number, number][]
   b?: string
   p?: string
@@ -416,8 +418,16 @@ export class Atlas {
     return [...share].sort((a, b) => b[1] - a[1]).map(([w]) => this.entities[w])
   }
 
+  /** Cover and view of an organ that was cut in pieces, when all of it is meant */
+  private whole(e: Entity) {
+    const [first] = e.left
+    return e.left.length > 1 && e.left.every((i) => this.raw(i).n === this.raw(first).n) ? this.raw(e.left.find((i) => this.raw(i).a) ?? first).a : undefined
+  }
+
   /** 0 in full view, 1 completely hidden by what lies over it */
   cover(e: Entity): number {
+    const whole = this.whole(e)
+    if (whole) return whole[0]
     let a = 0, b = 0
     for (const i of e.left) {
       const w = Math.hypot(...this.raw(i).h) ** 2
@@ -429,8 +439,9 @@ export class Atlas {
 
   /** Direction from which an entity is seen best: yaw and pitch in radians */
   view(e: Entity, side: Side | 'both'): [number, number] {
-    let [x, y, z] = [0, 0, 0]
-    for (const i of e.left) {
+    const whole = this.whole(e)
+    let [x, y, z] = whole ? whole[1] : [0, 0, 0]
+    if (!whole) for (const i of e.left) {
       const v = this.raw(i).v
       if (!v) continue
       const w = Math.hypot(...this.raw(i).h)

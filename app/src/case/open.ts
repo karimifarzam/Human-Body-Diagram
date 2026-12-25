@@ -7,7 +7,7 @@ import { bringTexts, texts } from '../texts.ts'
 import { drained } from './drain.ts'
 import { plain, read, type Case } from './format.ts'
 import { Names } from './names.ts'
-import { misfit, resolve } from './resolve.ts'
+import { leaving, misfit, resolve, taken } from './resolve.ts'
 import { around, ReportScene, type Report } from './scene.ts'
 
 let scene: ReportScene | null = null
@@ -37,8 +37,8 @@ function where(d: Director, value: Case) {
 
 /** With what the removal of nodes does to the parts that drain through them. The body has to be on show for that. */
 function reportOf(d: Director, value: Case, found: ReturnType<typeof find>, link: string): Report {
-  const out = found.items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts), { atlas, ways } = d.stage
-  return { case: value, ...found, link, drained: ways && out.length ? drained(atlas, ways, out) : null }
+  const out = taken(found.items), { atlas, ways } = d.stage
+  return { case: value, ...found, link, leaving: leaving(found.items, atlas), drained: ways && out.length ? drained(atlas, ways, out) : null }
 }
 
 /** `hash`: the part of an address after the # */

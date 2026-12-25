@@ -28,6 +28,8 @@ export const WRAPS: System[] = ['skin', 'fat', 'fascia']
 const FILM = /aponeurosis|retinaculum|ligament/i
 /** The apron of fat over the bowel, which is folded away once something is picked */
 const APRON = 'Greater omentum'
+/** The film around both lungs, drawn only when it is the thing to look at */
+const LINING = 'Pleura'
 
 /** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain,
  *  and the spleen and thymus with the organs as well as with the lymph. The cartilage of the ear and what lets the
@@ -84,7 +86,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       out[at] = 1
       continue
     }
-    if (!sys || atlas.raw(i).n === 'Motor branch' || (picked && atlas.raw(i).n === APRON)) continue
+    if (!sys || atlas.raw(i).n === 'Motor branch' || atlas.raw(i).n === LINING || (picked && atlas.raw(i).n === APRON)) continue
     const muscle = sys === 'muscle' || sys === 'deep'
     let on = solid.has(sys) || (solid.has('strand') && atlas.raw(i).t === 1)
     if (muscle && (atlas.layer[i] < s.peel || atlas.layers - 1 - atlas.layer[i] >= s.reveal)) on = false

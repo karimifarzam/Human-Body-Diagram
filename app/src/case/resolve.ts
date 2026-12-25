@@ -68,6 +68,17 @@ export function resolve(c: Case, names: Names, atlas: Atlas): { items: Item[]; s
   return { items, snags }
 }
 
+/** The parts that are taken out whole */
+export const taken = (items: Item[]) => items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts)
+
+/** What is not there afterwards: all that is removed, and what lies within it, such as the lump in a thyroid lobe */
+export function leaving(items: Item[], atlas: Atlas): Set<Item> {
+  const out = new Set(taken(items)), cuts = items.filter((i) => i.state === 'removed')
+  const within = (i: Item, c: Item) => JSON.stringify(i.spot) === JSON.stringify(c.spot) && (i.size ?? Infinity) <= (c.size ?? Infinity) && i.parts.every((p) => c.parts.includes(p))
+  const on = (i: Item) => (i.size ? seats(atlas, i).map((s) => s.part) : i.parts)
+  return new Set(items.filter((i) => i.state === 'removed' || (i.state !== 'repaired' && (on(i).every((p) => out.has(p)) || cuts.some((c) => within(i, c))))))
+}
+
 /** How badly a body suits a report: by the names it does not have, then by those it only has for something else.
  *  Breast is a word for a region of the man's skin, and a structure in the woman. */
 export const misfit = ({ items, snags }: { items: Item[]; snags: Snag[] }) => snags.filter((s) => s.kind === 'unknown').length * 100 + items.filter((i) => i.known).length
@@ -143,6 +154,10 @@ export function patches(atlas: Atlas, { parts, spot }: Pick<Item, 'parts' | 'spo
     return [{ part, at: [0, 1, 2].map((i) => c[i] + h[i] * n[i] * t) as Vec, r: 0, dir: unit([0, 1, 2].map((i) => n[i] / Math.max(h[i], 1e-4)) as Vec) }]
   })
 }
+
+/** Where a finding sits, once for each side it is on */
+export const seats = (atlas: Atlas, i: Item) => (i.side === 'both' ? [i.parts.filter((p) => atlas.sideOf[p] !== 2), i.parts.filter((p) => atlas.sideOf[p] === 2)] : [i.parts])
+  .filter((parts) => parts.length).map((parts) => ({ parts, ...middle(atlas, { ...i, parts }) }))
 
 /** The part that a finding of a known size sits on, and its middle on the body at rest, on the side where it is */
 export function middle(atlas: Atlas, { parts: all, spot }: Pick<Item, 'parts' | 'spot'>): { part: number; at: Vec } {

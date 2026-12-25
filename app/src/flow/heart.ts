@@ -1,4 +1,5 @@
 // The heartbeat in numbers and words. `beat` runs from 0 to 1, starting as the atria are told to squeeze.
+import type { Sex } from '../body/atlas.ts'
 
 const bump = (x: number, c: number, w: number, h: number) => h * Math.exp(-(((x - c) / w) ** 2))
 
@@ -31,10 +32,11 @@ export function phaseAt(beat: number, bpm: number): HeartPhase {
   return [...p].reverse().find((x) => beat >= x.from) ?? p[0]
 }
 
-/** Millilitres per beat: rises with effort, then levels off as filling time runs short */
-export const strokeVolume = (bpm: number) => Math.round(66 + 38 * Math.min(1, Math.max(0, (bpm - 58) / 62)) - 6 * Math.min(1, Math.max(0, (bpm - 160) / 30)))
+/** Millilitres per beat: rises with effort, then levels off as filling time runs short. Women's hearts are smaller
+ *  and move 0.78 times as much (75 and 96 ml in 800 MRI scans, Petersen et al. 2017). */
+export const strokeVolume = (bpm: number, sex: Sex) => Math.round((66 + 38 * Math.min(1, Math.max(0, (bpm - 58) / 62)) - 6 * Math.min(1, Math.max(0, (bpm - 160) / 30))) * (sex === 'female' ? 0.78 : 1))
 
-export const litresPerMinute = (bpm: number) => (bpm * strokeVolume(bpm)) / 1000
+export const litresPerMinute = (bpm: number, sex: Sex) => (bpm * strokeVolume(bpm, sex)) / 1000
 
 export const breathsFor = (bpm: number) => Math.round(12 + Math.max(0, bpm - 64) * 0.24)
 

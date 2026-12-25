@@ -253,7 +253,7 @@ function useKeys() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const d = theDirector()
-      const t = e.target as HTMLElement
+      const t = e.target instanceof Element ? e.target : document.body
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         set({ search: !get().search })

@@ -95,7 +95,7 @@ export function BloodDetails() {
         <div className="presets">{RATES.map((r) => <button key={r.name} aria-pressed={bpm === r.bpm} onClick={() => set({ bpm: r.bpm, held: false })}>{r.name}</button>)}</div>
       </section>
       <dl className="facts">
-        <Fact name="Pumped">{litresPerMinute(bpm).toFixed(1)} litres a minute, {strokeVolume(bpm)} ml a beat</Fact>
+        <Fact name="Pumped">{litresPerMinute(bpm, atlas.sex).toFixed(1)} litres a minute, {strokeVolume(bpm, atlas.sex)} ml a beat</Fact>
         <Fact name="One beat">{(60 / bpm).toFixed(2)} seconds</Fact>
         <Fact name="Breathing">{breathsFor(bpm)} breaths a minute</Fact>
         <Fact name="Right now"><p ref={say} className="now" /></Fact>

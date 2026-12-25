@@ -116,7 +116,7 @@ async function show(argv: string[]) {
     say(JSON.stringify({
       ...(good && { link }), title: value.title, when: value.when, body: told.sure ? told.body : null, problems: snags,
       items: told.items.map((i) => ({ name: nameOf(i), state: i.state, structure: i.entity.title, ...(i.note && { note: i.note }) })),
-      ...(told.drained && { drains: sayAreas(told.drained) }), ...after(told.items),
+      ...(told.drained && { drains: sayAreas(told.drained) }), ...after(told),
     }, null, 2))
     if (!good) process.exitCode = 1
     return
