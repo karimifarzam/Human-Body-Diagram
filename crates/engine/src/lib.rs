@@ -531,6 +531,7 @@ impl Engine {
             let whole = if all[s] > 0.0 { (seen[s] / all[s] * 3.0 - 2.0).clamp(0.0, 1.0) } else { 0.0 };
             self.context[s] = whole * self.settled;
         }
+        let marks = self.atlas.keys.iter().position(|k| k == "patch");
         for (i, p) in self.atlas.parts.iter().enumerate() {
             let (l, d, c, at) = (self.look[i], self.drive[i], self.tint[i], self.pivot[i]);
             let own = if p.src == i { at } else { at * Vec3::new(-1.0, 1.0, 1.0) };
@@ -545,7 +546,7 @@ impl Engine {
             ];
             let slot = self.rig.slot[i].unwrap_or(0) % (self.rig.tracks.len() / 2).max(1);
             // Of fat, vessels and nerves each corner says itself which of the two fields moves it
-            let bits = slot + ((p.own as usize) << 7) + (((p.mat == atlas::FAT) as usize) << 8) + ((tube as usize) << 9);
+            let bits = slot + ((p.own as usize) << 7) + (((p.mat == atlas::FAT) as usize) << 8) + ((tube as usize) << 9) + (((Some(p.sys) == marks) as usize) << 10);
             self.gpu.part_data[i][3] = Vec4::new((twin + bits * PARTS) as f32, own.x, own.y, own.z);
         }
         self.gpu.write_parts(self.atlas.parts.len());

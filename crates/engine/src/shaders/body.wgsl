@@ -102,8 +102,9 @@ fn pose(v: In) -> Posed {
   let rest = p;
   var id = v.pos.w;
   let own = part(id, 3u);
-  // The twin, the track, whether this is stored as it lies in the woman's body, and whether its corners
-  // say themselves how much they go by the field for the skin: those of fat, or those of a tube
+  // The twin, the track, whether this is stored as it lies in the woman's body, whether its corners say
+  // themselves how much they go by the field for the skin: those of fat, or those of a tube; and whether
+  // it marks where a muscle is attached
   let code = u32(own.x);
   let slot = (code >> 13u) & 127u;
   let mirrored = v.half == 1u;
@@ -157,6 +158,8 @@ fn pose(v: In) -> Posed {
   var lean = 0.0;
   if ((code & (1u << 21u)) != 0u || part(id, 0u).w == 10.0) { lean = least; least = 0.0; }
   if ((code & (1u << 22u)) != 0u) { lean = 2.6 * px * smoothstep(0.5, 1.0, v.aux.z); }
+  // Where a muscle is attached the mark lies on the bone, and each has its own corners
+  if ((code & (1u << 23u)) != 0u) { lean = 0.0006; }
   return Posed(p, n, rest, id, least, lean);
 }
 

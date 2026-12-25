@@ -162,7 +162,8 @@ fn bounce(ao: f32, c: vec3f) -> vec3f {
   return max(vec3f(ao), ((ao * a + b) * ao + d) * ao);
 }
 
-const RED = vec3f(1.0, 0.30, 0.20);
+// Blood lets only red through. Bone, gristle and other pale tissue holds little of it, and glows amber.
+fn pale(c: vec3f) -> f32 { return smoothstep(0.55, 0.8, c.g / max(c.r, 0.01)); }
 
 fn moving(s: Px, px: vec2f) -> vec3f {
   let e = normalize(F.eye.xyz - s.p);
@@ -194,7 +195,7 @@ fn moving(s: Px, px: vec2f) -> vec3f {
     var v = vec3f(occ);
     var sv = clamp(pow(nv + ao, exp2(-16.0 * m2 - 1.0)) - 1.0 + ao, 0.0, 1.0);
     if (i == 0) {
-      let soft = vec3f(vis) + (1.0 - vis) * vis * RED * 0.6 * sw;
+      let soft = vec3f(vis) + (1.0 - vis) * vis * mix(vec3f(1.0, 0.30, 0.20), vec3f(0.95, 0.58, 0.30), pale(s.c)) * 0.6 * sw;
       v = soft * mix(vec3f(1.0), occ, 0.45); sv *= vis;
     }
     dif += co * ir * v;
@@ -221,7 +222,9 @@ fn soaked(i: u32, q: Px, l: vec3f, off: f32) -> vec3f {
   var t = vec3f(0.0);
   if (c > 0.0) { t = vec3f(c * lit(i, q.p + q.n * off)); }
   let inside = depth_inside(i, q.p - q.n * 0.0012) + 0.0006;
-  let T = exp(-vec3f(inside) / (vec3f(0.0068, 0.0019, 0.0013) * (0.35 + q.sss)));
+  // How far each colour gets
+  let far = mix(vec3f(0.0068, 0.0019, 0.0013), vec3f(0.0064, 0.0036, 0.0019), pale(q.c));
+  let T = exp(-vec3f(inside) / (far * (0.35 + q.sss)));
   return t + T * clamp(0.28 - c * 0.72, 0.0, 1.0) * 0.55 * q.sss;
 }
 
