@@ -18,7 +18,7 @@ def aim(q,n,tree,FV,FN,k=16,far=.045):
     # plane of the nearest place, met along the point's own normal
     den=np.einsum('ij,ij->i',n,m); h=np.einsum('ij,ij->i',w-q,m)/np.maximum(den,.35); near=q+n*h[:,None]; return near,ok
 if __name__=='__main__':
-    t0=time.time(); Y,a,b=limits(); F=seat(F0,Y,a,b)
+    t0=time.time(); Y,a,b=limits(); F=seat(F0,Y,a,b); c0=F[8451].copy(); F=F-np.array([.0125,0,0])*np.exp(-(((F-c0)/np.array([.054,.066,.075]))**2).sum(1))[:,None]; print('nipple from',c0.round(4),'to',F[8451].round(4))
     armfree=(armsF<.5)&(F0[:,1]<1.50); tk=TR[armfree[TR].all(1)]; tk=tk[(F[tk][:,:,0].max(1)>-.02)]; FV,FT=subdivide(F,tk); FN=vnormals(FV,FT); tree=cKDTree(FV); print('form',len(FV),round(time.time()-t0,1))
     # what follows the form, and what keeps to our own shape
     y,x,z=S0[:,1],S0[:,0],S0[:,2]; fr=sm(z,-.02,.04); w=sm(y,.075,.13)*(fr*(1-sm(y,1.245,1.300))+(1-fr)*(1-sm(y,1.17,1.26))); w=np.where(armN,0,w)

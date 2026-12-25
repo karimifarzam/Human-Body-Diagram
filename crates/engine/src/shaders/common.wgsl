@@ -16,6 +16,8 @@ struct Frame {
   bg1: vec4f,
   pulse: vec4f,            // x phase of the pulse wave (m), y nerve phase (m), z blood glow, w nerve glow
   beat: array<vec4f, 2>,   // heart: (centre of its valves, ventricles), (long axis / length, atria)
+  shape: array<vec4f, 6>,  // the grid `shift` reads: (its corner, how far the body has turned into the woman's), cells per
+                           // metre; then an even stretch per metre and its start, inside and for the skin
 }
 
 const PI = 3.14159265;

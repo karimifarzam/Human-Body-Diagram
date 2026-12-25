@@ -1,9 +1,9 @@
 //! Looks for soft parts that come apart when the body moves.
-//!     strain <packs dir> <poses.json> [part name]
+//!     strain <packs dir> <poses.json> [part name]     with WOMAN=1 in the environment, in her body
 //! `poses.json` comes from `app/test/poses.ts`: a list of { name, dofs: { joint angle: degrees } }.
 //! Three measures, each compared with the resting body: how far a part drifts from the skeleton, how
 //! far apart two parts drift that touch at rest, and how much its surface is stretched.
-use engine::{atlas::Atlas, pack, rig::Rig};
+use engine::{atlas::Atlas, pack, rig::Rig, shape::{self, Shape}};
 use glam::Vec3;
 use std::collections::{BTreeMap, HashMap};
 
@@ -83,13 +83,9 @@ fn main() {
     let only = a.get(3).cloned();
     let atlas = Atlas::new(&pack::inflate(&format!("{dir}/atlas.bin"))).unwrap();
     let poses: serde_json::Value = serde_json::from_slice(&std::fs::read(&a[2]).unwrap()).unwrap();
-    let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone(), &atlas.man.glides);
-    rig.slot = vec![None; atlas.parts.len()];
-    for (i, d) in atlas.man.parts.iter().enumerate() {
-        if !d.us.is_empty() {
-            rig.add_track(i, d, Some, false);
-        }
-    }
+    let her = std::env::var("WOMAN").ok().and(atlas.man.shape.as_ref()).map(|d| Shape::new(d, &pack::inflate(&format!("{dir}/{}", d.file))));
+    let lies = |p: Vec3, skin: bool| p + her.as_ref().map_or(Vec3::ZERO, |s| s.shift(p, skin));
+    let mut rig = shape::rig(&atlas, &|p| lies(p, false));
     let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
     let mut meshes: Vec<Mesh> = vec![];
     for (n, d) in atlas.man.systems.iter().enumerate() {
@@ -110,9 +106,10 @@ fn main() {
             ids.sort_unstable();
             ids.dedup();
             let at = |v: u32| ids.binary_search(&v).unwrap() as u32;
+            let outer = atlas.parts[i].outer;
             let q = |v: u32| {
                 let x = pos[v as usize];
-                lo + Vec3::new(x[0] as f32, x[1] as f32, x[2] as f32) / 65535.0 * (hi - lo)
+                lies(lo + Vec3::new(x[0] as f32, x[1] as f32, x[2] as f32) / 65535.0 * (hi - lo), outer)
             };
             let mut edges: Vec<[u32; 2]> = t.chunks(3).flat_map(|c| [[c[0], c[1]], [c[1], c[2]], [c[2], c[0]]]).map(|e| [at(e[0].min(e[1])), at(e[0].max(e[1]))]).collect();
             edges.sort_unstable();

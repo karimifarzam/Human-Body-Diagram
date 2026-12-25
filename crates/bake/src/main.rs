@@ -11,6 +11,7 @@ mod lymph;
 mod geom;
 mod rig;
 mod shape;
+mod woman;
 
 use bvh::Bvh;
 use classify::{Bind, SYS, mat, sys};
@@ -64,6 +65,10 @@ pub struct Part {
     pub bone: String,
     /// which piece of the organ this is, for organs that were cut
     pub piece: String,
+    /// `woman::HERS` or `woman::HIS` for what only one of the two bodies has. Hers lie where they are in her.
+    pub sex: u8,
+    /// for her own patch of skin: places and normals in the man's body, from which it is carried like the skin around it
+    home: Option<(Vec<Vec3>, Vec<Vec3>)>,
     /// corners along a cut, which both sides keep, and those on the flat faces of it
     seam: Vec<bool>,
     flat: Vec<bool>,
@@ -393,23 +398,41 @@ fn main() {
     lap("organs cut");
     if a.iter().any(|x| x == "--shape") {
         shape::dump(out, &parts, &rg);
-        return lap("written for pipeline/female.py");
+        return lap("written for pipeline/female");
     }
+    woman::share_weights(&mut parts, sys("skin"));
+    let her = woman::join(&mut parts, dir, &rg, &jb);
+    lap("the woman's own parts");
 
     // ---- Levels of detail as nested vertex subsets ----
     let whole = [sys("skin"), sys("fascia"), sys("brain")];
-    parts.par_iter_mut().filter(|p| !p.tri.is_empty() && !whole.contains(&p.sys)).for_each(lods);
+    parts.par_iter_mut().filter(|p| !p.tri.is_empty() && (!whole.contains(&p.sys) || p.sex == woman::HERS)).for_each(|p| lods(p, her.as_ref()));
     for s in whole {
-        lods_joined(&mut parts, s);
+        lods_joined(&mut parts, s, her.as_ref());
+    }
+    // Nothing may hang between the hand and the hip beside it
+    for p in &parts {
+        let to = |k: &Skin, z: std::ops::RangeInclusive<i32>| k.j.iter().zip(k.w).filter(|x| (*x.0 as usize) < rg.joints.len() && z.contains(&classify::zone(&rg.joints[*x.0 as usize].name).1)).map(|x| x.1).sum::<f32>();
+        let both = |k: &[&Skin]| k.iter().any(|k| to(k, 3..=8) > 0.02) && k.iter().any(|k| to(k, 10..=15) > 0.02);
+        let sheet = p.tri.iter().filter(|t| both(&t.map(|v| &p.skin[v as usize]))).count();
+        let cord = p.lines.iter().flat_map(|l| l.windows(2)).filter(|w| both(&[&w[0].skin, &w[1].skin])).count();
+        if sheet + cord > 0 {
+            println!("  {} {} hangs between hand and hip in {} places", p.name, p.side, sheet + cord);
+        }
+    }
+    if a.iter().any(|x| x == "--stray") {
+        stray(&parts, her.as_ref());
+        return lap("measured");
     }
     lap("levels of detail");
 
     // ---- Occlusion, thickness ----
-    let occ = |f: &dyn Fn(&Part) -> bool| {
+    let hollow = |p: &Part| matches!(p.mat, mat::FASCIA | mat::BURSA | mat::CLEAR);
+    let occ = |w: Option<&woman::Woman>, f: &dyn Fn(&Part) -> bool| {
         let mut t: Vec<[Vec3A; 3]> = vec![];
-        for p in parts.iter().filter(|p| f(p)) {
+        for p in parts.iter().filter(|p| f(p) && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
             for c in p.lod[1].chunks(3) {
-                let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]);
+                let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]).map(|q| w.map_or(q, |w| w.place(p, q)));
                 t.push(q.map(|v| v.into()));
                 if p.mirrored {
                     t.push([q[0] * mx, q[2] * mx, q[1] * mx].map(|v| v.into()));
@@ -418,23 +441,24 @@ fn main() {
         }
         Bvh::new(t)
     };
-    let hollow = |p: &Part| matches!(p.mat, mat::FASCIA | mat::BURSA | mat::CLEAR);
     let ctx: BTreeMap<usize, Bvh> = [
-        (sys("bone"), occ(&|p| p.sys == sys("bone"))),
-        (sys("joint"), occ(&|p| p.sys == sys("bone") || p.sys == sys("joint") && !hollow(p))),
-        (sys("muscle"), occ(&|p| (p.sys == sys("bone") || p.sys == sys("muscle")) && !hollow(p))),
-        (sys("organ"), occ(&|p| p.sys == sys("organ") && !hollow(p))),
-        (sys("brain"), occ(&|p| p.sys == sys("brain") && !hollow(p) && !p.name.contains("White matter of tel"))),
-        (sys("heart"), occ(&|p| p.sys == sys("heart"))),
-        (sys("skin"), occ(&|p| p.sys == sys("skin"))),
-        (sys("fascia"), occ(&|p| p.sys == sys("fascia"))),
+        (sys("bone"), occ(None, &|p| p.sys == sys("bone"))),
+        (sys("joint"), occ(None, &|p| p.sys == sys("bone") || p.sys == sys("joint") && !hollow(p))),
+        (sys("muscle"), occ(None, &|p| (p.sys == sys("bone") || p.sys == sys("muscle")) && !hollow(p))),
+        (sys("organ"), occ(None, &|p| p.sys == sys("organ") && !hollow(p))),
+        (sys("brain"), occ(None, &|p| p.sys == sys("brain") && !hollow(p) && !p.name.contains("White matter of tel"))),
+        (sys("heart"), occ(None, &|p| p.sys == sys("heart"))),
+        (sys("skin"), occ(None, &|p| p.sys == sys("skin"))),
+        (sys("fascia"), occ(None, &|p| p.sys == sys("fascia"))),
     ]
     .into();
+    // The same around what only she has, which lies among the parts as they are in her
+    let round_hers: BTreeMap<usize, Bvh> = her.iter().flat_map(|w| [("bone", "bone"), ("organ", "organ"), ("skin", "skin"), ("fascia", "fascia")].map(|(k, s)| (sys(k), occ(Some(w), &|p| p.sys == sys(s) && !hollow(p))))).collect();
     let rays = if fast { 16 } else { 72 };
     let dirs: Vec<Vec3> = (0..rays).map(|i| hemi(i, rays)).collect();
     let boxes: Vec<Bvh> = parts.par_iter().map(|p| Bvh::new(p.lod[1].chunks(3).map(|c| [c[0], c[1], c[2]].map(|i| p.pos[i as usize].into())).collect())).collect();
     parts.par_iter_mut().zip(&boxes).filter(|(p, _)| !p.tri.is_empty()).for_each(|(p, own)| {
-        let world = ctx.get(&p.sys);
+        let world = if p.sex == woman::HERS { round_hers.get(&p.sys) } else { ctx.get(&p.sys) };
         let (pos, nrm) = (&p.pos, &p.nrm);
         let v: Vec<([f32; 2], f32)> = (0..pos.len())
             .into_par_iter()
@@ -476,20 +500,28 @@ fn main() {
     lap("occlusion");
 
     // ---- What lies on top of what, and the best angle to see it from ----
-    layering(&mut parts, &ctx[&sys("bone")]);
+    layering(&mut parts, &ctx[&sys("bone")], round_hers.get(&sys("bone")));
     lap("layering");
 
-    flow::solve(&mut parts, &rg);
+    flow::solve(&mut parts, None);
+    if let Some(w) = &her {
+        flow::solve(&mut parts, Some(w));
+    }
     lap("flow graph");
+    for p in &mut parts {
+        if let Some((pos, nrm)) = p.home.take() {
+            (p.pos, p.nrm) = (pos, nrm);
+        }
+    }
 
-    write(out, &parts, &rg);
+    write(out, &parts, &rg, her.as_ref());
     lap("packed");
 }
 
-fn read_f32(p: &str) -> Vec<f32> {
+pub fn read_f32(p: &str) -> Vec<f32> {
     std::fs::read(p).unwrap().chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()
 }
-fn read_u32(p: &str) -> Vec<u32> {
+pub fn read_u32(p: &str) -> Vec<u32> {
     std::fs::read(p).unwrap().chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
 }
 
@@ -815,18 +847,17 @@ pub fn top4(mut v: Vec<(usize, f32)>) -> Skin {
     k
 }
 
-/// Joints able to move a point, judged by distance and anatomical neighbourhood.
-fn auto(q: Vec3, side: &str, rg: &rig::Rig, jb: &[Bvh]) -> Vec<(usize, f32)> {
+/// Joints able to move a point, judged by distance and anatomical neighbourhood, out of those in `zones`.
+fn auto(q: Vec3, zones: &[std::ops::RangeInclusive<i32>], rg: &rig::Rig, jb: &[Bvh]) -> Vec<(usize, f32)> {
     let mut ds: Vec<(usize, f32)> = (0..jb.len())
         .filter(|&j| {
             let n = &rg.joints[j].name;
             // A point well to one side is never carried by the opposite limb.
-            n != "diaphragm" && !(q.x > 0.012 && n.ends_with(".r") && classify::zone(n).1 > 0) && !(q.x < -0.012 && n.ends_with(".l") && classify::zone(n).1 > 0)
+            n != "diaphragm" && zones.iter().any(|z| z.contains(&classify::zone(n).1)) && !(q.x > 0.012 && n.ends_with(".r") && classify::zone(n).1 > 0) && !(q.x < -0.012 && n.ends_with(".l") && classify::zone(n).1 > 0)
         })
         .map(|j| (j, jb[j].bound(q.into())))
         .filter(|x| x.1 < 0.30)
         .collect();
-    let _ = side;
     // Exact distances only for joints whose bounding box is close enough to matter
     ds.sort_by(|a, b| a.1.total_cmp(&b.1));
     let mut lim = 0.30f32;
@@ -845,7 +876,10 @@ fn auto(q: Vec3, side: &str, rg: &rig::Rig, jb: &[Bvh]) -> Vec<(usize, f32)> {
     ds
 }
 
-fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
+/// All zones of `classify::zone`
+const EVERY: [std::ops::RangeInclusive<i32>; 1] = [0..=15];
+
+pub fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
     if !p.skin.is_empty() {
         return;
     }
@@ -861,7 +895,7 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
         for l in &mut p.lines {
             // Lymph vessels under the skin come with the movement of the fascia they lie on
             let given = |k: &Skin| k.j.iter().zip(k.w).filter(|x| x.1 > 0.0).map(|(&j, w)| (j as usize, w)).collect::<Vec<_>>();
-            let mut w: Vec<Vec<(usize, f32)>> = l.iter().map(|q| if head { vec![(rg.idx["skull"], 1.0)] } else if q.skin.w[0] > 0.0 { given(&q.skin) } else { idw(&auto(q.p, &p.side, rg, jb), 3.0) }).collect();
+            let mut w: Vec<Vec<(usize, f32)>> = l.iter().map(|q| if head { vec![(rg.idx["skull"], 1.0)] } else if q.skin.w[0] > 0.0 { given(&q.skin) } else { idw(&auto(q.p, &EVERY, rg, jb), 3.0) }).collect();
             for _ in 0..3 {
                 let old = w.clone();
                 for i in 0..w.len() {
@@ -903,7 +937,7 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
             };
             js.sort_unstable();
             if js.is_empty() {
-                p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect()
+                p.pos.iter().map(|q| idw(&auto(*q, &EVERY, rg, jb), 3.0)).collect()
             } else {
                 p.pos.iter().map(|q| idw(&dist(*q, &js), 3.0)).collect()
             }
@@ -957,13 +991,18 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
                 })
                 .collect()
         }
-        Bind::Auto => p.pos.iter().map(|q| idw(&auto(*q, &p.side, rg, jb), 3.0)).collect(),
+        Bind::Auto => {
+            // The hand hangs beside the hip, closer to its skin than the bones below
+            let group = |w: &str| k == "skin" && p.path.iter().any(|x| x == w);
+            let z: &[_] = if group("Regions of upper limb") { &[0..=8] } else if group("Regions of lower limb") { &[10..=15] } else if k == "skin" { &[0..=2, 10..=11] } else { &EVERY };
+            p.pos.iter().map(|q| idw(&auto(*q, z, rg, jb), 3.0)).collect()
+        }
     };
     p.skin = even(&p.pos, &p.tri, &w, iters).into_iter().map(top4).collect();
 }
 
 /// Smooth weights over the surface so neighbouring vertices never tear apart
-fn even(pos: &[Vec3], tri: &[[u32; 3]], w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)>> {
+pub fn even(pos: &[Vec3], tri: &[[u32; 3]], w: &[Vec<(usize, f32)>], iters: usize) -> Vec<Vec<(usize, f32)>> {
     let mut js: Vec<usize> = w.iter().flatten().map(|x| x.0).collect();
     js.sort_unstable();
     js.dedup();
@@ -1437,7 +1476,48 @@ fn seamless(p: &Part, idx: &[u32]) -> Vec<u32> {
     one.chunks_exact(3).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).flatten().copied().collect()
 }
 
-fn lods(p: &mut Part) {
+/// How much it counts, against its place in the man, where a corner lies in the woman
+const HER_SHARE: f32 = 0.6;
+/// How far a level of detail may stray from the full surface in her, against what is asked of it
+const HER_LIMIT: f32 = 1.8;
+
+/// Simplify a surface that is shown in two shapes: `pos` and, unless empty, `her`. Nine attributes a corner.
+fn simplify(idx: &[u32], pos: &[[f32; 3]], attr: &[f32], weights: &[f32; 9], lock: &mut [bool], least: usize, e: f32, her: &[Vec3]) -> Vec<u32> {
+    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
+    let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
+    let mut used = idx.to_vec();
+    used.sort_unstable();
+    used.dedup();
+    loop {
+        let out = meshopt::simplify_with_attributes_and_locks(idx, &va, attr, weights, 36, lock, least, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
+        if her.is_empty() || out.is_empty() || out.len() == idx.len() {
+            return out;
+        }
+        // The error is an average over the triangles around. Where the two shapes differ most, as in a
+        // fold of the skin, that lets single corners stray far in her: those stay.
+        let mesh = |at: &dyn Fn(u32) -> Vec3A| Bvh::new(out.chunks(3).map(|c| [at(c[0]), at(c[1]), at(c[2])]).collect());
+        let (his, hers) = (mesh(&|v| Vec3A::from(pos[v as usize])), mesh(&|v| her[v as usize].into()));
+        let stray: Vec<u32> = used
+            .par_iter()
+            .copied()
+            .filter(|&v| {
+                let d = hers.closest_point(her[v as usize].into(), 0.05).0;
+                !lock[v as usize] && d > HER_LIMIT * e && d > 1.5 * his.closest_point(pos[v as usize].into(), 0.05).0
+            })
+            .collect();
+        if stray.is_empty() {
+            return out;
+        }
+        stray.iter().for_each(|&v| lock[v as usize] = true);
+    }
+}
+
+fn extent<'a>(p: impl Iterator<Item = &'a [f32; 3]>) -> f32 {
+    let (lo, hi) = p.fold((Vec3::MAX, Vec3::MIN), |b, q| (b.0.min((*q).into()), b.1.max((*q).into())));
+    (hi - lo).max_element().max(1e-6)
+}
+
+fn lods(p: &mut Part, her: Option<&woman::Woman>) {
     let uv = !p.uv.is_empty();
     let mut prev: Vec<u32> = p.tri.iter().flatten().copied().collect();
     for l in 0..3 {
@@ -1457,12 +1537,14 @@ fn lods(p: &mut Part) {
             .iter()
             .flat_map(|&v| {
                 let (n, t) = (p.nrm[v as usize], if uv { p.uv[v as usize] } else { Vec2::ZERO });
-                [n.x, n.y, n.z, p.mask[v as usize], t.x, t.y]
+                let d = her.map_or(Vec3::ZERO, |w| w.shift(p, p.pos[v as usize]));
+                [n.x, n.y, n.z, p.mask[v as usize], t.x, t.y, d.x, d.y, d.z]
             })
             .collect();
-        let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
-        let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
-        let out = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &own.iter().map(|&v| !p.seam.is_empty() && p.seam[v as usize]).collect::<Vec<_>>(), 48, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
+        let dw = HER_SHARE / extent(pos.iter());
+        let mut lock: Vec<bool> = own.iter().map(|&v| !p.seam.is_empty() && p.seam[v as usize]).collect();
+        let hers: Vec<Vec3> = her.filter(|_| p.sex == 0).map_or(vec![], |w| own.iter().map(|&v| w.place(p, p.pos[v as usize])).collect());
+        let out = simplify(&idx, &pos, &attr, &[nw, nw, nw, nw * 1.2, uw, uw, dw, dw, dw], &mut lock, 48, e, &hers);
         if out.len() >= 24 {
             prev = out.iter().map(|&v| own[v as usize]).collect();
         }
@@ -1471,8 +1553,8 @@ fn lods(p: &mut Part) {
 }
 
 /// Simplify all regions of a continuous surface together, so no gaps open along their seams.
-fn lods_joined(parts: &mut [Part], s: usize) {
-    let ids: Vec<usize> = (0..parts.len()).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty()).collect();
+fn lods_joined(parts: &mut [Part], s: usize, her: Option<&woman::Woman>) {
+    let ids: Vec<usize> = (0..parts.len()).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty() && parts[i].sex != woman::HERS).collect();
     let (mut pos, mut attr, mut idx, mut owner): (Vec<[f32; 3]>, Vec<f32>, Vec<u32>, Vec<(u32, u32)>) = Default::default();
     for (n, &i) in ids.iter().enumerate() {
         let (p, base) = (&parts[i], pos.len() as u32);
@@ -1481,19 +1563,20 @@ fn lods_joined(parts: &mut [Part], s: usize) {
             attr.extend(p.nrm[k].to_array());
             attr.push(p.mask[k]);
             attr.extend(p.uv.get(k).copied().unwrap_or_default().to_array());
+            attr.extend(her.map_or(Vec3::ZERO, |w| w.shift(p, p.pos[k])).to_array());
             owner.push((n as u32, k as u32));
         }
         idx.extend(p.tri.iter().flatten().map(|v| v + base));
     }
-    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
-    let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
-    let lock = vec![false; pos.len()];
+    let hers: Vec<Vec3> = if her.is_none() { vec![] } else { pos.iter().zip(attr.chunks(9)).map(|(p, a)| Vec3::from(*p) + Vec3::from_slice(&a[6..])).collect() };
+    let lock: Vec<bool> = pos.iter().map(|p| her.is_some_and(|w| s == sys("skin") && w.on_edge((*p).into()))).collect();
     // The fascia is smooth to begin with, and its texture runs on evenly
     let film = s == sys("fascia");
+    let dw = HER_SHARE / extent(pos.iter());
     for l in 0..3 {
         let nw = [0.00004, 0.0003, 0.0009][l];
         let (e, uw) = (LOD_ERR[l] * if film && l == 0 { 2.0 } else { 1.0 }, nw * if film { 0.12 } else { 1.2 });
-        idx = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &lock, 0, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
+        idx = simplify(&idx, &pos, &attr, &[nw, nw, nw, nw * 1.2, uw, uw, dw, dw, dw], &mut lock.clone(), 0, e, &hers);
         let mut out: Vec<Vec<u32>> = vec![vec![]; ids.len()];
         for t in idx.chunks_exact(3) {
             out[owner[t[0] as usize].0 as usize].extend(t.iter().map(|&v| owner[v as usize].1));
@@ -1510,6 +1593,39 @@ fn lods_joined(parts: &mut [Part], s: usize) {
     }
 }
 
+/// How far the levels of detail stray from the full surface, in him and in her: half of all corners, one
+/// in a hundred, one in a thousand and the worst, in millimetres
+fn stray(parts: &[Part], her: Option<&woman::Woman>) {
+    for (s, key) in SYS.iter().enumerate() {
+        for (who, w) in [("him", None), ("her", her)] {
+            let of: Vec<&Part> = parts.iter().filter(|p| p.sys == s && !p.tri.is_empty() && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }).collect();
+            let at = |p: &Part, v: u32| w.map_or(p.pos[v as usize], |w| w.place(p, p.pos[v as usize]));
+            for l in 0..3 {
+                let mesh = |of: &[&Part]| Bvh::new(of.iter().flat_map(|q| q.lod[l].chunks(3).map(|c| [c[0], c[1], c[2]].map(|v| at(q, v).into()))).collect());
+                // Next to its border a region of skin may give way to its neighbour
+                let whole = (s == sys("skin")).then(|| mesh(&of));
+                let mut d: Vec<(f32, Vec3, &str)> = of
+                    .par_iter()
+                    .filter(|p| !p.lod[l].is_empty())
+                    .flat_map_iter(|p| {
+                        let own = whole.is_none().then(|| mesh(&[p]));
+                        let to = whole.as_ref().or(own.as_ref()).unwrap();
+                        let step = (p.pos.len() / 3000).max(1);
+                        (0..p.pos.len() as u32).step_by(step).map(|v| (to.closest_point(at(p, v).into(), 0.05).0 * 1e3, at(p, v), p.name.as_str())).collect::<Vec<_>>()
+                    })
+                    .collect();
+                if d.is_empty() {
+                    continue;
+                }
+                d.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let q = |k: f32| d[((d.len() - 1) as f32 * k) as usize].0;
+                let worst = d.last().unwrap();
+                println!("{key:7} {who} {l}: {:.3} {:.3} {:.3} {:.3} {} {:.3}", q(0.5), q(0.99), q(0.999), worst.0, worst.2, worst.1);
+            }
+        }
+    }
+}
+
 pub fn hemi(i: usize, n: usize) -> Vec3 {
     let u = (i as f32 + 0.5) / n as f32;
     let a = i as f32 * 2.399_963_2;
@@ -1519,7 +1635,7 @@ pub fn hemi(i: usize, n: usize) -> Vec3 {
 
 /// For each muscle: which muscles lie between it and the skin (`over`), how many on
 /// average (`cover`), and a view direction from which it is most exposed.
-fn layering(parts: &mut [Part], bones: &Bvh) {
+fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>) {
     let mx = Vec3::new(-1.0, 1.0, 1.0);
     let mut skin = vec![];
     let mut all = vec![];
@@ -1534,7 +1650,9 @@ fn layering(parts: &mut [Part], bones: &Bvh) {
                 }
             }
         };
-        if p.sys == sys("skin") {
+        if p.sex == woman::HERS {
+            continue;
+        } else if p.sys == sys("skin") {
             push(&mut skin);
         } else if p.sys == sys("muscle") {
             push(&mut all);
@@ -1575,6 +1693,7 @@ fn layering(parts: &mut [Part], bones: &Bvh) {
             over.sort_by(|a, b| b.1.total_cmp(&a.1));
             let cover = over.iter().map(|x| x.1).sum();
             let mut best = (f32::MIN, Vec3::Z);
+            let bones = if p.sex == woman::HERS { her_bones.unwrap() } else { bones };
             for a in 0..32 {
                 for el in [-8f32, 8.0, 24.0] {
                     let (a, el) = (a as f32 / 32.0 * std::f32::consts::TAU, el.to_radians());
@@ -1647,7 +1766,7 @@ fn stamped(name: &str, bytes: &[u8]) -> String {
     format!("{name}.{:08x}.bin", c.sum())
 }
 
-fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
+fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
     std::fs::create_dir_all(out).unwrap();
     for f in std::fs::read_dir(out).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().ends_with(".bin")) {
         std::fs::remove_file(f.path()).unwrap();
@@ -1685,8 +1804,10 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     let mut man_sys = vec![];
     let mut corners: Vec<[usize; 3]> = vec![[0; 3]; nl];
     let mut total = [0usize; 3];
-    for s in 0..SYS.len() {
-        let ids: Vec<usize> = (0..nl).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty()).collect();
+    // What only she has comes in packs of its own, fetched when she is shown
+    for s in 0..=SYS.len() {
+        let ids: Vec<usize> = (0..nl).filter(|&i| if parts[i].sex == woman::HERS { s == SYS.len() } else { parts[i].sys == s } && !parts[i].tri.is_empty()).collect();
+        let key = SYS.get(s).copied().unwrap_or("woman");
         if ids.is_empty() {
             continue;
         }
@@ -1764,13 +1885,13 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             let enc = [squeeze(&a), squeeze(&b), squeeze(&c), squeeze(&d), meshopt::encode_index_buffer(&ix, seen.len()).unwrap(), sequence(&old), new];
             let bytes: Vec<u8> = enc.concat();
             let z = gz(&bytes);
-            let file = stamped(&format!("{}.{l}", SYS[s]), &z);
+            let file = stamped(&format!("{key}.{l}"), &z);
             std::fs::write(format!("{out}/{file}"), &z).unwrap();
             total[l] += z.len();
             levels.push(json!({"file": file, "bytes": z.len(), "verts": nv, "old": old.len(), "indices": ix.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>()}));
         }
-        println!("{:8} parts {:5}  verts {:?}  tris {:?}  kB {:?}", SYS[s], ids.len(), levels.iter().map(|l| l["verts"].as_u64().unwrap()).collect::<Vec<_>>(), levels.iter().map(|l| l["indices"].as_u64().unwrap() / 3).collect::<Vec<_>>(), levels.iter().map(|l| l["bytes"].as_u64().unwrap() / 1000).collect::<Vec<_>>());
-        man_sys.push(json!({"key": SYS[s], "levels": levels}));
+        println!("{:8} parts {:5}  verts {:?}  tris {:?}  kB {:?}", key, ids.len(), levels.iter().map(|l| l["verts"].as_u64().unwrap()).collect::<Vec<_>>(), levels.iter().map(|l| l["indices"].as_u64().unwrap() / 3).collect::<Vec<_>>(), levels.iter().map(|l| l["bytes"].as_u64().unwrap() / 1000).collect::<Vec<_>>());
+        man_sys.push(json!({"key": key, "levels": levels}));
     }
 
     // ---- Centrelines ----
@@ -1831,6 +1952,9 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             if !p.piece.is_empty() {
                 o["z"] = json!(p.piece);
             }
+            if p.sex > 0 {
+                o["w"] = json!(p.sex);
+            }
             if !p.lines.is_empty() {
                 o["f"] = json!(if flow::flows(p) || p.name == flow::TWIG { flow::group(p) as i32 } else { -1 });
             }
@@ -1874,8 +1998,17 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
         .iter()
         .map(|(s, m)| json!({ "j": rg.idx[&format!("scapula.{s}")], "on": rg.idx["T6"], "o": CHEST.1.to_array().map(r4), "axes": CHEST.0.to_array().map(r4), "p": edge.map(|p| (p * Vec3::new(*m, 1.0, 1.0)).to_array().map(r4)) }))
         .collect();
+    let shape = her.map(|w| {
+        let (raw, mut o) = w.pack(parts);
+        let z = gz(&raw);
+        let file = stamped("shape", &z);
+        std::fs::write(format!("{out}/{file}"), &z).unwrap();
+        println!("fields {} kB", z.len() / 1000);
+        (o["file"], o["bytes"]) = (json!(file), json!(z.len()));
+        o
+    });
     let m = json!({
-        "glides": glides, "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
+        "shape": shape, "glides": glides, "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
         "joints": rg.joints, "dofs": rg.dofs,
         "lines": {"file": lines_file, "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
         "lodError": LOD_ERR,

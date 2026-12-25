@@ -95,6 +95,10 @@ impl Vitals {
 }
 
 impl Vitals {
+    /// Take the place of another heart and go on beating
+    pub fn lie_like(&mut self, o: Vitals) {
+        (self.base, self.axis) = (o.base, o.axis);
+    }
     pub fn beat_uniform(&self) -> [glam::Vec4; 2] {
         [self.base.extend(self.squeeze[0]), self.axis.extend(self.squeeze[1])]
     }
@@ -231,7 +235,7 @@ impl Engine {
         e
     }
 
-    /// A corner of the surface kept in memory, with the body at rest
+    /// A corner of the surface kept in memory, as the atlas has it
     pub(crate) fn still(&self, part: usize, v: u32) -> Vec3 {
         let p = &self.atlas.parts[part];
         let q = &self.mem[p.sys].pos[v as usize];
@@ -241,7 +245,7 @@ impl Engine {
 
     /// The same in the current pose
     fn vertex(&self, part: usize, v: u32) -> Vec3 {
-        let x = self.still(part, v);
+        let x = self.shaped(part, self.still(part, v));
         if self.rig.at_rest {
             return x;
         }
@@ -271,7 +275,7 @@ impl Engine {
             .q
             .iter()
             .map(|s| {
-                let p = Vec3::new(if flip { -s.0 } else { s.0 }, s.1, s.2);
+                let p = self.shaped(part, Vec3::new(if flip { -s.0 } else { s.0 }, s.1, s.2));
                 let j = if flip { s.3.map(|j| if j >= crate::rig::STOP { j } else { self.rig.mirror[j as usize] as u8 }) } else { s.3 };
                 self.rig.skin_part(part, p, &j, &s.4)
             })
@@ -326,7 +330,7 @@ impl Engine {
                 if (c - d * t).length() > r + 0.03 {
                     continue;
                 }
-                let at = |k: usize| self.node(k, id != l.part);
+                let at = |k: usize| self.node(k, id);
                 let mut a = at(l.first);
                 let mut sa = self.cam.project(a);
                 for k in l.first + 1..l.first + l.len {
@@ -349,13 +353,13 @@ impl Engine {
         near.1.or(best)
     }
 
-    /// Centreline node in the current pose
-    fn node(&self, k: usize, flip: bool) -> Vec3 {
+    /// Centreline node of a part in the current pose
+    fn node(&self, k: usize, part: usize) -> Vec3 {
         let n = &self.lines.nodes[k];
-        if flip {
-            self.rig.skin(n.p * Vec3::new(-1.0, 1.0, 1.0), &n.j.map(|j| self.rig.mirror[j as usize] as u8), &n.w)
+        if self.atlas.parts[part].src != part {
+            self.rig.skin(self.shaped(part, n.p * Vec3::new(-1.0, 1.0, 1.0)), &n.j.map(|j| self.rig.mirror[j as usize] as u8), &n.w)
         } else {
-            self.rig.skin(n.p, &n.j, &n.w)
+            self.rig.skin(self.shaped(part, n.p), &n.j, &n.w)
         }
     }
 
@@ -581,8 +585,12 @@ impl Engine {
             let (c, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5 + 0.002);
             for (id, m) in [(Some(part), 1.0), (self.atlas.parts[part].mirror, -1.0)] {
                 if let Some(id) = id {
+                    let at = self.shaped(id, c * Vec3::new(m, 1.0, 1.0));
                     let p = &mut self.atlas.parts[id];
-                    (p.centre, p.half, p.radius) = (c * Vec3::new(m, 1.0, 1.0), h, h.length());
+                    (p.centre, p.half, p.radius) = (at, h, h.length());
+                    if let Some(b) = self.boxes.get_mut(id) {
+                        *b = [(at, h); 2];
+                    }
                 }
             }
         }
@@ -592,12 +600,12 @@ impl Engine {
         let mut s = 0.0;
         for (i, &k) in path.iter().enumerate() {
             live[k] = 1.0;
-            let p = self.node(k, flip);
+            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
+            let id = if flip { self.atlas.parts[l.part].mirror.unwrap_or(l.part) } else { l.part };
+            let p = self.node(k, id);
             if i > 0 {
                 s += p.distance(Vec3::new(out[i - 1][0], out[i - 1][1], out[i - 1][2]));
             }
-            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
-            let id = if flip { self.atlas.parts[l.part].mirror.unwrap_or(l.part) } else { l.part };
             self.lit[id] = 1.0;
             out.push([p.x, p.y, p.z, s, id as f32]);
         }

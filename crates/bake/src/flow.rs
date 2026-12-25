@@ -5,7 +5,7 @@
 //! A search from the heart, the neck or the brain, along the way of least resistance for blood
 //! and lymph and the shortest way for signals, then gives each point its distance and its
 //! upstream neighbour, so the client can animate a pulse or trace one signal to its source.
-use crate::{Part, Skin, bvh::Bvh, classify::{mat, sys}, rig::Rig};
+use crate::{Part, Skin, bvh::Bvh, classify::{mat, sys}, rig::Rig, woman::{HERS, HIS, Woman}};
 use glam::{Vec2, Vec3, Vec3A};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -19,6 +19,8 @@ pub struct Pt {
     pub tau: f32,
     /// upstream point, as an index into the concatenation of all lines (-1 at a root)
     pub up: i32,
+    /// what it cost to get here, see `solve`
+    pub spent: f64,
 }
 
 /// Groups in which signals travel; blood and lymph run in the others
@@ -88,6 +90,8 @@ struct Line {
     part: usize,
     group: usize,
     pts: Vec<Pt>,
+    /// solved already; others may join it
+    done: bool,
 }
 
 fn find(u: &mut [usize], mut i: usize) -> usize {
@@ -100,7 +104,7 @@ fn find(u: &mut [usize], mut i: usize) -> usize {
 
 /// Vessels that lie closest to, or are fed more easily by, another one than they really spring from (arteries)
 /// or drain into (veins, lymph)
-const SPRINGS: [(&str, &str); 43] = [
+const SPRINGS: [(&str, &str); 61] = [
     ("Internal thoracic artery", "Left subclavian artery"),
     ("Thyrocervical trunk", "Left subclavian artery"),
     ("First posterior intercostal artery", "Supreme intercostal artery"),
@@ -144,6 +148,25 @@ const SPRINGS: [(&str, &str); 43] = [
     ("Intestinal lymphatic trunk", "Cisterna chyli"),
     ("Lymphatic vessels of lung", "Bronchomediastinal lymphatic trunk"),
     ("Lymphatic vessels of stomach, liver and spleen", "Intestinal lymphatic trunk"),
+    // only in a woman
+    ("Uterine artery", "Anterior division of internal iliac artery"),
+    ("Vaginal artery", "Anterior division of internal iliac artery"),
+    ("Left ovarian artery", "Abdominal aorta"),
+    ("Right ovarian artery", "Abdominal aorta"),
+    ("Uterine veins", "Internal iliac vein"),
+    ("Vaginal veins", "Internal iliac vein"),
+    ("Left ovarian vein", "Left renal vein"),
+    ("Right ovarian vein", "Inferior vena cava (abdominal part)"),
+    ("Medial mammary branches", "Internal thoracic artery"),
+    ("Lateral mammary branches", "Lateral thoracic artery"),
+    ("Medial mammary veins", "Internal thoracic veins"),
+    ("Lateral mammary veins", "Lateral thoracic vein"),
+    ("Superficial external pudendal artery", "Femoral artery"),
+    ("Deep external pudendal artery", "Femoral artery"),
+    ("External pudendal veins", "Great saphenous vein"),
+    ("Sigmoid arteries", "Inferior mesenteric artery"),
+    ("Sigmoid veins", "Inferior mesenteric vein"),
+    ("Lymphatic vessels of breast", "Axillary lymphatic plexus"),
 ];
 
 /// A point on each of two lines, and the gap between them
@@ -178,12 +201,15 @@ fn pull(lines: &mut [Line], links: &mut [Link], l: usize) {
     }
 }
 
-pub fn solve(parts: &mut [Part], rg: &Rig) {
+/// First for all that the man has. Then once more with `her`, for what only a woman has: that joins what the
+/// two share, which stays as it is and counts where it lies in her.
+pub fn solve(parts: &mut [Part], her: Option<&Woman>) {
     let mut lines: Vec<Line> = vec![];
     for (i, p) in parts.iter().enumerate() {
-        if flows(p) {
-            let g = group(p);
-            lines.extend(p.lines.iter().filter(|l| l.len() > 1).map(|l| Line { part: i, group: g, pts: l.clone() }));
+        if flows(p) && p.sex != if her.is_some() { HIS } else { HERS } {
+            let (g, done) = (group(p), her.is_some() && p.sex != HERS);
+            let place = |q: &Pt| Pt { p: her.map_or(q.p, |w| w.place(p, q.p)), ..*q };
+            lines.extend(p.lines.iter().filter(|l| l.len() > 1).map(|l| Line { part: i, group: g, pts: l.iter().map(place).collect(), done }));
         }
     }
     // Links between lines, joining components smallest gap first
@@ -191,7 +217,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     for g in 0..GROUPS.len() {
         let ids: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].group == g).collect();
         let mut cand = vec![];
-        for &a in &ids {
+        for &a in ids.iter().filter(|&&i| !lines[i].done) {
             let n = lines[a].pts.len();
             for e in [0, n - 1] {
                 let p = lines[a].pts[e].p;
@@ -212,6 +238,9 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
         }
         cand.sort_by(|x, y| x.0.total_cmp(&y.0));
         let mut uf: Vec<usize> = (0..lines.len()).collect();
+        if let Some(first) = ids.iter().copied().find(|&i| lines[i].done) {
+            ids.iter().filter(|&&i| lines[i].done).for_each(|&i| uf[i] = first);
+        }
         let mut wide = vec![];
         for (gap, a, e, b, at) in cand {
             if gap > 0.030 {
@@ -241,7 +270,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     // back of the hand and ends in the axillary vein. Join what is still loose, or the way to the heart
     // would lead down one vein and back up another.
     for a in 0..lines.len() {
-        if NERVES.contains(&lines[a].group) {
+        if NERVES.contains(&lines[a].group) || lines[a].done {
             continue;
         }
         for first in [true, false] {
@@ -293,7 +322,10 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     let name = |i: usize| parts[lines[i].part].name.as_str();
     for (of, into) in SPRINGS {
         let mut near: Vec<Link> = vec![];
-        for a in (0..lines.len()).filter(|&a| name(a) == of) {
+        if !(0..lines.len()).any(|a| name(a) == of && !lines[a].done) {
+            continue;
+        }
+        for a in (0..lines.len()).filter(|&a| name(a) == of && !lines[a].done) {
             let mut best = ((a, 0), (0, 0), f32::MAX);
             for b in (0..lines.len()).filter(|&b| name(b) == into) {
                 for (i, p) in lines[a].pts.iter().enumerate() {
@@ -349,13 +381,13 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
 
     // Sources
     let mid = |n: &str| {
-        let v: Vec<Vec3> = parts.iter().filter(|p| p.name == n).flat_map(|p| p.pos.iter().copied()).collect();
-        assert!(!v.is_empty(), "no {n}");
-        v.iter().sum::<Vec3>() / v.len() as f32
+        let v: Vec<Vec3> = parts.iter().filter(|p| p.name == n && her.is_none()).flat_map(|p| p.pos.iter().copied()).collect();
+        assert!(!v.is_empty() || her.is_some(), "no {n}");
+        v.iter().sum::<Vec3>() / v.len().max(1) as f32
     };
     let mut seed: Vec<(usize, f32)> = vec![];
     let mut near = |names: &[&str], c: Vec3, t: f32| {
-        for name in names {
+        for name in names.iter().filter(|_| her.is_none()) {
             let mut best = (f32::MAX, 0);
             for (i, l) in lines.iter().enumerate().filter(|(_, l)| parts[l.part].name == *name) {
                 for k in [0, l.pts.len() - 1] {
@@ -388,7 +420,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             .flat_map(|p| p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize]))))
             .collect(),
     );
-    for (i, l) in lines.iter().enumerate().filter(|(_, l)| l.group == 5) {
+    for (i, l) in lines.iter().enumerate().filter(|(_, l)| l.group == 5 && her.is_none()) {
         for k in [0, l.pts.len() - 1] {
             let q = l.pts[k].p;
             if cns.distance(q.into(), 0.004) < 0.004 {
@@ -423,8 +455,11 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             }
         }
     };
-    let seed: Vec<(usize, f32, f64)> = seed.into_iter().map(|(i, t)| (i, t, t as f64)).collect();
-    run(&seed, &[], &mut tau, &mut up, &mut spent);
+    let mut seed: Vec<(usize, f32, f64)> = seed.into_iter().map(|(i, t)| (i, t, t as f64)).collect();
+    seed.extend(lines.iter().enumerate().filter(|(_, l)| l.done).flat_map(|(i, l)| { let b = base[i]; l.pts.iter().enumerate().map(move |(k, q)| (b + k, q.tau, q.spent)) }));
+    // What is solved already is not to be found again by another way
+    let closed: Vec<Option<(usize, usize)>> = lines.iter().map(|l| l.done.then_some((n, n))).collect();
+    run(&seed, &closed, &mut tau, &mut up, &mut spent);
     // A vessel that is reached from both ends would be split in the middle. It belongs to the side that
     // feeds, or drains, its widest point.
     let doors: Vec<Option<(usize, usize)>> = (0..lines.len())
@@ -433,7 +468,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             while up[k] >= 0 && line_of(up[k] as usize) == i {
                 k = up[k] as usize;
             }
-            (!NERVES.contains(&lines[i].group) && up[k] >= 0).then(|| (k, up[k] as usize))
+            if lines[i].done { Some((n, n)) } else { (!NERVES.contains(&lines[i].group) && up[k] >= 0).then(|| (k, up[k] as usize)) }
         })
         .collect();
     (tau, up, spent) = (vec![f32::MAX; n], vec![-1; n], vec![f64::MAX; n]);
@@ -477,6 +512,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     // Match skinning where a branch leaves its parent, parents first
     let mut order: Vec<usize> = (0..lines.len()).collect();
     let entry = |i: usize| (base[i]..base[i + 1]).min_by(|&a, &b| tau[a].total_cmp(&tau[b])).unwrap();
+    order.retain(|&i| !lines[i].done);
     order.sort_by(|&a, &b| tau[entry(a)].total_cmp(&tau[entry(b)]));
     for i in order {
         let e = entry(i);
@@ -499,10 +535,10 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
         }
     }
     // Renumber to the concatenated order the writer uses
-    for p in parts.iter_mut() {
-        if flows(p) {
-            p.lines.clear();
-        }
+    let kept: Vec<Vec<usize>> = parts.iter().map(|p| if her.is_some() && p.sex != HERS || !flows(p) { p.lines.iter().map(|l| l.len()).collect() } else { vec![] }).collect();
+    let mine = |p: &Part| flows(p) && if her.is_some() { p.sex == HERS } else { p.sex != HERS };
+    for p in parts.iter_mut().filter(|p| mine(p)) {
+        p.lines.clear();
     }
     let first: Vec<usize> = {
         // the writer walks parts in order; other curve parts (ducts, bronchi) sit in between
@@ -512,19 +548,23 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             by[l.part].push(i);
         }
         let mut c = 0;
-        for (i, p) in parts.iter().enumerate() {
+        for i in 0..parts.len() {
+            let mut inner = c;
             for &l in &by[i] {
-                at[l] = c;
-                c += lines[l].pts.len();
+                at[l] = inner;
+                inner += lines[l].pts.len();
             }
-            c += p.lines.iter().map(|l| l.len()).sum::<usize>();
+            c = inner.max(c + kept[i].iter().sum::<usize>());
         }
         at
     };
     for i in 0..lines.len() {
+        if lines[i].done {
+            continue;
+        }
         let mut l = std::mem::take(&mut lines[i].pts);
         for (k, q) in l.iter_mut().enumerate() {
-            q.tau = tau[base[i] + k];
+            (q.tau, q.spent) = (tau[base[i] + k], spent[base[i] + k]);
             let u = up[base[i] + k];
             q.up = if u < 0 { -1 } else { let o = line_of(u as usize); (first[o] + u as usize - base[o]) as i32 };
         }
@@ -535,7 +575,6 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             l.iter_mut().for_each(|q| q.up = -1);
         }
     }
-    let _ = rg;
 }
 
 pub fn blend(a: &Skin, b: &Skin, f: f32) -> Skin {

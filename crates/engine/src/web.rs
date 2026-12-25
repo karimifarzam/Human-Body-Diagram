@@ -217,7 +217,7 @@ impl Body {
         self.e.set_marks(&m);
     }
 
-    /// Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+    /// Balls for findings of a known size, eight numbers for each: middle where the atlas has it, radius, the
     /// part it goes with, colour. Their parts are numbered on from the last of the atlas.
     pub fn beads(&mut self, v: &[f32]) {
         let b: Vec<Bead> = v.chunks_exact(8).map(|c| Bead { at: Vec3::from_slice(c), r: c[3], on: c[4] as usize, colour: colour(&c[5..]) }).collect();
@@ -227,6 +227,19 @@ impl Body {
     pub fn seat(&self, part: usize, x: f32, y: f32, z: f32, r: f32) -> Vec<f32> {
         let (p, inside) = self.e.seat(part, Vec3::new(x, y, z), r);
         vec![p.x, p.y, p.z, inside as u32 as f32]
+    }
+
+    /// The fields that turn the man's body into the woman's, as unpacked
+    pub fn shape(&mut self, bytes: &[u8]) {
+        self.e.set_shape(bytes);
+    }
+    /// Turn into the woman (1) or the man (0)
+    pub fn turn_into(&mut self, share: f32, snap: bool) {
+        self.e.turn_into(share, snap);
+    }
+    /// How far the body has turned into the woman's, 0 to 1
+    pub fn share(&self) -> f32 {
+        self.e.share()
     }
 
     pub fn theme(&mut self, light: bool) {
@@ -285,7 +298,7 @@ impl Body {
     pub fn centre(&self, part: usize) -> Vec<f32> {
         self.e.centre(part).to_array().to_vec()
     }
-    /// Where a point of a part at rest is now
+    /// Where a point that the atlas gives for a part is now
     pub fn place(&self, part: usize, x: f32, y: f32, z: f32) -> Vec<f32> {
         self.e.place(part, Vec3::new(x, y, z)).to_array().to_vec()
     }

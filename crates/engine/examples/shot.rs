@@ -1,5 +1,6 @@
 //! Headless renders for look development.
 //!     shot <packs dir> <out.png> key=value...
+//! body=1 draws the woman, anything between 0 and 1 a body on its way from the man to her.
 use engine::{Engine, Look, Quality, atlas::Atlas, camera::View, pack};
 use glam::Vec3;
 
@@ -40,9 +41,22 @@ fn main() {
     // half:<share>=names draws them thinned out
     let thin: Vec<(f32, Vec<String>)> = a.iter().filter_map(|x| x.strip_prefix("half:")?.split_once('=')).map(|(k, v)| (k.parse().unwrap(), v.split(',').map(str::to_string).collect())).collect();
     let lv = num("level", 0.0) as usize;
+    let body = num("body", 0.0);
+    if let Some(d) = e.atlas.man.shape.as_ref().filter(|_| body > 0.0) {
+        let bytes = pack::inflate(&format!("{dir}/{}", d.file));
+        let t = std::time::Instant::now();
+        e.set_shape(&bytes);
+        let t1 = std::time::Instant::now();
+        e.turn_into(body, true);
+        println!("shape unpacked in {:.0} ms, body turned in {:.1} ms", (t1 - t).as_secs_f32() * 1e3, t1.elapsed().as_secs_f32() * 1e3);
+    }
+    let other = if body >= 0.5 { 2 } else { 1 };
     for s in 0..e.atlas.man.systems.len() {
         let key = e.atlas.keys[s].as_str();
-        if !show.iter().chain(&ghost).chain(&list("load")).any(|x| x == key || x == "all") && only.is_empty() {
+        if key == "woman" && other == 1 {
+            continue;
+        }
+        if !show.iter().chain(&ghost).chain(&list("load")).any(|x| x == key || x == "all") && only.is_empty() && key != "woman" {
             continue;
         }
         for l in 0..3 - lv {
@@ -65,7 +79,7 @@ fn main() {
         let z = d["z"].as_str().unwrap_or("-");
         let on = |l: &Vec<String>| l.iter().any(|x| x == z || x == s || x == "all" && s != "patch" || x == n || *x == tag || x == "eye" && s == "brain" && p.mat == 15);
         let mut k = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
-        if p.mat == 19 && !on(&focus) {
+        if p.sex == other || p.mat == 19 && !on(&focus) {
         } else if (on(&show) || on(&only)) && !on(&hide) {
             k.solid = 1.0;
         } else if on(&ghost) && !on(&hide) {

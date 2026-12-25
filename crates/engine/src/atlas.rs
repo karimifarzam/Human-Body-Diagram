@@ -15,6 +15,20 @@ pub struct Manifest {
     pub lines: LinesDesc,
     #[serde(rename = "lodError")]
     pub lod_error: [f32; 3],
+    #[serde(default)]
+    pub shape: Option<ShapeDesc>,
+}
+
+/// The fields that turn the man's body into the woman's, see `shape.rs`
+#[derive(Deserialize)]
+pub struct ShapeDesc {
+    pub n: [usize; 3],
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+    pub step: f32,
+    pub even: [[[f32; 2]; 3]; 2],
+    #[cfg(feature = "native")]
+    pub file: String,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +76,9 @@ pub struct PartDesc {
     pub h: [f32; 3],
     #[serde(default)]
     pub d: String,
+    /// 1 for what only a woman has, 2 for what only a man has
+    #[serde(default)]
+    pub w: u8,
     #[serde(default)]
     pub x: Option<usize>,
     /// how many indices its triangles take in each level, fine to coarse. The parts of a system follow each other.
@@ -167,7 +184,18 @@ pub struct Part {
     pub ranges: Option<[[u32; 2]; 3]>,
     /// -1 not a vessel or nerve; otherwise the flow group
     pub flow: i32,
+    /// 1 for what only a woman has, 2 for what only a man has
+    pub sex: u8,
+    /// stored as it lies in the woman's body rather than in the man's
+    pub own: bool,
+    /// goes by the field for the skin
+    pub outer: bool,
+    /// the system it stands among, which shades it
+    pub home: usize,
 }
+
+/// Material of skin, hair and nails
+const SKIN: u8 = 10;
 
 /// Balls that can stand for findings of a known size, such as a nodule. Their parts come after all others.
 pub const BEADS: usize = 8;
@@ -185,13 +213,15 @@ impl Atlas {
         let mut keys: Vec<String> = man.systems.iter().map(|s| s.key.clone()).collect();
         let tube = keys.len();
         keys.push("tubes".into());
-        let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1 };
+        let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1, sex: 0, own: false, outer: false, home: 0 };
         let mut parts = vec![blank.clone(); man.count];
         parts.extend((man.count..man.count + BEADS).map(|src| Part { sys: tube, mat: 11, src, ..blank.clone() }));
         let mut end = vec![[0u32; 3]; keys.len()];
         for (i, p) in man.parts.iter().enumerate() {
             let half = Vec3::from(p.h);
-            let sys = if p.r.is_some() { keys.iter().position(|k| *k == p.s).unwrap_or(tube) } else { tube };
+            let of = |s: &str| keys.iter().position(|k| *k == s).unwrap_or(tube);
+            // What only she has comes in packs of its own
+            let sys = if p.r.is_none() { tube } else if p.w == 1 { of("woman") } else { of(&p.s) };
             let mut place = |l: usize, n: u32| {
                 end[sys][l] += n;
                 [end[sys][l] - n, n]
@@ -206,6 +236,11 @@ impl Atlas {
                 mirror: p.x,
                 ranges: p.r.map(|r| [place(0, r[0]), place(1, r[1]), place(2, r[2])]),
                 flow: p.f.unwrap_or(-1),
+                sex: p.w,
+                // Her skin between the legs is stored like the skin around it, so that they always meet
+                own: p.w == 1 && p.m != SKIN,
+                outer: p.m == SKIN,
+                home: if p.r.is_some() { of(&p.s) } else { tube },
             };
             if let Some(m) = p.x {
                 parts[m] = Part { centre: Vec3::from(p.c) * Vec3::new(-1.0, 1.0, 1.0), mirror: Some(i), ..parts[i].clone() };

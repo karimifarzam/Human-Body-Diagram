@@ -4,9 +4,11 @@ pub mod beads;
 pub mod body;
 pub mod camera;
 pub mod gpu;
+mod grid;
 pub mod noise;
 pub mod palette;
 pub mod rig;
+pub mod shape;
 pub mod studio;
 pub mod tubes;
 #[cfg(feature = "native")]
@@ -48,6 +50,7 @@ pub struct Look {
 /// Sizes shared with the vertex shader
 const JOINTS: usize = 136;
 const TRACKS: usize = 120;
+const PARTS: usize = 8192;
 
 const HIDDEN: Look = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
 
@@ -106,8 +109,9 @@ pub struct Engine {
     tint: Vec<Vec3>,
     /// colours of the living tissue, to go back to
     own: Vec<Vec3>,
-    /// what `set_beads` was given last
+    /// what `set_beads` and `set_marks` were given last
     beads: Vec<beads::Bead>,
+    marks: Vec<[Vec4; 3]>,
     /// skin of each part's centre, to follow it in any pose
     grip: Vec<([u8; 4], [f32; 4])>,
     context: Vec<f32>,
@@ -133,6 +137,14 @@ pub struct Engine {
     /// which vessels and nerves carry the pulse overlay
     lit: Vec<f32>,
     pub vitals: body::Vitals,
+    /// what turns the man's body into the woman's, once it is wanted
+    shape: Option<shape::Shape>,
+    /// how far the body has turned into hers, the same before easing, and where it is heading
+    share: f32,
+    turned: f32,
+    share_goal: f32,
+    /// middle and half size of every part in him and in her
+    boxes: Vec<shape::Boxes>,
 }
 
 impl Engine {
@@ -152,17 +164,8 @@ impl Engine {
                 mem[s].i0[k + 1] = mem[s].i0[k] + d.levels[k].indices;
             }
         }
-        let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone(), &atlas.man.glides);
-        rig.slot = vec![None; n];
-        // All left tracks first, then their twins in the same order
-        for right in [false, true] {
-            for (i, d) in atlas.man.parts.iter().enumerate().filter(|(_, d)| !d.us.is_empty()) {
-                let twin = |i: usize| if right { atlas.parts[i].mirror } else { Some(i) };
-                if let Some(id) = twin(i) {
-                    rig.add_track(id, d, twin, right);
-                }
-            }
-        }
+        assert!(n <= PARTS);
+        let rig = shape::rig(&atlas, &|p| p);
         let name = |i: usize| atlas.man.parts.get(atlas.parts[i].src).map_or("", |d| d.n.as_str());
         let tint: Vec<Vec3> = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
@@ -197,6 +200,7 @@ impl Engine {
             own: tint.clone(),
             tint,
             beads: vec![],
+            marks: vec![],
             grip: vec![([0; 4], [1.0, 0.0, 0.0, 0.0]); n],
             context: vec![1.0; sys],
             settled: 1.0,
@@ -211,12 +215,15 @@ impl Engine {
             last: None,
             lo,
             ext: hi - lo,
+            shape: None,
+            share: 0.0,
+            turned: 0.0,
+            share_goal: 0.0,
+            boxes: vec![],
             atlas,
         };
         e.muscles = (0..e.atlas.man.count).filter(|&i| e.atlas.man.parts[e.atlas.parts[i].src].q.len() > 3).map(|i| (i, 0.0)).collect();
-        for k in 0..e.muscles.len() {
-            e.muscles[k].1 = e.belly(e.muscles[k].0).max(1e-3);
-        }
+        e.measure();
         e.vitals = body::Vitals::new(&e);
         e
     }
@@ -368,7 +375,8 @@ impl Engine {
 
     pub fn look(&mut self, i: usize, l: Look, snap: bool) {
         self.goal[i] = l;
-        if snap {
+        // Skin that one body has in place of the other's: a mixture of the two would have holes
+        if snap || self.atlas.parts[i].outer && self.atlas.parts[i].sex > 0 {
             self.look[i] = l;
         }
         self.parts_dirty = true;
@@ -389,17 +397,26 @@ impl Engine {
     }
 
     /// Mark places on parts: for each a ball (middle, radius) or a plane (point, 0), the direction of the
-    /// plane and the part, and the colour with the softness of the edge
+    /// plane and the part, and the colour with the softness of the edge. Places are those of the atlas.
     pub fn set_marks(&mut self, m: &[[Vec4; 3]]) {
-        let m = &m[..m.len().min(gpu::MARKS)];
-        let mut v = vec![Vec4::new(m.len() as f32, 0.0, 0.0, 0.0)];
-        v.extend(m.iter().flatten());
-        self.gpu.write_marks(&v);
+        self.marks = m[..m.len().min(gpu::MARKS)].to_vec();
+        self.write_marks();
         self.touch();
     }
 
-    /// Where a point of a part at rest is now
+    fn write_marks(&mut self) {
+        let mut v = vec![Vec4::new(self.marks.len() as f32, 0.0, 0.0, 0.0)];
+        for m in &self.marks {
+            // A ball keeps its size in either body
+            let (p, part) = (m[0].truncate(), (m[1].w as usize).min(self.atlas.parts.len() - 1));
+            v.extend([p.extend(m[0].w / self.scale(part, p)), m[1], m[2]]);
+        }
+        self.gpu.write_marks(&v);
+    }
+
+    /// Where a point that the atlas gives for a part is now
     pub fn place(&self, i: usize, p: Vec3) -> Vec3 {
+        let p = self.shaped(i, p);
         if self.rig.at_rest {
             return p;
         }
@@ -426,7 +443,7 @@ impl Engine {
 
     /// Whether `tick` would draw anything
     pub fn wants(&mut self, now: f64) -> bool {
-        let idle = self.n >= self.quality.samples && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.flows();
+        let idle = self.n >= self.quality.samples && self.turned == self.share_goal && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.flows();
         if idle {
             self.time = now;
         }
@@ -500,10 +517,11 @@ impl Engine {
         // How complete each system is decides how much its neighbours' baked shade applies
         let sys = self.atlas.keys.len();
         let (mut seen, mut all) = (vec![0f32; sys], vec![0f32; sys]);
-        for (p, l) in self.atlas.parts.iter().zip(&self.look) {
+        let other = if self.share_goal > 0.5 { 2 } else { 1 };
+        for (p, l) in self.atlas.parts.iter().zip(&self.look).filter(|(p, _)| p.sex != other) {
             let v = p.radius * p.radius;
-            all[p.sys] += v;
-            seen[p.sys] += v * l.solid;
+            all[p.home] += v;
+            seen[p.home] += v * l.solid;
         }
         for s in 0..sys {
             // Baked contact shade is only true at rest with the neighbours in place
@@ -519,13 +537,13 @@ impl Engine {
             self.gpu.part_data[i] = [
                 c.extend(p.mat as f32),
                 Vec4::new(l.solid, l.ghost, l.light, d[0]),
-                Vec4::new(slender(p.mat).unwrap_or(d[1]), d[2], l.dim, if tube { self.lit[i] } else { self.context[p.sys] }),
+                Vec4::new(slender(p.mat).unwrap_or(d[1]), d[2], l.dim, if tube { self.lit[i] } else { self.context[p.home] }),
                 Vec4::ZERO,
             ];
             let slot = self.rig.slot[i].unwrap_or(0) % (self.rig.tracks.len() / 2).max(1);
-            self.gpu.part_data[i][3] = Vec4::new((twin + slot * 4096) as f32, own.x, own.y, own.z);
+            self.gpu.part_data[i][3] = Vec4::new((twin + (slot + p.own as usize * 128) * PARTS) as f32, own.x, own.y, own.z);
         }
-        self.gpu.write_parts();
+        self.gpu.write_parts(self.atlas.parts.len());
     }
 
     /// Bounding sphere of everything solid or ghosted in the current pose
@@ -637,6 +655,9 @@ impl Engine {
         self.time = now;
         let mut moved = std::mem::take(&mut self.dirty);
         moved |= self.cam.update(dt);
+        if self.turn(dt) {
+            self.write_marks();
+        }
         self.live(dt);
         let mut eased = self.ease(dt);
         let calm = if self.rig.pose.iter().all(|v| v.abs() < 1.5) { 1.0 } else { 0.0 };
@@ -766,6 +787,7 @@ impl Engine {
             bg1: bg1.extend(self.jitter.y),
             pulse: Vec4::ZERO,
             beat: self.vitals.beat_uniform(),
+            shape: self.shape.as_ref().map_or([Vec4::ZERO; 6], |s| s.uniforms(self.share)),
         }
     }
 

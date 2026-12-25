@@ -13,7 +13,7 @@ const HOLLOW: u8 = 12;
 
 #[derive(Clone, Copy)]
 pub struct Bead {
-    /// middle, with the body at rest
+    /// middle, where the atlas has it
     pub at: Vec3,
     pub r: f32,
     /// the part it moves with
@@ -43,13 +43,16 @@ impl Engine {
                 continue;
             };
             let (j, w) = self.grip[b.on];
+            // Balls keep their size, so once the body has changed they are stored where they lie in it
+            let own = self.share() == 1.0 || self.atlas.parts[b.on].own;
+            let place = if own { self.shaped(b.on, b.at) } else { b.at };
             let mut m = tubes::Mesh::default();
             for r in 0..=RINGS {
                 let (up, y) = (r as f32 / RINGS as f32 * std::f32::consts::PI).sin_cos();
                 for c in 0..=SIDES {
                     let (z, x) = (c as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
                     let n = Vec3::new(x * up, y, z * up);
-                    let p = ((b.at + n * b.r - self.lo) * scale + 0.5).clamp(Vec3::ZERO, Vec3::splat(65535.0));
+                    let p = ((place + n * b.r - self.lo) * scale + 0.5).clamp(Vec3::ZERO, Vec3::splat(65535.0));
                     let q = tubes::oct(n);
                     m.a.push([p.x as u16, p.y as u16, p.z as u16, id as u16]);
                     let g = w.map(|w| (w * 255.0 + 0.5) as u8);
@@ -68,8 +71,10 @@ impl Engine {
             self.gpu.write_stream(s, 2, v, bytemuck::cast_slice(&m.c));
             self.gpu.write_stream(s, 3, v, bytemuck::cast_slice(&m.d));
             self.gpu.write_stream(s, 4, i0 + k * BALL.1, bytemuck::cast_slice(&m.idx));
+            let centre = self.shaped(b.on, b.at);
             let p = &mut self.atlas.parts[id];
-            (p.centre, p.radius, p.half) = (b.at, b.r, Vec3::splat(b.r));
+            (p.centre, p.radius, p.half) = (centre, b.r, Vec3::splat(b.r));
+            p.own = own;
             p.ranges = Some([[(i0 + k * BALL.1) as u32, BALL.1 as u32]; 3]);
             self.grip[id] = (j, w);
             self.set_tint(id, b.colour);

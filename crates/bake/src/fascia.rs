@@ -535,7 +535,7 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
     }
 
     // ---- What moves it, and the course of its fibres ----
-    let bones: Vec<Vec<(usize, f32)>> = coarse.pos.par_iter().map(|q| crate::idw(&crate::auto(*q, "l", rg, jb), 3.0)).collect();
+    let bones: Vec<Vec<(usize, f32)>> = coarse.pos.par_iter().map(|q| crate::idw(&crate::auto(*q, &crate::EVERY, rg, jb), 3.0)).collect();
     let bones = crate::even(&coarse.pos, &coarse.tri, &bones, 6);
     let course = geom::stream(&coarse.pos, &coarse.tri, &cadj, &springs(parts, &coarse));
 

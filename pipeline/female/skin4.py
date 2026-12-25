@@ -11,7 +11,11 @@ def run(verbose=True):
     for it in range(4):
         X=g(V); n=vnormals(X,T); W=Within(*closed(X,PT)); tr=cKDTree(X); d,i=tr.query(f); s=((f-X[i])*n[i]).sum(1); o=~W(f); need=np.where(o,d,-np.abs(s))+.0016; bad=need>0; print(it,'outside',o.sum(),'deepest mm',round(d[o].max()*1000,2) if o.any() else 0,'too close',bad.sum(),flush=True)
         if o.sum()<40 and it>1: break
-        push=np.zeros(len(X)); tb=cKDTree(X[i[bad]]); dd,ii=tb.query(X,k=12,distance_upper_bound=.03); val=np.where(np.isfinite(dd),need[bad][np.minimum(ii,bad.sum()-1)]*np.exp(-(np.minimum(dd,1)/.012)**2),0).max(1); push=val*1.05
+        push=np.zeros(len(X)); tb=cKDTree(X[i[bad]]); dd,ii=tb.query(X,k=min(60,int(bad.sum())),distance_upper_bound=.08); w_=.030 if it==0 else .014; val=np.where(np.isfinite(dd),need[bad][np.minimum(ii,bad.sum()-1)]*np.exp(-(np.minimum(dd,1)/w_)**2),0).max(1); push=np.maximum(val*1.03,0)
         idx=np.unique(np.r_[np.random.default_rng(it).permutation(len(V))[:60000],np.where(push>2e-4)[0]]); idx=idx[~GEN[idx]]; g=field.solve(V[idx],X[idx]+n[idx]*push[idx,None],lam=.015,steps=(.008,),start=g,verbose=False,its=140,tol=5e-4)
-    field.save(g,'/home/user/anat/male/OUT.npz'); X=g(V); np.save('/home/user/anat/male/skin_f.npy',X); return g
+    g=flanks(g); field.save(g,'/home/user/anat/male/OUT.npz'); X=g(V); np.save('/home/user/anat/male/skin_f.npy',X); return g
+def flanks(g):
+    "the chest a little narrower: all of its side and back shift evenly, the arm stays"
+    X=g(V); x,y,z=X.T; wy=sm(y,1.02,1.10)*(1-sm(y,1.195,1.265)); front=sm(z,.004,.045); low=1-sm(y,1.105,1.142); side=sm(x,.070,.140)*wy*np.maximum(front,low); back=sm(-z,.045,.090)*(1-sm(x,.085,.135))*wy; d=np.zeros_like(X); d[:,0]=-.0095*side; d[:,2]=.0045*back; d[armN|(x>.170)]=0; from skin3 import spread_add
+    d=np.stack([spread_add(d[:,k]) for k in range(3)],1); d[:,0]*=sm(x,.0,.02); idx=np.unique(np.r_[np.random.default_rng(9).permutation(len(V))[:60000],np.where(np.linalg.norm(d,axis=1)>2e-4)[0][::2]]); idx=idx[~GEN[idx]]; g=field.solve(V[idx],X[idx]+d[idx],lam=.015,steps=(.008,),start=g,verbose=False,its=160,tol=5e-4); print('chest narrower by up to mm',round(np.linalg.norm(d,axis=1).max()*1000,1)); return g
 if __name__=='__main__': run()

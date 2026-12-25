@@ -26,7 +26,12 @@ pub struct Frame {
     pub bg1: Vec4,
     pub pulse: Vec4,
     pub beat: [Vec4; 2],
+    pub shape: [Vec4; 6],
 }
+
+/// Texels in a row of the table of parts, and how many of its rows they may fill
+const ROW: u32 = 1024;
+const PART_ROWS: u32 = 32;
 
 /// Bytes an entry takes in the streams of a system: position, skin, surface, shade, index
 pub const STRIDE: [usize; 5] = [8, 8, 8, 4, 4];
@@ -86,6 +91,9 @@ pub struct Gpu {
     body_bg: BindGroup,
     /// fibres, clouds and cells, plain until `grain` has drawn them all
     grain: Vec<TextureView>,
+    plain: [TextureView; 3],
+    /// how far each place moves from one body to the other; nothing in it until that is wanted
+    shape: TextureView,
     tile_bg: Vec<BindGroup>,
     shadow_size: u32,
     shadow_view: TextureView,
@@ -174,7 +182,7 @@ fn texture(device: &Device, queue: &Queue, t: noise::Tex) -> TextureView {
     tex.create_view(&Default::default())
 }
 
-fn body_group(device: &Device, layout: &BindGroupLayout, [frame, joints, marks]: [&Buffer; 3], parts: &Texture, rep: &Sampler, grain: &[TextureView]) -> BindGroup {
+fn body_group(device: &Device, layout: &BindGroupLayout, [frame, joints, marks]: [&Buffer; 3], parts: &Texture, rep: &Sampler, grain: &[TextureView], shape: &TextureView) -> BindGroup {
     fn view(binding: u32, t: &TextureView) -> BindGroupEntry<'_> {
         BindGroupEntry { binding, resource: BindingResource::TextureView(t) }
     }
@@ -190,6 +198,7 @@ fn body_group(device: &Device, layout: &BindGroupLayout, [frame, joints, marks]:
             view(5, &grain[1]),
             view(6, &grain[2]),
             BindGroupEntry { binding: 7, resource: marks.as_entire_binding() },
+            view(8, shape),
         ],
     })
 }
@@ -287,7 +296,7 @@ impl Gpu {
         let parts = device.create_texture(&TextureDescriptor {
             label: Some("parts"),
             // Four texels a part, then the stations of all tracks
-            size: Extent3d { width: 1024, height: 24, depth_or_array_layers: 1 },
+            size: Extent3d { width: ROW, height: PART_ROWS + 8, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
@@ -314,10 +323,11 @@ impl Gpu {
         let ubo = |binding: u32, visibility: ShaderStages| BindGroupLayoutEntry { binding, visibility, ty: BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None };
         let tex = |binding: u32, visibility: ShaderStages, sample_type: TextureSampleType, view_dimension: TextureViewDimension| BindGroupLayoutEntry { binding, visibility, ty: BindingType::Texture { sample_type, view_dimension, multisampled: false }, count: None };
         let smp = |binding: u32, ty: SamplerBindingType| BindGroupLayoutEntry { binding, visibility: fs, ty: BindingType::Sampler(ty), count: None };
+        let both = |e: BindGroupLayoutEntry| BindGroupLayoutEntry { visibility: vf, ..e };
         let (filt, raw) = (TextureSampleType::Float { filterable: true }, TextureSampleType::Float { filterable: false });
         use TextureViewDimension::{D2, D3};
         let layout = |label: &str, e: &[BindGroupLayoutEntry]| device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some(label), entries: e });
-        let body_layout = layout("body", &[ubo(0, vf), ubo(1, ShaderStages::VERTEX), tex(2, vf, raw, D2), smp(3, SamplerBindingType::Filtering), tex(4, fs, filt, D2), tex(5, fs, filt, D3), tex(6, fs, filt, D3), ubo(7, fs)]);
+        let body_layout = layout("body", &[ubo(0, vf), ubo(1, ShaderStages::VERTEX), tex(2, vf, raw, D2), both(smp(3, SamplerBindingType::Filtering)), tex(4, fs, filt, D2), tex(5, fs, filt, D3), tex(6, fs, filt, D3), ubo(7, fs), tex(8, ShaderStages::VERTEX, filt, D3)]);
         let tile_layout = layout("tile", &[ubo(0, ShaderStages::VERTEX)]);
         let scene_layout = layout("scene", &[tex(0, fs, raw, D2)]);
         let light_layout = layout(
@@ -353,7 +363,8 @@ impl Gpu {
         }
         // Even tones: what the grain of tissue comes to on average
         let plain = [noise::plain([1, 1, 1], 0.5), noise::plain([2; 3], 0.5), noise::plain([2; 3], 1.0)].map(|t| texture(&device, &queue, t));
-        let body_bg = body_group(&device, &body_layout, [&frame, &joints, &marks], &parts, &rep, &plain);
+        let shape = texture(&device, &queue, noise::plain([2; 3], 0.0));
+        let body_bg = body_group(&device, &body_layout, [&frame, &joints, &marks], &parts, &rep, &plain, &shape);
 
         let shadow_view = device
             .create_texture(&TextureDescriptor {
@@ -380,6 +391,8 @@ impl Gpu {
             body_layout,
             body_bg,
             grain: vec![],
+            plain,
+            shape,
             tile_bg,
             shadow_size,
             shadow_view,
@@ -393,7 +406,7 @@ impl Gpu {
             sys: (0..systems).map(|_| None).collect(),
             targets: None,
             flip: 0,
-            part_data: vec![[Vec4::ZERO; 4]; 4096],
+            part_data: vec![[Vec4::ZERO; 4]; (PART_ROWS * ROW / 4) as usize],
             device,
             queue,
         };
@@ -412,10 +425,39 @@ impl Gpu {
         if let Some(f) = make.get(self.grain.len()) {
             self.grain.push(texture(&self.device, &self.queue, f()));
             if self.grain.len() == make.len() {
-                self.body_bg = body_group(&self.device, &self.body_layout, [&self.frame, &self.joints, &self.marks], &self.parts, &self.rep, &self.grain);
+                self.bind_body();
             }
         }
         self.grain.len() < make.len()
+    }
+
+    fn bind_body(&mut self) {
+        let grain = if self.grain.len() == self.plain.len() { &self.grain } else { &self.plain[..] };
+        self.body_bg = body_group(&self.device, &self.body_layout, [&self.frame, &self.joints, &self.marks], &self.parts, &self.rep, grain, &self.shape);
+    }
+
+    /// The fields that turn one body into the other, four half floats for each place
+    pub fn set_shape(&mut self, [width, height, depth]: [u32; 3], texels: &[u8]) {
+        let size = Extent3d { width, height, depth_or_array_layers: depth };
+        let tex = self.device.create_texture(&TextureDescriptor {
+            label: Some("shape"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D3,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.queue.write_texture(
+            TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+            texels,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 8), rows_per_image: Some(height) },
+            size,
+        );
+        self.shape = tex.create_view(&Default::default());
+        self.bind_body();
     }
 
     /// Make one more of the pipelines that the first picture did without. `false` when there are none left.
@@ -496,7 +538,7 @@ impl Gpu {
     /// Joints, and eight rows of stations
     pub fn write_joints(&self, j: &[Vec4], tracks: &[Vec4]) {
         self.queue.write_buffer(&self.joints, 0, bytemuck::cast_slice(j));
-        self.write_rows(16, 8, bytemuck::cast_slice(tracks));
+        self.write_rows(PART_ROWS, 8, bytemuck::cast_slice(tracks));
     }
 
     /// Marked places, as the shader lays them out
@@ -504,16 +546,18 @@ impl Gpu {
         self.queue.write_buffer(&self.marks, 0, bytemuck::cast_slice(m));
     }
 
-    pub fn write_parts(&self) {
-        self.write_rows(0, 16, bytemuck::cast_slice(&self.part_data));
+    /// The first `n` parts
+    pub fn write_parts(&self, n: usize) {
+        let rows = (n as u32 * 4).div_ceil(ROW);
+        self.write_rows(0, rows, bytemuck::cast_slice(&self.part_data[..(rows * ROW / 4) as usize]));
     }
 
     fn write_rows(&self, first: u32, n: u32, bytes: &[u8]) {
         self.queue.write_texture(
             TexelCopyTextureInfo { texture: &self.parts, mip_level: 0, origin: Origin3d { x: 0, y: first, z: 0 }, aspect: TextureAspect::All },
             bytes,
-            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(1024 * 16), rows_per_image: Some(n) },
-            Extent3d { width: 1024, height: n, depth_or_array_layers: 1 },
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(ROW * 16), rows_per_image: Some(n) },
+            Extent3d { width: ROW, height: n, depth_or_array_layers: 1 },
         );
     }
 

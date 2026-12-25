@@ -157,14 +157,23 @@ pub struct Rig {
 }
 
 impl Rig {
-    pub fn new(joints: &[JointDesc], dofs: Vec<DofDesc>, glides: &[GlideDesc]) -> Rig {
+    /// `at` says where each place that the atlas gives lies in the body shown
+    pub fn new(joints: &[JointDesc], mut dofs: Vec<DofDesc>, glides: &[GlideDesc], at: &dyn Fn(Vec3) -> Vec3) -> Rig {
         let glides = glides
             .iter()
             .map(|g| {
-                let body = Body { o: g.o.into(), turn: Quat::IDENTITY, axes: g.axes.into(), r: 1.0, shut: Vec3::ZERO };
-                Glide { j: g.j, on: g.on, body, p: g.p.map(|p| (p.into(), body.local(p.into()).length())) }
+                let (o, axes) = stretch(at, g.o.into(), g.axes.into());
+                let body = Body { o, turn: Quat::IDENTITY, axes, r: 1.0, shut: Vec3::ZERO };
+                Glide { j: g.j, on: g.on, body, p: g.p.map(|p| (at(p.into()), body.local(at(p.into())).length())) }
             })
             .collect();
+        // Axes that follow a bone turn with it; those square to the body stay so
+        for x in dofs.iter_mut().flat_map(|d| &mut d.d).filter(|x| !x.t) {
+            let (a, p) = (Vec3::from(x.a), Vec3::from(joints[x.j].pivot));
+            if a.abs().max_element() < 0.9999 * a.length() {
+                x.a = ((at(p + a * 0.012) - at(p - a * 0.012)).normalize() * a.length()).into();
+            }
+        }
         let names: Vec<String> = joints.iter().map(|j| j.name.clone()).collect();
         let mirror = names
             .iter()
@@ -179,7 +188,7 @@ impl Rig {
             placed: vec![],
             slot: vec![],
             parent: joints.iter().map(|j| j.parent).collect(),
-            pivot: joints.iter().map(|j| j.pivot.into()).collect(),
+            pivot: joints.iter().map(|j| at(j.pivot.into())).collect(),
             orient: joints.iter().map(|j| j.orient).collect(),
             pose: vec![0.0; dofs.len()],
             world: vec![Rigid::ID; joints.len()],
@@ -202,15 +211,19 @@ impl Rig {
 
     /// The track of a muscle as the atlas describes it; `mirror` for the twin on the right, whose parts
     /// `own` gives for those on the left
-    pub fn add_track(&mut self, part: usize, d: &PartDesc, own: impl Fn(usize) -> Option<usize>, mirror: bool) {
+    pub fn add_track(&mut self, part: usize, d: &PartDesc, own: impl Fn(usize) -> Option<usize>, mirror: bool, at: &dyn Fn(Vec3) -> Vec3) {
         let side = |x: f32, y: f32, z: f32| Vec3::new(if mirror { -x } else { x }, y, z);
         let twin = |j: u8| if mirror && j < STOP { self.mirror[j as usize] as u8 } else { j };
-        let pins: Vec<Pin> = d.u.iter().zip(&d.ub).map(|(s, b)| Pin { p: side(s.0, s.1, s.2), broad: *b, j: s.3.map(twin), w: s.4 }).collect();
-        let c: Vec<Vec3> = d.us.iter().map(|s| side(s[0], s[1], s[2])).collect();
+        let pins: Vec<Pin> = d.u.iter().zip(&d.ub).map(|(s, b)| Pin { p: at(side(s.0, s.1, s.2)), broad: *b, j: s.3.map(twin), w: s.4 }).collect();
+        let c0: Vec<Vec3> = d.us.iter().map(|s| side(s[0], s[1], s[2])).collect();
+        let c: Vec<Vec3> = c0.iter().map(|c| at(*c)).collect();
         let line: Vec<Vec3> = pins.iter().map(|p| p.p).collect();
         let mut round = d.uw.as_ref().map(|v| {
             let [o, shut] = [v.o, v.shut].map(|a| side(a[0], a[1], a[2]));
-            Over { leg: v.pin, joint: twin(v.on) as usize, body: Body { o, turn: Quat::IDENTITY, axes: v.axes.into(), r: v.r, shut }, clear: v.clear, need: 1.0 }
+            let old = Vec3::from(v.axes) * v.r;
+            let (o, new) = stretch(at, o, old);
+            let axes = Vec3::from(v.axes) * new / old;
+            Over { leg: v.pin, joint: twin(v.on) as usize, body: Body { o, turn: Quat::IDENTITY, axes, r: v.r, shut }, clear: v.clear * (new / old).element_product().cbrt(), need: 1.0 }
         });
         let way = Way::new(&line, round.map(|v| (v.leg, v.body)));
         let stops: Vec<Stop> = (0..STOPS)
@@ -219,6 +232,7 @@ impl Rig {
                 let i = d.uf[1..].iter().position(|x| f <= x + 1e-5).unwrap_or(pins.len() - 2);
                 let s = way.at[i] + (f - d.uf[i]) / (d.uf[i + 1] - d.uf[i]) * (way.at[i + 1] - way.at[i]);
                 let (dir, w) = (heading(&c, k), side(d.us[k][4], d.us[k][5], d.us[k][6]));
+                let w = (at(c0[k] + w * 0.01) - at(c0[k] - w * 0.01)).normalize_or_zero() * w.length();
                 let wide = w.reject_from(dir).normalize_or(dir.any_orthonormal_vector());
                 Stop { p: c[k], dir, s, off: c[k] - way.place(s), give: d.us[k][3], wide, flat: w.length().min(1.0) }
             })
@@ -447,6 +461,12 @@ impl Rig {
             None => blend(&self.world, p, j, w),
         }
     }
+}
+
+/// A rounded body in the body shown: its middle, and how far it reaches along the axes
+fn stretch(at: &dyn Fn(Vec3) -> Vec3, o: Vec3, axes: Vec3) -> (Vec3, Vec3) {
+    let reach = |a: Vec3| (at(o + a) - at(o - a)).length() * 0.5;
+    (at(o), Vec3::new(reach(Vec3::X * axes.x), reach(Vec3::Y * axes.y), reach(Vec3::Z * axes.z)))
 }
 
 impl Track {

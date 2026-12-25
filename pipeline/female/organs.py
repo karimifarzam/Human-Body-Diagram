@@ -54,10 +54,10 @@ def welded(v,t):
 def tube(n,c,rw,ra=None,**k):
     kw={x:k.pop(x) for x in ('w0','k','ends','power','frame','shape','scale') if x in k}; v,t,uv=sweep(c,rw,rw if ra is None else ra,**kw); return add(n,v,t,uv=uv,nrm=welded(v,t),**k)
 # ---- the uterus: seven and a half centimetres long, leaning forward over the bladder
-UL=.0745; OS=A(0.0008,.8005,-.0212)
+UL=.0745; OS=A(0,.8005,-.0212)
 def uterus():
     s=np.linspace(0,UL,150); ang=np.radians(np.interp(s,[0,.022,.036,.050,UL],[47,45,41,37,34])); ds=np.gradient(s); 
-    c=np.stack([.0014*np.sin(s/UL*2.2),np.r_[0,np.cumsum((np.sin(ang)*ds)[1:])],np.r_[0,np.cumsum((np.cos(ang)*ds)[1:])]],1)+OS
+    c=np.stack([0*s,np.r_[0,np.cumsum((np.sin(ang)*ds)[1:])],np.r_[0,np.cumsum((np.cos(ang)*ds)[1:])]],1)+OS
     k=[0,.0012,.004,.009,.016,.024,.030,.036,.044,.052,.059,.0645,.069,.0722,UL]
     w=PchipInterpolator(k,[.0052,.0092,.0118,.0130,.0133,.0127,.0122,.0138,.0178,.0220,.0246,.0236,.0190,.0128,0])(s)
     a=PchipInterpolator(k,[.0045,.0082,.0104,.0113,.0114,.0106,.0100,.0109,.0128,.0143,.0148,.0137,.0108,.0072,0])(s)
@@ -152,8 +152,8 @@ def bladder():
         if len(x.vertices)<100: continue
         x=x.subdivide_loop(iterations=1); L=trimesh.smoothing.laplacian_calculation(x,equal_weight=True); w=np.asarray(x.vertices).copy(); w0=w.copy()
         for k in range(26): w=w+.5*(L@w-w) if k%2==0 else w-.52*(L@w-w)
-        tip=np.exp(-(np.linalg.norm(w0-A(0,.8095,.0305),axis=1)/.013)**2)[:,None]
-        for k in range(260): w=w+.5*tip*(L@w-w)
+        tip=np.exp(-(np.linalg.norm(w0-A(0,.8095,.0305),axis=1)/.018)**2)[:,None]
+        for k in range(420): w=w+.5*tip*(L@w-w)
         V_.append(w); T_.append(np.asarray(x.faces)+o); o+=len(w)
     add('Urinary bladder',np.concatenate(V_),np.concatenate(T_),path=p['p'])
 def build():

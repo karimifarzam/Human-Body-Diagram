@@ -17,6 +17,9 @@ const STOP = 240u;       // joint numbers from here on are stations of the part'
 // A ball (middle, radius), or all beyond a plane (a point on it, 0). Direction of the plane, and the
 // part. Colour, and how soft the edge is in metres.
 @group(0) @binding(7) var<uniform> M: array<vec4f, 50>;
+// How far each place moves from the man's body to the woman's. Behind the field for all that lies inside
+// stands the one for the skin.
+@group(0) @binding(8) var shape: texture_3d<f32>;
 @group(1) @binding(0) var<uniform> tile: vec4u;
 @group(2) @binding(0) var scene_z: texture_2d<f32>;
 
@@ -45,6 +48,17 @@ fn part(i: u32, k: u32) -> vec4f {
   return textureLoad(parts, vec2u((i & 255u) * 4u + k, i >> 8u), 0);
 }
 
+// How far a place of the man's body is from where it lies in the woman's; see shape.rs
+fn shift(p: vec3f, skin: bool) -> vec3f {
+  let q = vec3f(abs(p.x), p.yz);
+  let n = vec3f(textureDimensions(shape)) * vec3f(1.0, 1.0, 0.5);
+  let g = clamp((q - F.shape[0].xyz) * F.shape[1].xyz, vec3f(0.0), n.zyx - 1.0);
+  let at = (g.zyx + vec3f(0.5, 0.5, select(0.5, n.z + 0.5, skin))) / vec3f(n.xy, n.z * 2.0);
+  let k = select(2u, 4u, skin);
+  let d = textureSampleLevel(shape, rep, at, 0.0).xyz + q * F.shape[k].xyz + F.shape[k + 1u].xyz;
+  return vec3f(select(d.x, -d.x, p.x < 0.0), d.yz);
+}
+
 // One continuous motion for the whole heart, its vessels included: atria squeeze, then the
 // ventricles narrow and twist while the plane of the valves is drawn toward the apex.
 fn heartbeat(p0: vec3f) -> vec3f {
@@ -67,7 +81,7 @@ fn heartbeat(p0: vec3f) -> vec3f {
 struct Dual { q: vec4f, t: vec4f }
 fn joint(j: u32, o: u32, t: u32) -> Dual {
   if (j >= STOP) {
-    let x = vec2u((t & 31u) * 32u + (j - STOP) * 2u, 16u + (t >> 5u));
+    let x = vec2u((t & 31u) * 32u + (j - STOP) * 2u, 32u + (t >> 5u));
     return Dual(textureLoad(parts, x, 0), textureLoad(parts, x + vec2u(1u, 0u), 0));
   }
   return Dual(J[(j + o) * 2u], J[(j + o) * 2u + 1u]);
@@ -81,9 +95,24 @@ fn pose(v: In) -> Posed {
   let rest = p;
   var id = v.pos.w;
   let own = part(id, 3u);
-  let slot = floor(own.x / 4096.0);
+  // The twin, the track, and whether this is stored as it lies in the woman's body
+  let code = u32(own.x);
+  let slot = (code >> 13u) & 127u;
   let mirrored = v.half == 1u;
-  if (mirrored) { id = u32(own.x - slot * 4096.0); }
+  if (F.shape[0].w > 0.0) {
+    let k = F.shape[0].w - f32(code >> 20u);
+    if (k != 0.0) {
+      // The surface turns as two short ways across it do. On the smooth skin these are as long as a cell
+      // of the grid, whose edges would show otherwise.
+      let skin = u32(part(id, 0u).w + 0.5) == 10u;
+      let u = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.8), n)) * select(0.003, 0.008, skin);
+      let w = cross(n, u);
+      let here = shift(p, skin);
+      n = normalize(cross(u + k * (shift(p + u, skin) - here), w + k * (shift(p + w, skin) - here)));
+      p += k * here;
+    }
+  }
+  if (mirrored) { id = code & 8191u; }
   let d = part(id, 2u);
   // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
   p += n * (max(d.x, 0.0) * v.aux.w * 0.05 * (1.0 - v.aux.z));
@@ -95,7 +124,7 @@ fn pose(v: In) -> Posed {
   if (mirrored) { p.x = -p.x; n.x = -n.x; }
 
   let o = select(0u, JOINTS, mirrored);
-  let track = u32(slot) + select(0u, TRACKS, mirrored);
+  let track = slot + select(0u, TRACKS, mirrored);
   let first = joint(v.joints.x, o, track);
   var q = first.q * v.weights.x;
   var t = first.t * v.weights.x;
