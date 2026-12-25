@@ -185,6 +185,67 @@ fn borrow(at: &[Vec3], from: &[(Vec3, Skin)]) -> Vec<Vec<(usize, f32)>> {
         .collect()
 }
 
+/// How far her breast reaches over the chest, as an outline round its middle, seen straight on in the man's measures
+pub struct Outline {
+    mid: Vec2,
+    r: Vec<f32>,
+}
+
+/// Across the breast, up, and out of the chest
+const ACROSS: Vec3 = Vec3::new(0.906308, 0.0, -0.422618);
+const OUT: Vec3 = Vec3::new(0.422618, 0.0, 0.906308);
+
+impl Outline {
+    pub fn read(dir: &str) -> Option<Outline> {
+        let file: File = serde_json::from_slice(&std::fs::read(format!("{dir}/woman.json")).ok()?).unwrap();
+        let v = crate::read_f32(&format!("{dir}/woman_v.f32"));
+        let all: Vec<Vec2> = file
+            .parts
+            .iter()
+            .filter(|it| it.n.starts_with("Glandular tissue of breast") || it.n.starts_with("Suspensory ligaments of breast"))
+            .flat_map(|it| (it.v[0]..it.v[0] + it.v[1]).map(|k| flat(Vec3::from_slice(&v[k * 16..]))))
+            .collect();
+        let (lo, hi) = all.iter().fold((Vec2::MAX, Vec2::MIN), |b, q| (b.0.min(*q), b.1.max(*q)));
+        let mid = (lo + hi) * 0.5;
+        const N: usize = 96;
+        let turn = |q: Vec2| (q.y.atan2(q.x) / std::f32::consts::TAU).rem_euclid(1.0) * N as f32;
+        let mut r = vec![0f32; N];
+        for q in &all {
+            let k = turn(*q - mid) as usize % N;
+            r[k] = r[k].max(q.distance(mid));
+        }
+        // Lobes stick out here and there: a calm line around them
+        let round = |r: &[f32], f: &dyn Fn(&[f32]) -> f32, w: usize| (0..N).map(|k| f(&(0..=2 * w).map(|j| r[(k + N + j - w) % N]).collect::<Vec<_>>())).collect::<Vec<f32>>();
+        r = round(&r, &|x| x.iter().fold(0.0, |a, b| a.max(*b)), 5);
+        for _ in 0..4 {
+            r = round(&r, &|x| x.iter().sum::<f32>() / x.len() as f32, 3);
+        }
+        r.iter_mut().for_each(|x| *x += 0.003);
+        Some(Outline { mid, r })
+    }
+
+    /// The place on the outline in the direction of this one, and how far this one is beyond it
+    pub fn edge(&self, p: Vec3) -> (Vec3, f32) {
+        let q = flat(p) - self.mid;
+        let k = (q.y.atan2(q.x) / std::f32::consts::TAU).rem_euclid(1.0) * self.r.len() as f32;
+        let (i, f) = (k as usize, k.fract());
+        let r = self.r[i % self.r.len()] * (1.0 - f) + self.r[(i + 1) % self.r.len()] * f;
+        let d = q.normalize_or(Vec2::X) * (r - q.length());
+        (p + ACROSS * d.x + Vec3::Y * d.y, q.length() - r)
+    }
+
+    /// Whether this lies on the front of the chest at all
+    pub fn faces(p: Vec3, n: Vec3) -> bool {
+        (1.15..1.42).contains(&p.y) && p.x > 0.0 && n.dot(OUT) > 0.05
+    }
+
+    pub const OUT: Vec3 = OUT;
+}
+
+fn flat(p: Vec3) -> Vec2 {
+    Vec2::new(p.dot(ACROSS), p.y)
+}
+
 /// Marks what a woman does not have and adds what only she does, at the end of the list
 pub fn join(parts: &mut Vec<Part>, dir: &str, rg: &Rig, jb: &[Bvh]) -> Option<Woman> {
     let file: File = serde_json::from_slice(&std::fs::read(format!("{dir}/woman.json")).ok()?).unwrap();

@@ -421,6 +421,7 @@ fn main() {
     tails(&mut parts);
     lap("skin weights");
     cut::apply(&mut parts);
+    pads::folds(&mut parts);
     lap("organs cut");
     if a.iter().any(|x| x == "--shape") {
         shape::dump(out, &parts, &rg);
@@ -430,7 +431,7 @@ fn main() {
     cover.settle(&mut parts, &rg);
     cover.lend(&mut parts);
     lap("skin settled");
-    fat::build(&mut parts, &cover, &sheet);
+    fat::build(&mut parts, &cover, &sheet, woman::Outline::read(dir).as_ref());
     pads::build(&mut parts, &cover, &sheet, &rg);
     lap("fat");
     let her = woman::join(&mut parts, dir, &rg, &jb);
@@ -459,7 +460,7 @@ fn main() {
     lap("levels of detail");
 
     // ---- Occlusion, thickness ----
-    let hollow = |p: &Part| matches!(p.mat, mat::FASCIA | mat::BURSA | mat::CLEAR);
+    let hollow = |p: &Part| matches!(p.mat, mat::FASCIA | mat::BURSA | mat::CLEAR | mat::FAT);
     let occ = |w: Option<&woman::Woman>, f: &dyn Fn(&Part) -> bool| {
         let mut t: Vec<[Vec3A; 3]> = vec![];
         for p in parts.iter().filter(|p| f(p) && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
@@ -532,7 +533,7 @@ fn main() {
     lap("occlusion");
 
     // ---- What lies on top of what, and the best angle to see it from ----
-    layering(&mut parts, &ctx[&sys("bone")], round_hers.get(&sys("bone")));
+    layering(&mut parts, &ctx[&sys("bone")], round_hers.get(&sys("bone")), her.as_ref());
     lap("layering");
 
     flow::solve(&mut parts, None);
@@ -1683,8 +1684,9 @@ pub fn hemi(i: usize, n: usize) -> Vec3 {
 }
 
 /// For each muscle: which muscles lie between it and the skin (`over`), how many on
-/// average (`cover`), and a view direction from which it is most exposed.
-fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>) {
+/// average (`cover`), and a view direction from which it is most exposed. For an organ, `cover` is
+/// how much of it other organs hide even from there.
+fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Option<&woman::Woman>) {
     let mx = Vec3::new(-1.0, 1.0, 1.0);
     let mut skin = vec![];
     let mut all = vec![];
@@ -1709,6 +1711,27 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>) {
         }
     }
     let (skin, all) = (Bvh::new(skin), Bvh::new(all));
+    // Organs in him and in her, and whose each triangle is. The omentum is folded away for what lies under it.
+    let organs = [None, her].map(|w| {
+        let (mut t, mut whose) = (vec![], vec![]);
+        for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.sys == sys("organ") && !matches!(p.mat, mat::FASCIA | mat::FAT) && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
+            for c in p.lod[2].chunks(3) {
+                let q = [c[0], c[1], c[2]].map(|i| w.map_or(p.pos[i as usize], |w| w.place(p, i)));
+                t.push(q.map(|v| v.into()));
+                if p.mirrored {
+                    t.push(q.map(|v| (v * mx).into()));
+                }
+            }
+            // The small bowel is a line with a width
+            for l in p.lines.iter().filter(|_| p.mat == mat::GUT) {
+                let l: Vec<flow::Pt> = l.iter().map(|q| flow::Pt { p: w.map_or(q.p, |w| w.thread(p, q)), ..*q }).collect();
+                t.extend(flow::hull(&l, 8).into_iter().map(|t| t.map(Vec3A::from)));
+            }
+            whose.resize(t.len(), i);
+        }
+        (Bvh::new(t), whose)
+    });
+    let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
     let res: Vec<(f32, Vec<(usize, f32)>, [f32; 3])> = parts
         .par_iter()
         .enumerate()
@@ -1740,24 +1763,34 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>) {
             }
             let mut over: Vec<(usize, f32)> = hits.into_iter().map(|(o, c)| (o, c / n.max(1.0))).filter(|x| x.1 > 0.08).collect();
             over.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let cover = over.iter().map(|x| x.1).sum();
+            let mut cover = over.iter().map(|x| x.1).sum();
             let mut best = (f32::MIN, Vec3::Z);
             let bones = if p.sex == woman::HERS { her_bones.unwrap() } else { bones };
+            let (round, whose) = &organs[(p.sex == woman::HERS) as usize];
+            let organ = p.sys == sys("organ");
+            let aside = pts.iter().map(|x| x.0.x).sum::<f32>() / pts.len() as f32;
             for a in 0..32 {
                 for el in [-8f32, 8.0, 24.0] {
                     let (a, el) = (a as f32 / 32.0 * std::f32::consts::TAU, el.to_radians());
                     let d = Vec3::new(a.sin() * el.cos(), el.sin(), a.cos() * el.cos());
-                    let mut s = 0.0;
+                    let (mut s, mut hidden) = (0.0, 0.0);
                     for (q, nn) in &pts {
                         let c = nn.dot(d);
                         if c > 0.0 && !bones.occluded((*q + *nn * 0.002).into(), d.into(), 0.4) {
                             s += c;
+                            if organ {
+                                round.crossings((*q + *nn * 0.0008).into(), d.into(), 0.4, &mut buf);
+                                hidden += if buf.iter().any(|&t| names[whose[t as usize]] != p.name) { c } else { 0.0 };
+                            }
                         }
                     }
-                    // Prefer calm, near-frontal or near-dorsal angles when it costs little
-                    let s = s * (1.0 + 0.06 * a.cos().abs() - 0.05 * (el.to_degrees() - 8.0).abs() / 16.0);
-                    if s > best.0 {
-                        best = (s, d);
+                    // Prefer calm, near-frontal or near-dorsal angles when it costs little. An open belly is looked
+                    // into from the front, and what lies to one side from that side.
+                    let turn = if organ { 0.3 * a.cos() + 0.15 * a.sin() * (aside * 50.0).clamp(-1.0, 1.0) } else { 0.06 * a.cos().abs() };
+                    let clear = (s - 0.8 * hidden) * (1.0 + turn - 0.05 * (el.to_degrees() - 8.0).abs() / 16.0);
+                    if clear > best.0 {
+                        best = (clear, d);
+                        cover = if organ { hidden / s.max(1e-6) } else { cover };
                     }
                 }
             }
@@ -2012,6 +2045,8 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
             }
             if p.cover > 0.0 {
                 o["k"] = json!(r3(p.cover));
+            }
+            if !p.over.is_empty() {
                 o["o"] = json!(p.over.iter().map(|x| json!([x.0, r3(x.1)])).collect::<Vec<_>>());
             }
             if let Some(r) = &p.run {

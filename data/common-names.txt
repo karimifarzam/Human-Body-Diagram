@@ -279,3 +279,60 @@ Thoracodorsal nerve: nerve to latissimus dorsi
 Long head of biceps brachii: long head of biceps; long biceps tendon
 Short head of biceps brachii: short head of biceps
 Radiocarpal joint: wrist joint; wrist
+
+# ---- What only a woman has ----
+Uterus: womb
+Cervix of uterus: cervix; neck of the womb; cervix uteri; uterine cervix
+Canal of cervix: cervical canal; endocervical canal; endocervix
+Fundus of uterus: uterine fundus; top of the womb
+Body of uterus: uterine body; corpus uteri; myometrium
+Isthmus of uterus: lower uterine segment
+Endometrium: lining of the womb; womb lining; uterine lining; uterine cavity
+Ovary: ovaries
+Uterine tube: fallopian tube; oviduct; salpinx
+Fimbriae of uterine tube: fimbria; fimbriae
+Ampulla of uterine tube: ampulla of fallopian tube
+Vagina: birth canal
+Female urethra: urinary opening
+Ovarian ligament: utero-ovarian ligament; ligament of ovary
+Suspensory ligament of ovary: infundibulopelvic ligament; IP ligament; ovarian pedicle
+Round ligament of uterus: round ligament
+Broad ligament of uterus: broad ligament; mesosalpinx; mesometrium
+Uterosacral ligament: sacrouterine ligament; rectouterine ligament
+Cardinal ligament: transverse cervical ligament; lateral cervical ligament; Mackenrodt's ligament
+Greater vestibular gland: Bartholin's gland; Bartholin gland
+Bulb of vestibule: vestibular bulb; clitoral bulb
+Vulva: labia; labia majora; labia minora; female genitals
+Female internal genitalia: female reproductive organs; reproductive system
+Left ovarian artery: left gonadal artery
+Right ovarian artery: right gonadal artery
+Left ovarian vein: left gonadal vein
+Right ovarian vein: right gonadal vein
+
+# ---- The breast ----
+Glandular tissue of breast: milk glands; breast lobes; breast tissue; breast parenchyma; fibroglandular tissue
+Lactiferous ducts: milk ducts; breast ducts; mammary ducts
+Suspensory ligaments of breast: Cooper's ligaments; ligaments of Cooper
+Adipose tissue of breast: breast fat
+Lymphatic vessels of breast: lymph vessels of the breast
+
+# ---- Fat and what lies in it ----
+Subcutaneous tissue: fat under the skin; body fat; adipose tissue; hypodermis; subcutis; superficial fascia; connective tissue
+Subcutaneous fat of abdomen: belly fat; Camper's fascia
+Subcutaneous fat of buttock: buttock fat
+Subcutaneous fat of thigh: thigh fat
+Subcutaneous fat of arm: upper arm fat
+Subcutaneous fat of loin: love handles; flank fat
+Subcutaneous fat of front of neck: double chin
+Membranous layer of subcutaneous tissue of abdomen: Scarpa's fascia; membranous layer
+Heel fat pad: heel pad; heel cushion
+Buccal fat pad: cheek fat; buccal fat; Bichat's fat pad
+Fat body of orbit: orbital fat; eye socket fat
+Fat of armpit: axillary fat; armpit fat; axillary fat pad
+Fat body of ischio-anal fossa: ischiorectal fat; ischiorectal fossa; ischioanal fossa; ischio-anal fossa
+Popliteal fat: popliteal fat pad
+Pre-Achilles fat pad: Kager's fat pad; Kager's triangle
+Perirenal fat capsule: kidney fat; perirenal fat; perinephric fat
+Infrapatellar fat pad: Hoffa's fat pad; Hoffa fat pad; knee fat pad
+Auricular cartilage: ear; outer ear; pinna; auricle; ear cartilage
+Subcutaneous olecranon bursa: elbow bursa; olecranon bursa; student's elbow

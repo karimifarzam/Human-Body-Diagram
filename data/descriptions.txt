@@ -267,7 +267,7 @@ Intraglandular parotid nodes: Inside the parotid gland. They drain the temple, t
 Brachial nodes: Beside the artery of the upper arm. They drain the deep parts of the arm and pass the lymph on to the armpit.
 Medial external iliac nodes: On the inner side of the external iliac vein, along the rim of the pelvis. They receive lymph from the groin, the bladder and the prostate.
 Common iliac nodes: Along the common iliac vessels, where the lymph of the pelvis and of the leg meets before it climbs beside the aorta.
-Lateral vesical nodes: Beside the bladder, for the bladder and part of the prostate.
+Paravesical nodes; Lateral vesical nodes: Beside the bladder. They drain the bladder, and in men part of the prostate.
 Proximal deep inguinal node: The highest of the deep nodes of the groin, in the canal beside the femoral vein. Surgeons know it as the node of Cloquet or of Rosenmüller.
 Intermediate deep inguinal node: The middle one of the deep nodes of the groin, on the inner side of the femoral vein.
 Anterior tibial node: A small node beside the vessels at the front of the shin, just below the knee. Many people do not have it.
@@ -327,3 +327,110 @@ Superior laryngeal nerve: Feels the inside of the voice box and works the muscle
 Intercostobrachial nerve: Feels the skin of the armpit and the inner side of the upper arm. It crosses the armpit among the lymph nodes, so the skin there often feels numb after they are removed.
 Cavernous nerves of penis: Fine nerves that run down on both sides of the prostate and bring about an erection. Surgeons try to spare them when they remove the prostate.
 Mammary region: The breast. Fifteen to twenty lobes of milk gland lie in its fat, held up by thin ligaments that run from the skin to the chest wall. In men only a small disc of the same tissue lies behind the nipple. Most of its lymph runs to the nodes of the armpit, the rest to those beside the breastbone.
+
+# ---- What only a woman has ----
+Uterus: The womb: a hollow, thick-walled muscle about the size of a pear, tipped forward over the bladder. A pregnancy grows inside it, and its muscle brings the baby into the world.
+Fundus of uterus: The rounded top of the womb, above the openings of the two tubes.
+Body of uterus: The main part of the womb. Its wall is mostly muscle, and that is where fibroids grow.
+Isthmus of uterus: The narrow waist between the body of the womb and its neck. Pregnancy stretches it, and most caesarean cuts are made there.
+Cervix of uterus: The neck of the womb, which reaches down into the vagina. Screening tests take their cells here. For a birth it opens to about 10 cm.
+Canal of cervix: The passage through the neck of the womb. Mucus closes it for most of the month and thins around ovulation, so that sperm can pass.
+Endometrium: The lining of the womb. It thickens every month to receive a fertilised egg, and is shed as a period if none settles.
+Ovary: A gland about the size of an almond. It holds all the eggs a woman is born with, ripens one or so a month, and makes oestrogen and progesterone.
+Uterine tube: The fallopian tube. It takes up the egg from the ovary and moves it to the womb over several days. Most eggs that meet a sperm meet it here.
+Isthmus of uterine tube: The narrow stretch of the tube beside the womb. This is where the tube is closed when a woman is sterilised.
+Ampulla of uterine tube: The widest and longest stretch of the tube, where an egg is usually fertilised. Most pregnancies outside the womb lodge here too.
+Infundibulum of uterine tube: The funnel at the open end of the tube, beside the ovary.
+Fimbriae of uterine tube: A fringe around the open end of the tube. It sweeps over the ovary and guides the egg in.
+Vagina: A stretchy tube of muscle, usually 7 to 10 cm long, that leads up and back to the neck of the womb. At rest its front and back walls touch.
+Female urethra: A tube of about 4 cm that leads from the bladder to the outside, just in front of the vagina. Being so short, it lets germs reach the bladder more easily than in a man.
+Ligaments of uterus: Bands and folds that hold the womb in the middle of the pelvis, together with the muscles of the pelvic floor below it.
+Ovarian ligament: A short cord that ties the ovary to the side of the womb.
+Suspensory ligament of ovary: A fold that brings the blood vessels and nerves down to the ovary from the side wall of the pelvis. Surgeons call it the infundibulopelvic ligament, and close it off when they remove an ovary. The ureter runs right beside it.
+Round ligament of uterus: A cord from the upper corner of the womb through the groin to the labia. It stretches in pregnancy, which can be felt as a pull in the groin.
+Uterosacral ligament: Runs from the neck of the womb back to the sacrum, on either side of the rectum, and holds the womb up. Endometriosis often settles here.
+Cardinal ligament: The main support of the neck of the womb, fanning out to the side wall of the pelvis. The uterine artery runs along its upper edge, with the ureter just underneath.
+Broad ligament of uterus: A wide double fold of the lining of the belly, draped over the womb and its tubes like a cloth over a line. Vessels, nerves and lymph vessels run between its two layers.
+Clitoris: An organ of sexual feeling. Only its tip shows outside; the body and the two legs lie deeper, along the bones at the front of the pelvis.
+Bulb of vestibule: Soft tissue on either side of the entrance to the vagina that can fill with blood.
+Greater vestibular gland: Bartholin's gland. It keeps the entrance to the vagina moist, and swells painfully when its duct is blocked.
+Female internal genitalia: The organs that carry the eggs and, in a pregnancy, the child: the ovaries, the tubes, the womb and the vagina.
+Female external genitalia: What surrounds the openings of the urethra and the vagina: the clitoris, most of which lies under the surface, two bodies of spongy tissue, and a pair of small glands.
+Male internal genitalia: The organs that make and carry sperm: the testes, the duct that climbs from them into the pelvis, and the glands that add the fluid.
+Vulva: The outer parts: the mons in front, the labia, the tip of the clitoris, and the openings of the urethra and the vagina. The surface is shown here in outline only.
+Uterine artery: The main artery of the womb. It crosses over the ureter about 2 cm beside the neck of the womb, which is why surgeons look for the ureter there.
+Vaginal artery: Feeds the vagina and the floor of the bladder.
+Left ovarian artery; Right ovarian artery: Springs from the aorta near the kidneys and travels all the way down to the ovary, because that is where the ovary first formed.
+Uterine veins: A net of veins beside the womb that runs together and follows the uterine artery to the side wall of the pelvis.
+Vaginal veins: A net of veins along the sides of the vagina. It joins those of the womb, the bladder and the rectum.
+Left ovarian vein: Drains the left ovary into the vein of the left kidney. The detour makes it more prone to swell than the right one.
+Right ovarian vein: Drains the right ovary straight into the inferior vena cava.
+Uterovaginal plexus: A net of nerves on either side of the neck of the womb and the vagina. It works by itself, without the will.
+Lymphatic vessels of ovary: Climb with the ovarian vessels to the nodes beside the aorta, near the kidneys, because that is where the ovary first formed.
+Lymphatic vessels of uterus: Most lead to the nodes along the iliac arteries. From the top of the womb some climb with those of the ovary.
+Lymphatic vessels of vagina: Those of the upper part lead to the nodes inside the pelvis, those of the lowest part to the groin.
+
+# ---- The breast ----
+Breast: Gland, fat and fibre in front of the chest muscles. How much there is of each differs a great deal from woman to woman, and changes with age, the monthly cycle and pregnancy.
+Mammary gland: The part of the breast that makes milk, and the ducts that carry it to the nipple.
+Glandular tissue of breast: Fifteen to twenty lobes around the nipple, each with a duct of its own. They can make milk after a birth. There is most of it in the upper outer quarter, and that is also where most breast cancers are found.
+Lactiferous ducts: Carry milk from the lobes to the nipple. Most breast cancers begin in the lining of the ducts.
+Suspensory ligaments of breast: Cooper's ligaments: strands of fibre that run from the chest wall between the lobes to the skin, and hold the breast in shape. A tumour that pulls on one can dimple the skin.
+Medial mammary branches: Come through the wall of the chest beside the breastbone and bring more than half of the blood that the breast gets.
+Lateral mammary branches: Reach the breast around its outer edge, mostly from the lateral thoracic artery.
+Medial mammary veins: Lead the blood of the inner breast to the veins beside the breastbone.
+Lateral mammary veins: Lead the blood of the outer breast to the vein of the armpit.
+Lymphatic vessels of breast: Gather in a net around the nipple. About three quarters of the lymph goes to the armpit, most of the rest to the nodes beside the breastbone.
+Mammary branches of intercostal nerves: Bring feeling to the breast. The nerve of the fourth space between the ribs serves the nipple.
+
+# ---- Fat ----
+Subcutaneous tissue: The layer between the skin and the fascia. Fat sits in small chambers here, between walls of fibre that tie the skin down. Women carry more of it than men, above all at the hips, the thighs and the breasts.
+Subcutaneous tissue of scalp: Tough and dense, it binds the skin to the sheet below. Its fibres hold cut vessels open, which is why even small wounds of the scalp bleed so much.
+Subcutaneous fat of face: Lies in separate compartments. Some of them shrink with age, which makes a face look hollow.
+Subcutaneous fat of front of neck: A thin layer, with the platysma muscle within it.
+Subcutaneous fat of back of neck: Thicker and firmer than at the front, with strong fibres.
+Subcutaneous fat of chest: Covers the chest muscles and runs on into the fat of the breast.
+Adipose tissue of breast: Fills the breast around the gland and gives it most of its size. A man has only a thin layer of it.
+Subcutaneous fat of side of chest: A soft layer over the ribs. It is often thickest just below the armpit.
+Subcutaneous fat of abdomen: Belly fat, where men store most of what they put on. Below the navel it lies in two layers, with a sheet of fibre between them. The fat around the bowels, which matters more for the heart, lies deeper, inside the belly.
+Subcutaneous fat of back: A firm layer with strong walls of fibre, so the skin of the back can hardly be shifted.
+Subcutaneous fat of loin: The soft fold above the hip bone.
+Subcutaneous fat of perineum: The fat between the thighs. It runs on into that of the buttocks and of the belly.
+Subcutaneous fat of shoulder: Covers the deltoid muscle, evenly and not very thick.
+Subcutaneous fat of arm: Thickest at the back of the arm, where it is pinched to estimate how much fat a body carries.
+Subcutaneous fat of elbow: The inside of the elbow has a soft layer with large veins, where blood is drawn. Over the tip there is hardly any fat, only a bursa.
+Subcutaneous fat of forearm: Thin, so the veins often show through the skin.
+Subcutaneous tissue of wrist and back of hand: Loose and almost without fat. Tendons and veins show, and the skin can be lifted off.
+Subcutaneous fat of palm: Small, firm chambers tied to the sheet below, so the skin does not slide when you grip.
+Subcutaneous fat of fingers: Tight chambers of fat fill the fingertips. An infection there has no room to swell and hurts badly.
+Subcutaneous fat of buttock: The thickest layer of the body, in large chambers that you sit on. An injection has to pass through it to reach the muscle.
+Subcutaneous fat of thigh: Women store much of their fat here, on the outside and the inside of the thigh.
+Subcutaneous fat of knee: Thin at the front, where only skin and bursae cover the kneecap.
+Subcutaneous fat of leg: Thicker over the calf than over the shin, where the bone lies right under the skin.
+Subcutaneous fat of ankle: A thin layer. Fluid that collects in the legs shows here first.
+Subcutaneous tissue of back of foot: Loose and almost without fat, so veins and tendons show.
+Subcutaneous fat of sole: Packed into tight columns between skin and bone, so that it does not give way under your weight.
+Heel fat pad: Nearly 2 cm of fat in closed chambers with strong walls. It takes the shock of every step, and thins with age.
+Subcutaneous fat of toes: Small pads that press on the ground as you push off.
+Membranous layer of subcutaneous tissue of abdomen: Scarpa's fascia: a sheet of fibre within the fat of the lower belly. It is strong enough to hold a stitch, and surgeons close it on its own.
+Deep fat: Pads of fat between muscles, around organs and behind the eye. They fill gaps, soften knocks and let things glide.
+Buccal fat pad: Lies deep in the cheek, between the muscles that chew and the one that holds food between the teeth. It is large in babies, and changes little when the rest of the body gains or loses weight.
+Fat body of orbit: Fills the eye socket around the eye's muscles and nerves, so that the eye can turn smoothly. When it swells, as in Graves' disease, the eye is pushed forward.
+Fat of armpit: Loose fat that fills the armpit between its walls. The lymph nodes lie in it, and surgeons take it out together with them.
+Fat body of ischio-anal fossa: A wedge of fat on either side of the anal canal. It makes room when you open your bowels. An abscess can spread in it.
+Popliteal fat: Fills the hollow behind the knee, around the artery, the vein and the nerves of the lower leg.
+Pre-Achilles fat pad: Kager's fat pad. It lies between the Achilles tendon and the ankle, and slides along as the foot moves.
+Perirenal fat capsule: A thick jacket of fat that cushions the kidney and holds it in place. After great loss of weight the kidney can sink.
+Infrapatellar fat pad: Hoffa's fat pad. It fills the space behind the tendon below the kneecap, and hurts badly when it is pinched.
+Subcutaneous olecranon bursa: A flat sac between the skin and the tip of the elbow. Leaning on the elbow for long can inflame it.
+Auricular cartilage: One folded plate of springy cartilage that gives the ear its shape. The lobe has none: it is all skin and fat.
+
+# ---- What runs in the fat, and vessels of the testis ----
+Left testicular artery; Right testicular artery: Springs from the aorta near the kidneys and travels all the way down to the testis, because that is where the testis first formed.
+Left testicular vein: Drains the left testis into the vein of the left kidney. It climbs at a right angle against the flow there, which is why veins of the scrotum swell on the left far more often.
+Right testicular vein: Drains the right testis straight into the inferior vena cava.
+Frontal branch of superficial temporal artery: Winds across the temple to the forehead. It is the vessel you can sometimes see pulsing under the skin there.
+Inferior lateral brachial cutaneous nerve: Feels the skin on the outer side of the arm, just above the elbow.
+Infrapatellar branch of saphenous nerve: Feels the skin below the kneecap. It is often cut in knee surgery, which leaves a numb patch beside the scar.
+Medial crural cutaneous branches of saphenous nerve: Feel the skin along the inner side of the leg.
+Anterior cutaneous branches of femoral nerve: Feel the skin at the front and the inner side of the thigh.

@@ -7,6 +7,7 @@
 # at: name of a bone or muscle, then the place on the left side and its size, in centimetres     ... for a place
 # also: other names
 # d: a description
+# body: female, for a group that only she has as such
 
 = Axillary level I nodes
 parts: Anterior axillary nodes; Posterior axillary nodes; Lateral axillary nodes
@@ -477,3 +478,18 @@ also: S3 root; S3 nerve; S3 spinal nerve; nerve root S3
 = S4 nerve root
 at: Cauda equina 1.1 89.2 -8.2 0.7
 also: S4 root; S4 nerve; S4 spinal nerve; nerve root S4
+
+= Breast
+parts: Glandular tissue of breast; Lactiferous ducts; Suspensory ligaments of breast; Adipose tissue of breast
+also: breasts; whole breast; mamma
+body: female
+
+= Adnexa
+parts: Ovary; Uterine tube
+also: uterine adnexa; adnexa uteri; ovary and tube; tube and ovary; tubes and ovaries; ovaries and tubes; ovary and fallopian tube; fallopian tube and ovary; ovaries and fallopian tubes; fallopian tubes and ovaries
+d: The ovary and the uterine tube of one side. They share their blood supply, and are often taken out together.
+
+= Parametrium
+parts: Cardinal ligament; Uterosacral ligament
+also: parametria; parametrial tissue
+d: The tissue on either side of the neck of the womb, with the ligaments that hold it. In early cancer of the cervix it is taken out together with the womb.

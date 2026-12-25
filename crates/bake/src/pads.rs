@@ -174,6 +174,48 @@ const PADS: [Pad; 6] = [
     ("Pre-Achilles fat pad", &[([0.083, 0.120, -0.058], [0.018, 0.078, 0.028])], 0.0009, 0.0009, 0.0007, ""),
 ];
 
+/// Folds of the lining of the belly: thin sheets that hold fat, and how thick it is in millimetres
+const FOLDS: [(&str, f32); 4] = [("Greater omentum", 2.4), ("Lesser omentum", 1.0), ("Mesocolon", 1.7), ("Meso-appendix", 1.7)];
+
+/// The largest of the folds hangs over the bowel like an apron. In the source some loops come through it, so it is
+/// laid over them, behind the muscles of the wall.
+pub fn folds(parts: &mut [Part]) {
+    let made = |f: &dyn Fn(&Part) -> bool| {
+        let side = |p: &Part, k: Vec3| {
+            // The small bowel is a line with a width
+            let round = p.lines.iter().filter(|_| p.mat == mat::GUT).flat_map(|l| crate::flow::hull(l, 12));
+            p.tri.iter().map(|t| t.map(|i| p.pos[i as usize])).chain(round).map(|t| t.map(|q| Vec3A::from(q * k))).collect::<Vec<_>>()
+        };
+        Bvh::new(parts.iter().filter(|p| f(p)).flat_map(|p| [side(p, Vec3::ONE), if p.mirrored { side(p, Vec3::new(-1.0, 1.0, 1.0)) } else { vec![] }].concat()).collect())
+    };
+    let bowel = made(&|p| p.mat == mat::GUT && ["Jejunum", "Ileum", "Caecum", "colon", "taenia"].iter().any(|w| p.name.contains(w)) && !FOLDS.iter().any(|f| f.0 == p.name));
+    let wall = made(&|p| p.sys == sys("muscle"));
+    for (name, thick) in FOLDS {
+        for p in parts.iter_mut().filter(|p| p.name == name && !p.tri.is_empty()) {
+            p.mat = mat::FAT;
+            p.uv = vec![Vec2::new(0.0, thick); p.pos.len()];
+            p.dense = vec![0.12; p.pos.len()];
+            p.mask.fill(0.0);
+            if name != "Greater omentum" {
+                continue;
+            }
+            let far = 0.022;
+            let need: Vec<f32> = p.pos.par_iter().map(|q| bowel.nearest((*q + Vec3::Z * far).into(), -Vec3A::Z, far + 0.0014).map_or(0.0, |h| far - h.t + 0.0014)).collect();
+            let room: Vec<f32> = p.pos.par_iter().map(|q| wall.nearest((*q).into(), Vec3A::Z, 0.03).map_or(0.03, |h| (h.t - 0.0010).max(0.0))).collect();
+            let adj = geom::Adj::new(p.pos.len(), &p.tri);
+            let mut by = need.clone();
+            for _ in 0..80 {
+                by = (0..by.len()).into_par_iter().map(|i| { let l = adj.of(i); (l.iter().map(|&j| by[j as usize]).sum::<f32>() / l.len().max(1) as f32).max(need[i]).min(room[i]) }).collect();
+            }
+            for (q, d) in p.pos.iter_mut().zip(&by) {
+                q.z += d;
+            }
+            p.nrm = geom::normals(&p.pos, &p.tri);
+            println!("  {name}: laid over the bowel, up to {:.1} mm forward, {} of {} corners were behind it", by.iter().fold(0f32, |a, b| a.max(*b)) * 1000.0, need.iter().filter(|d| **d > 0.0014).count(), need.len());
+        }
+    }
+}
+
 pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, rg: &rig::Rig) {
     let mut made: Vec<Part> = vec![];
     // ---- Pads of fat between muscles and bones ----

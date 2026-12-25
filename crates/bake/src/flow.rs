@@ -787,6 +787,23 @@ pub fn motor_pathway(parts: &mut Vec<Part>, rg: &Rig) {
     });
 }
 
+/// The surface of what is stored as a line with a width, such as the small bowel
+pub fn hull(l: &[Pt], sides: usize) -> Vec<[Vec3; 3]> {
+    let mut u = Vec3::ZERO;
+    let rings: Vec<Vec<Vec3>> = (0..l.len())
+        .map(|i| {
+            let d = (l[(i + 1).min(l.len() - 1)].p - l[i.saturating_sub(1)].p).normalize_or(Vec3::Y);
+            u = (u - d * u.dot(d)).normalize_or(d.any_orthonormal_vector());
+            let w = d.cross(u);
+            (0..sides).map(|k| (k as f32 / sides as f32 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| l[i].p + (u * c + w * s) * l[i].r).collect()
+        })
+        .collect();
+    rings
+        .windows(2)
+        .flat_map(|w| (0..sides).map(|k| (k, (k + 1) % sides)).flat_map(|(a, b)| [[w[0][a], w[0][b], w[1][b]], [w[0][a], w[1][b], w[1][a]]]).collect::<Vec<_>>())
+        .collect()
+}
+
 /// Catmull-Rom through the points, resampled at roughly equal steps.
 pub fn smooth_path(v: &[Vec3], step: f32) -> Vec<Vec3> {
     let g = |i: isize| v[i.clamp(0, v.len() as isize - 1) as usize];

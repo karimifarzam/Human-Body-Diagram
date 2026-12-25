@@ -22,6 +22,10 @@ ids = {}
 for i, p in enumerate(atlas["parts"]):
     if p["s"] != "patch" and p.get("d") != "r":
         ids.setdefault(p["n"], []).append(i)
+# What there is on the right side only
+for i, p in enumerate(atlas["parts"]):
+    if p["s"] != "patch" and p.get("d") == "r":
+        ids.setdefault(p["n"], [i])
 # Organs that were cut keep their name; each piece has its own besides
 pieces = {p["z"] for p in parts if "z" in p}
 
@@ -100,7 +104,7 @@ for line in open(f"{repo}/data/common-names.txt", encoding="utf-8"):
 sets, places, clinical = [], [], {}
 known = {p["n"] for p in atlas["parts"]} | groups | pieces | {m["n"] for m in muscles}
 for b in blocks(f"{repo}/data/clinical.txt"):
-    more = {"also": split(b["also"])} if "also" in b else {}
+    more = ({"also": split(b["also"])} if "also" in b else {}) | ({"w": 1} if b.get("body") == "female" else {})
     if "d" in b:
         clinical[b["name"]] = b["d"]
     if at := re.match(r"(.+?) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) ([\d.]+)$", b.get("at", "")):

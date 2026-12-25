@@ -11,6 +11,7 @@ use crate::{
     cover::Cover,
     fascia::{Sheet, step},
     flow, geom,
+    woman::Outline,
 };
 use glam::{Vec2, Vec3, Vec3A};
 use rayon::prelude::*;
@@ -106,7 +107,7 @@ pub struct Fat {
     nodes: Bvh,
 }
 
-pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
+pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option<&Outline>) {
     let n = cover.pos.len();
     let of: Vec<Option<usize>> = cover.of.iter().map(|(i, _)| PIECES.iter().position(|p| p.above.contains(&parts[*i].name.as_str()))).collect();
     let taken: HashSet<&str> = cover.of.iter().map(|(i, _)| parts[*i].name.as_str()).collect();
@@ -182,6 +183,36 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
         }
     });
     cover.ease(&mut top, &depth.iter().map(|d| (d * 0.6).clamp(0.0004, 0.0015)).collect::<Vec<_>>());
+    let mut piece: Vec<Option<usize>> = cover.from.iter().zip(&use_tri).map(|(&f, &u)| of[f as usize].filter(|_| u)).collect();
+    if let Some(line) = breast {
+        // The fat of the breast reaches as far as her gland, which is further than the region of the skin
+        let near = |v: u32| Outline::faces(cover.pos[v as usize], cover.nrm[v as usize]);
+        let was = Bvh::new(cover.tri.iter().map(|t| t.map(|i| top[i as usize].into())).collect());
+        let mut to: HashMap<u32, Vec3> = HashMap::new();
+        for t in cover.tri.iter().filter(|t| t.iter().all(|&v| near(v))) {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (p, q) = (line.edge(top[a as usize]), line.edge(top[b as usize]));
+                if p.1 * q.1 < 0.0 {
+                    // Corners next to the outline go onto it, along the surface
+                    let (v, on) = if p.1.abs() < q.1.abs() { (a, p.0) } else { (b, q.0) };
+                    let h = was.nearest((on + Outline::OUT * 0.01).into(), -Vec3A::from(Outline::OUT), 0.03);
+                    to.insert(v, h.map_or(on, |h| on + Outline::OUT * (0.01 - h.t)));
+                }
+            }
+        }
+        let most = to.iter().map(|(&v, p)| p.distance(top[v as usize])).fold(0.0, f32::max);
+        to.iter().for_each(|(&v, p)| top[v as usize] = *p);
+        let own = PIECES.iter().position(|p| p.name == "Adipose tissue of breast").unwrap();
+        let mut more = 0;
+        for (t, k) in cover.tri.iter().zip(&mut piece).filter(|x| x.1.is_some_and(|k| k != own) && x.0.iter().all(|&v| near(v))) {
+            let c = t.iter().map(|&v| top[v as usize]).sum::<Vec3>() / 3.0;
+            if line.edge(c).1 < 0.0 {
+                *k = Some(own);
+                more += 1;
+            }
+        }
+        println!("  fat: the breast takes {more} triangles more, {} corners moved onto its outline by up to {:.1} mm", to.len(), most * 1e3);
+    }
     let kept: Vec<[u32; 3]> = cover.tri.iter().zip(&use_tri).filter(|x| *x.1).map(|x| *x.0).collect();
     let nrm = {
         let mut m = geom::normals(&top, &kept);
@@ -196,11 +227,11 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
 
     // ---- Region by region ----
     let mut made = vec![];
-    for (k, piece) in PIECES.iter().enumerate() {
-        let tri: Vec<[u32; 3]> = cover.tri.iter().zip(&cover.from).zip(&use_tri).filter(|((_, f), u)| **u && of[**f as usize] == Some(k)).map(|x| *x.0.0).collect();
-        assert!(!tri.is_empty(), "{} is nowhere", piece.name);
+    for (k, name) in PIECES.iter().map(|p| p.name).enumerate() {
+        let tri: Vec<[u32; 3]> = cover.tri.iter().zip(&piece).filter(|x| *x.1 == Some(k)).map(|x| *x.0).collect();
+        assert!(!tri.is_empty(), "{name} is nowhere");
         let mut p = Part {
-            name: piece.name.into(),
+            name: name.into(),
             side: "l".into(),
             path: vec!["Subcutaneous tissue".into(), "Regions of human body".into()],
             sys: sys("fat"),
@@ -384,7 +415,17 @@ const RUNS: [(&str, f32, f32); 56] = [
     ("Perforating veins", 0.0, 0.0),
 ];
 
+/// How steeply what runs in the fat climbs into it
+const SLOPE: f32 = 0.7;
+
 impl Fat {
+    /// How much a place goes by the field for the skin
+    fn share(&self, p: Vec3, sheet: &Sheet) -> f32 {
+        let q = Vec3::new(p.x.abs(), p.y, p.z);
+        let on = sheet.fine.near(q, 0.1).unwrap().at;
+        self.skin.closest(on.into(), 0.08).map_or(0.0, |s| by_skin((sheet.over(q) / on.distance(s.1.into()).max(1e-4)).max(0.0)))
+    }
+
     /// Where a point of a vessel goes, and how much it goes by the field for the skin. `high` says how sure
     /// it is that it belongs into the fat: then it is lifted from under the fascia too.
     fn lift(&self, p: Vec3, r: f32, high: f32, cover: &Cover, sheet: &Sheet) -> (Vec3, f32) {
@@ -440,12 +481,11 @@ impl Fat {
                 continue;
             }
             let mut out: Vec<flow::Pt> = vec![];
+            let mut was: Vec<Vec3> = vec![];
             for i in 0..l.len() {
                 let (a, to) = (l[i], there[i]);
-                sum.0 += (to.1 > 0.0) as usize;
-                sum.1 += (to.0.distance(a.p) > 0.0003) as usize;
-                sum.2 = sum.2.max(to.0.distance(a.p));
                 out.push(flow::Pt { p: to.0, cover: to.1, ..a });
+                was.push(a.p);
                 // Long straight stretches get points between, where they would cut through the fat
                 if let Some(b) = l.get(i + 1) {
                     let n = (a.p.distance(b.p) / 0.006).ceil().min(12.0) as usize;
@@ -458,10 +498,30 @@ impl Fat {
                         })
                         .collect();
                     let line = |f: f32| there[i].0.lerp(there[i + 1].0, f);
-                    if mid.iter().enumerate().any(|(k, q)| q.p.distance(line((k + 1) as f32 / n as f32)) > 0.0004) {
+                    let steep = (there[i].0.distance(a.p) - there[i + 1].0.distance(b.p)).abs() > SLOPE * a.p.distance(b.p);
+                    if steep || mid.iter().enumerate().any(|(k, q)| q.p.distance(line((k + 1) as f32 / n as f32)) > 0.0004) {
+                        was.extend((1..n).map(|k| a.p.lerp(b.p, k as f32 / n as f32)));
                         out.extend(mid);
                     }
                 }
+            }
+            // It climbs into the fat at a slant, never in one step
+            let up: Vec<f32> = out.iter().zip(&was).map(|(q, w)| q.p.distance(*w)).collect();
+            let mut most = up.clone();
+            for back in [false, true] {
+                let at = |i: usize| if back { up.len() - 1 - i } else { i };
+                for i in 1..up.len() {
+                    most[at(i)] = most[at(i)].min(most[at(i - 1)] + SLOPE * was[at(i)].distance(was[at(i - 1)]));
+                }
+            }
+            for i in 0..out.len() {
+                if most[i] < up[i] - 1e-5 {
+                    out[i].p = was[i].lerp(out[i].p, most[i] / up[i]);
+                    out[i].cover = self.share(out[i].p, sheet).min(out[i].cover);
+                }
+                sum.0 += (out[i].cover > 0.0) as usize;
+                sum.1 += (most[i] > 0.0003) as usize;
+                sum.2 = sum.2.max(most[i]);
             }
             *l = out;
         }
