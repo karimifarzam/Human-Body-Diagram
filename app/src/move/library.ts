@@ -258,9 +258,9 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'key-grip', name: 'Press the thumb to the hand', also: 'thumb adduction key pinch lateral pinch grip paper froment', region: 'Wrist and hand', sides: 'one', say: 'Hold a key, or a sheet of paper, between the thumb and the index finger. If the ulnar nerve fails, the tip of the thumb has to bend to keep hold of it.',
-    from: { 'elbow.flex': 78, 'thumb.palmar': 40, 'thumb.flex': -12, 'finger2.mcp': 20, 'finger2.ip': 24 }, to: { 'elbow.flex': 78, 'thumb.palmar': -8, 'thumb.flex': 6, 'thumb.mcp': 10, 'thumb.ip': 6, 'finger2.mcp': 24, 'finger2.ip': 40 }, load: 'range', against: 'a key held tight', view: [-44, 48], frame: HAND.slice(1),
+    from: { 'elbow.flex': 78, 'thumb.palmar': 30, 'thumb.flex': -12, 'finger2.mcp': 20, 'finger2.ip': 24 }, to: { 'elbow.flex': 78, 'thumb.palmar': 2, 'thumb.flex': 12, 'thumb.mcp': 20, 'thumb.ip': 12, 'finger2.mcp': 28, 'finger2.ip': 36 }, load: 'range', against: 'a key held tight', view: [-44, 48], frame: HAND.slice(1),
     work: { 'Adductor pollicis': 1, 'Dorsal interossei of the hand': 0.5, 'Flexor pollicis brevis': 0.4, 'Flexor pollicis longus': 0.4 },
-    yield: ['Abductor pollicis brevis', 'Opponens pollicis'],
+    yield: ['Abductor pollicis brevis', 'Abductor pollicis longus'],
   },
   // ---- Trunk and breathing ----
   {
