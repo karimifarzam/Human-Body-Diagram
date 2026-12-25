@@ -32,6 +32,11 @@ function main(all: Hinge[]): Hinge {
 
 const ARC = 40
 
+/** Left, top, right and bottom on the screen */
+export type Box = [number, number, number, number]
+/** What the angle takes up right now, so that names can keep clear of it: the number first, then the fan */
+export const taken: Box[] = []
+
 export function Pivot() {
   const on = use((s) => s.labels && (s.mode === 'explore' || s.mode === 'move'))
   const root = useRef<SVGSVGElement>(null)
@@ -48,6 +53,7 @@ export function Pivot() {
       const i = t ? stage.dofs.get(midline(t.way) ? t.way.angle : `${t.way.angle}.${t.side}`) : undefined
       const all = i === undefined ? [] : hinges(body.axes(i))
       svg.toggleAttribute('data-on', all.length > 0)
+      taken.length = 0
       if (!t || !all.length) return
       const { way, v } = t
       const h = main(all), many = Math.abs(h.k) === 1 && all.length > 3
@@ -109,9 +115,13 @@ export function Pivot() {
       edge.setAttribute('d', line([c, done[ARC], ...done.toReversed()]))
       // The number sits just outside the arc, by the moving end
       const [x, y] = done[ARC], dx = x - c[0], dy = y - c[1], l = Math.hypot(dx, dy) || 1
-      words.setAttribute('x', (x + (dx / l) * 24).toFixed(1))
-      words.setAttribute('y', (y + (dy / l) * 18 + 6).toFixed(1))
+      const mid = x + (dx / l) * 24, base = y + (dy / l) * 18 + 6
+      words.setAttribute('x', mid.toFixed(1))
+      words.setAttribute('y', base.toFixed(1))
       words.textContent = `${Math.round(Math.abs(v))}°`
+      const half = 5 * words.textContent.length + 3
+      const [xs, ys] = [0, 1].map((k) => [c, ...done].map((q) => q[k]))
+      taken.push([mid - half, base - 16, mid + half, base + 4], [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)])
     }
     stage.followers.add(place)
     const stop = watch(place)
@@ -119,6 +129,7 @@ export function Pivot() {
     return () => {
       stage.followers.delete(place)
       stop()
+      taken.length = 0
     }
   }, [d, on])
   return on ? (

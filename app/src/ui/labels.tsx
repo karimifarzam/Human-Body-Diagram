@@ -3,7 +3,14 @@ import { useEffect, useRef } from 'react'
 import { theDirector } from '../actions.ts'
 import { use } from '../store.ts'
 import { useEntity } from './atlas.ts'
-import { Pivot } from './pivot.tsx'
+import { type Box, Pivot, taken } from './pivot.tsx'
+
+/** How much stands in the way of a name on one side of its point: the number of the angle, its fan, the edge of the screen */
+function blocked(x: number, y: number, left: boolean) {
+  const [a, b] = left ? [x - 88, x - 8] : [x + 8, x + 88]
+  const hit = (q?: Box) => !!q && q[0] < b && q[2] > a && q[1] < y + 11 && q[3] > y - 11
+  return (hit(taken[0]) ? 2 : 0) + (hit(taken[1]) ? 1 : 0) + (a < 0 || b > innerWidth ? 2 : 0)
+}
 
 export function Labels() {
   const e = useEntity((s) => s.selected)
@@ -18,6 +25,7 @@ export function Labels() {
     const { stage } = d
     const part = stage.atlas.ids(e, side).find((i) => stage.body.stations(i).length >= 9)
     if (part === undefined) return
+    const swapped = [false, false]
     const place = () => {
       const s = stage.body.stations(part)
       const n = s.length / 3
@@ -26,8 +34,12 @@ export function Labels() {
       for (const [el, k] of [[a.current, 0], [b.current, 1]] as const) {
         if (!el) continue
         const x = p[k * 3], y = p[k * 3 + 1]
-        // Labels lean away from the belly of the muscle
-        const left = x < p[6] || (Math.abs(x - p[6]) < 4 && k === 0)
+        // Names lean away from the belly of the muscle, unless something else is drawn there. Once a name has changed
+        // sides it stays until that side is the worse one, so that it does not jump to and fro in a movement.
+        const away = x < p[6] || (Math.abs(x - p[6]) < 4 && k === 0)
+        const here = blocked(x, y, away), there = blocked(x, y, !away)
+        if (here !== there) swapped[k] = here > there
+        const left = away !== swapped[k]
         el.style.transform = `translate(${x}px, ${y}px)`
         el.dataset.side = left ? 'left' : 'right'
         el.style.visibility = p[k * 3 + 2] > 0 ? 'visible' : 'hidden'

@@ -281,18 +281,26 @@ export class Stage {
     if (this.homing) this.home(0, this.homing.yaw, this.homing.pitch)
   }
 
-  /** Work something out for the body as it will be, though it is still turning */
+  /** Takes the body to the pose it is on its way to, and gives back what undoes that. The player sees to it. */
+  arrive: () => () => void = () => () => {}
+
+  /** Work something out for the body as it will be, though it is still turning into the other one or moving */
   ahead<T>(work: () => T): T {
     this.body.ahead(true)
+    const back = this.arrive()
     try {
       return work()
     } finally {
+      back()
       this.body.ahead(false)
     }
   }
 
   /** Box around some parts as seen from a direction */
   extent = (parts: ArrayLike<number>, yaw: number, pitch: number) => this.ahead(() => this.body.extent(Uint32Array.from(parts), yaw, pitch))
+
+  /** How much of some parts shows from each of several directions, a yaw and a pitch each, in square metres */
+  shown = (parts: ArrayLike<number>, ways: [number, number][]) => this.body.shown(Uint32Array.from(parts), Float32Array.from(ways.flat()))
 
   /** Bring out the grain of tissue, which the first picture did without */
   async grain(): Promise<void> {

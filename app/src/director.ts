@@ -302,6 +302,25 @@ export class Director {
     return r ? { role: r, side: sideFor(r, s.side) } : null
   }
 
+  private slack = { of: '', length: 0 }
+  /** How much shorter the muscle in hand is than before it pulls: as a share, and in metres. Null if it has no line of pull. */
+  shorter(): { share: number; by: number } | null {
+    const { selected, side, body } = get()
+    const ids = this.stage.atlas.ids(this.entity(selected!), side)
+    const length = () => {
+      const l = this.player.length(ids)
+      return l && l.ratio * l.rest
+    }
+    const now = length()
+    if (now === null) return null
+    const of = `${body} ${selected} ${side}`
+    if (this.slack.of !== of) {
+      const b = this.best()
+      this.slack = { of, length: b ? this.player.through([pose(b.role.movement, 0, b.side)], length, b.role.movement.feet)[0]! : now }
+    }
+    return { share: 1 - now / this.slack.length, by: this.slack.length - now }
+  }
+
   /** The joint the selected structure moves at, and the way that is under the slider */
   joint(s = get()): { joint: Joint; way: Way } | null {
     const joint = s.mode === 'explore' && s.selected !== null ? jointOf(this.stage.atlas, this.entity(s.selected)) : null
@@ -332,6 +351,7 @@ export class Director {
       const m = b?.role.movement
       const k = now.contract!
       this.player.hold(`${id} ${now.side}`, m ? pose(m, moment(m, k), b.side) : {}, this.stage.atlas.ids(this.entity(id), now.side).map((i) => [i, k]), m?.feet)
+      if (was.contract === null) this.frameWork()
       if (now.pumping && !was.pumping) this.pump = Math.acos(1 - 2 * k) / Math.PI
     }
     if (crew.length !== this.crew.length || crew.some((i, k) => i !== this.crew[k])) this.draw()
@@ -364,6 +384,41 @@ export class Director {
     const [lo, hi] = [least(j.way), j.way.up.to]
     const box = this.player.sweep([lo, lo / 2, 0, hi / 3, (hi * 2) / 3, hi].map((v) => bent(j.way, v, side)), parts, yaw, pitch)
     this.stage.goTo(box, yaw, pitch, near ? { margin: 2.4, least: 0.035 } : { margin: 1.1 })
+  }
+
+  /**
+   * A muscle goes where its work takes the limb: the hand comes up before the fingers bend. If it would leave the
+   * picture or turn out of sight, move to where the whole of its work shows.
+   */
+  private frameWork() {
+    const b = this.best(), { selected, side } = get()
+    if (!b || selected === null) return
+    const e = this.entity(selected), m = b.role.movement, { stage, player } = this
+    const ids = stage.atlas.ids(e, side)
+    const poses = [0, 0.25, 0.5, 0.75, 1].map((k) => pose(m, moment(m, k), b.side))
+    const [x, y, z, yaw, pitch, span] = stage.body.view(true)
+    const [rest, ...work] = player.through([{}, poses[0], poses[2], poses[4]], () => stage.shown(ids, [[yaw, pitch]])[0], m.feet)
+    let to = yaw, up = pitch
+    if (Math.min(...work) < 0.55 * rest) {
+      // Look from all round for where it shows best even at its worst moment
+      const ways: [number, number][] = [[yaw, pitch]]
+      for (const up of [-0.35, 0.14, 0.6, 1]) for (let i = 0; i < 12; i++) ways.push([(i * Math.PI) / 6, up])
+      const seen = player.through([poses[0], poses[2], poses[4]], () => stage.shown(ids, ways), m.feet)
+      const worth = ways.map(([a, p], w) => {
+        // Rather not far from where the person stands, nor from far above
+        const near = Math.cos(a - yaw) * Math.cos(p) * Math.cos(pitch) + Math.sin(p) * Math.sin(pitch)
+        return Math.min(...seen.map((s) => s[w] / Math.max(...s, 1e-9))) + 0.12 * near - 0.15 * Math.abs(p - 0.14)
+      })
+      ;[to, up] = ways[worth.indexOf(Math.max(...worth))]
+    }
+    const box = player.sweep(poses, ids, to, up, m.feet)
+    if (to === yaw && up === pitch) {
+      // It shows well from here. Does it stay in the picture?
+      const f = stage.free(), [w, h] = [f.r - f.l, f.b - f.t], room = span / Math.min(w, h)
+      const r = x * Math.cos(yaw) - z * Math.sin(yaw), u = y * Math.cos(pitch) - (x * Math.sin(yaw) + z * Math.cos(yaw)) * Math.sin(pitch)
+      if (box[0] > r - w * room && box[1] < r + w * room && box[2] > u - h * room && box[3] < u + h * room) return
+    }
+    stage.goTo(box, to, up, { margin: e.size < 0.05 ? 2.2 : e.size > 0.3 ? 1.15 : 1.5, least: 0.035, secs: 0.9 })
   }
 
   // ---- Blood ----

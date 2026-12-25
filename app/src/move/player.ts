@@ -64,6 +64,7 @@ export class Player {
     this.active = new Float32Array(this.index.size)
     this.wasActive = new Float32Array(this.index.size)
     stage.tickers.add((dt) => this.tick(dt))
+    stage.arrive = () => this.arrive()
   }
 
   // ---- Commands ----
@@ -126,6 +127,15 @@ export class Player {
     this.ease()
     this.dirty = true
     this.stage.wake()
+  }
+
+  /** Stand where the body is going, so that the camera is aimed at that and not at where things are in passing */
+  private arrive(): () => void {
+    // A movement goes on and on, and brings its own box for the camera
+    if (this.movement || (this.blend >= 1 && !this.dirty)) return () => {}
+    const { body } = this.stage
+    body.pose(this.target(this.byHand?.pose ?? {}, new Float32Array(this.angles.length)), this.byHand?.feet ?? 0)
+    return () => body.pose(this.angles, this.feet)
   }
 
   // ---- Reading ----
@@ -258,19 +268,23 @@ export class Player {
     }
   }
 
-  /** Box around some parts over a series of poses, unseen, for the camera */
-  sweep(poses: Pose[], parts: number[], yaw: number, pitch: number): Float32Array {
-    const { body } = this.stage
-    const box = Float32Array.of(1e9, -1e9, 1e9, -1e9, 1e9, -1e9)
-    const angles = new Float32Array(this.angles.length), ids = Uint32Array.from(parts)
-    this.stage.ahead(() => {
-      for (const p of poses) {
-        body.pose(this.target(p, angles), 0)
-        body.extent(ids, yaw, pitch).forEach((v, k) => (box[k] = k % 2 ? Math.max(box[k], v) : Math.min(box[k], v)))
-      }
+  /** Look at the body in a series of poses, unseen. `feet`: which of them stay on the ground. */
+  through<T>(poses: Pose[], look: () => T, feet = 0): T[] {
+    const { body } = this.stage, angles = new Float32Array(this.angles.length)
+    return this.stage.ahead(() => {
+      const all = poses.map((p) => {
+        body.pose(this.target(p, angles), feet)
+        return look()
+      })
       body.pose(this.angles, this.feet)
+      return all
     })
-    return box
+  }
+
+  /** Box around some parts over a series of poses, for the camera */
+  sweep(poses: Pose[], parts: number[], yaw: number, pitch: number, feet = 0): Float32Array {
+    const ids = Uint32Array.from(parts)
+    return this.through(poses, () => this.stage.body.extent(ids, yaw, pitch), feet).reduce((a, b) => a.map((v, k) => (k % 2 ? Math.max(v, b[k]) : Math.min(v, b[k]))))
   }
 
   /** Direction to watch the current movement from, mirrored for the right side */

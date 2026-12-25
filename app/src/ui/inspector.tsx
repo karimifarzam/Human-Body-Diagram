@@ -52,17 +52,17 @@ function Contraction({ e }: { e: Entity }) {
   const pumping = use((s) => s.pumping)
   const change = useRef<HTMLSpanElement>(null)
   const role = roles(e.title)[0]
-  const side = use((s) => s.side)
   const d = theDirector()!
   useFrame(() => {
     if (!change.current) return
-    const l = d.player.length(d.stage.atlas.ids(e, side))
     let words = 'Drag to see it work'
-    if (level !== null && l) {
-      const off = Math.round((1 - l.ratio) * 100)
-      const cm = Math.abs(l.rest * (1 - l.ratio) * 100)
-      words = off === 0 ? 'At its resting length' : `${Math.abs(off)}% ${off > 0 ? 'shorter' : 'longer'}, by ${cm < 1 ? `${Math.round(cm * 10)} mm` : `${cm.toFixed(1)} cm`}`
-    } else if (level !== null) words = 'It moves soft tissue rather than a joint'
+    if (level !== null) {
+      const l = d.shorter()
+      const off = Math.round((l?.share ?? 0) * 100), cm = Math.abs(l?.by ?? 0) * 100
+      if (!l || !role) words = 'What it moves stays still here'
+      else if (off === 0) words = level < 0.03 ? 'At its full length' : 'About as long as before'
+      else words = `${Math.abs(off)}% ${off > 0 ? 'shorter' : 'longer'}, by ${cm < 1 ? `${Math.round(cm * 10)} mm` : `${cm.toFixed(1)} cm`}`
+    }
     if (change.current.textContent !== words) change.current.textContent = words
   })
   const pct = Math.round((level ?? 0) * 100)
@@ -85,7 +85,7 @@ function Contraction({ e }: { e: Entity }) {
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1)
 
 const useWay = (joint: Joint) => joint.ways[use((s) => Math.min(s.way, joint.ways.length - 1))]
-const far = (w: Way, v: number) => (w.share ? `${Math.round(v * 100)}%` : `${Math.round(Math.abs(v))}°`)
+const far = (w: Way, v: number) => (w.share ? `${Math.round(Math.abs(v) * 100)}%` : `${Math.round(Math.abs(v))}°`)
 
 /** Drag to turn the joint about its pivot, to the end of its range either way */
 function Turning({ joint }: { joint: Joint }) {
@@ -111,7 +111,7 @@ function Turning({ joint }: { joint: Joint }) {
             label={`${way.name} at ${joint.name}`} value={Math.round(now * k)} min={lo * k} max={hi * k} from={0} tone="var(--joint)" text={`${turn.name}, ${far(way, now)}`}
             onChange={(x, free) => turnJoint(free && lo < 0 && Math.abs(x) < (hi - lo) * 0.022 ? 0 : x / k)}
           />
-          {!way.share && <p className="ends"><span>{way.down?.name} {far(way, lo)}</span><span>{way.up.name} {far(way, hi)}</span></p>}
+          {(way.down || !way.share) && <p className="ends"><span>{way.down?.name} {!way.share && far(way, lo)}</span><span>{way.up.name} {!way.share && far(way, hi)}</span></p>}
         </div>
       </div>
     </section>

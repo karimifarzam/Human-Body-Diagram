@@ -47,6 +47,13 @@ export interface Joint {
 /** A way that is one angle of the rig on top of a starting pose */
 const plain = (angle: string, base: Pose = {}) => ({ angle, pose: (v: number): Pose => ({ ...base, [angle]: v }) })
 
+/** A way whose far end is a whole movement, and whose other end goes `low` of that beyond the resting place */
+const about = (angle: string, low: number) => ({
+  angle, share: true,
+  pose: (v: number): Pose => ({ [angle]: v < 0 ? v * low : v }),
+  read: (at: (angle: string) => number) => at(angle) / (at(angle) < 0 ? low : 1),
+})
+
 const RIB = /^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) rib$/
 
 const ankle: Way = {
@@ -105,7 +112,10 @@ export const JOINTS: Joint[] = [
   },
   {
     id: 'throat', name: 'the throat', parts: /^Hyoid bone$|^(Thyroid|Cricoid) cartilage$|thyrohyoid|^Stylohyoid ligament$|^Laryngeal cartilages$|laryngeal joints|joints of larynx/i, ways: [
-      { name: 'Swallow', ...plain('swallow'), share: true, view: [64, -2], frame: ['Mandible', 'Hyoid bone', 'Manubrium of sternum'], up: { name: 'Swallowing', to: 1, by: 'swallow' } },
+      {
+        name: 'Rise and sink', ...about('swallow', 0.3), view: [64, -2], frame: ['Mandible', 'Hyoid bone', 'Manubrium of sternum'],
+        up: { name: 'Swallowing', to: 1, by: 'swallow' }, down: { name: 'Sinking', to: -1, by: 'voice-low' },
+      },
     ],
   },
   {
@@ -117,7 +127,10 @@ export const JOINTS: Joint[] = [
   },
   {
     id: 'ribs', name: 'the ribs', parts: new RegExp(`${RIB.source}|^Costal cartilage|^Body of sternum$|^Xiphoid process$|^Sternum$|^True ribs|^False ribs|^Ribs$|^(Bones of thorax|Thoracic skeleton)$|^Floating ribs$|costovertebral|costotransverse|head of rib|joints of thorax|^Thoracic joints$|intercostal membrane`, 'i'), ways: [
-      { name: 'Breathe', ...plain('breathe'), share: true, view: [48, 8], frame: ['Manubrium of sternum', 'Tenth rib', 'Vertebra T1', 'Vertebra L1'], up: { name: 'Breathing in', to: 1, by: 'breathe-in' } },
+      {
+        name: 'Breathe', ...about('breathe', 0.35), view: [48, 8], frame: ['Manubrium of sternum', 'Tenth rib', 'Vertebra T1', 'Vertebra L1'],
+        up: { name: 'Breathing in', to: 1, by: 'breathe-in' }, down: { name: 'Breathing out hard', to: -1, by: 'breathe-out' },
+      },
     ],
   },
   {

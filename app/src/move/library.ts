@@ -252,9 +252,15 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'pinch', name: 'Touch thumb to little finger', also: 'thumb opposition', region: 'Wrist and hand', sides: 'one', say: 'Roll the thumb across the palm to meet the little finger.',
-    from: { 'elbow.flex': 78 }, to: { 'elbow.flex': 78, 'thumb.palmar': 42, 'thumb.roll': 46, 'thumb.flex': 34, 'thumb.mcp': 32, 'thumb.ip': 24, 'finger5.mcp': 58, 'finger5.ip': 48, 'finger4.mcp': 24, 'finger4.ip': 20 }, load: 'range', against: 'a coin held between them', view: [14, 34], frame: HAND,
+    from: { 'elbow.flex': 78 }, to: { 'elbow.flex': 78, 'thumb.palmar': 42, 'thumb.roll': 46, 'thumb.flex': 34, 'thumb.mcp': 32, 'thumb.ip': 24, 'finger5.mcp': 58, 'finger5.ip': 48, 'finger4.mcp': 24, 'finger4.ip': 20 }, load: 'range', against: 'a coin held between them', view: [-52, 44], frame: ['Scaphoid bone', 'Hamate bone', ...HAND.slice(1)],
     work: { 'Opponens pollicis': 1, 'Opponens digiti minimi of the hand': 0.9, 'Abductor pollicis brevis': 0.8, 'Flexor pollicis brevis': 0.8, 'Flexor digiti minimi of the hand': 0.7, 'Flexor pollicis longus': 0.5 },
     yield: ['Extensor pollicis longus', 'Abductor pollicis longus', 'Extensor digiti minimi'],
+  },
+  {
+    id: 'key-grip', name: 'Press the thumb to the hand', also: 'thumb adduction key pinch lateral pinch grip paper froment', region: 'Wrist and hand', sides: 'one', say: 'Hold a key, or a sheet of paper, between the thumb and the index finger. If the ulnar nerve fails, the tip of the thumb has to bend to keep hold of it.',
+    from: { 'elbow.flex': 78, 'thumb.palmar': 40, 'thumb.flex': -12, 'finger2.mcp': 20, 'finger2.ip': 24 }, to: { 'elbow.flex': 78, 'thumb.palmar': -8, 'thumb.flex': 6, 'thumb.mcp': 10, 'thumb.ip': 6, 'finger2.mcp': 24, 'finger2.ip': 40 }, load: 'range', against: 'a key held tight', view: [-44, 48], frame: HAND.slice(1),
+    work: { 'Adductor pollicis': 1, 'Dorsal interossei of the hand': 0.5, 'Flexor pollicis brevis': 0.4, 'Flexor pollicis longus': 0.4 },
+    yield: ['Abductor pollicis brevis', 'Opponens pollicis'],
   },
   // ---- Trunk and breathing ----
   {
@@ -376,7 +382,7 @@ export const MOVEMENTS: Movement[] = [
   {
     id: 'toe-curl', name: 'Curl the toes', also: 'toe flexion', region: 'Ankle and foot', sides: 'one', say: 'Grip the ground with the toes.',
     from: { 'toes.flex': -10, 'toe1.flex': -10 }, to: { 'toes.flex': 34, 'toe1.flex': 30, 'toes.curl': 48, 'toe1.curl': 36 }, load: 'range', against: 'a towel under the foot', view: [104, -14], frame: FOOT,
-    work: { 'Flexor digitorum longus': 1, 'Flexor hallucis longus': 1, 'Flexor digitorum brevis': 0.8, 'Flexor hallucis brevis': 0.7, 'Quadratus plantae': 0.6, 'Lumbricals of the foot': 0.5, 'Flexor digiti minimi of the foot': 0.5, 'Plantar interossei': 0.4 },
+    work: { 'Flexor digitorum longus': 1, 'Flexor hallucis longus': 1, 'Flexor digitorum brevis': 0.8, 'Flexor hallucis brevis': 0.7, 'Quadratus plantae': 0.6, 'Lumbricals of the foot': 0.5, 'Flexor digiti minimi of the foot': 0.5, 'Abductor hallucis': 0.4, 'Abductor digiti minimi of the foot': 0.4, 'Plantar interossei': 0.4 },
     yield: ['Extensor digitorum longus', 'Extensor hallucis longus', 'Extensor digitorum brevis'],
   },
   {
@@ -400,10 +406,16 @@ export const MOVEMENTS: Movement[] = [
   },
   {
     id: 'swallow', name: 'Swallow', also: 'swallowing', region: 'Jaw and throat', sides: 'both', say: 'The tongue lifts, the larynx rises to shut the airway, and the throat squeezes from top to bottom.',
-    to: { swallow: 1 }, seconds: 3.4, load: 'range', against: 'a mouthful of food', view: [64, -2], frame: FACE,
+    to: { swallow: 1 }, seconds: 3.4, load: 'range', against: 'a mouthful of food', view: [64, -2], frame: ['Mandible', 'Hyoid bone', 'Manubrium of sternum'],
     work: { Mylohyoid: 1, Geniohyoid: 0.9, Digastric: 0.8, Stylohyoid: 0.8, Thyrohyoid: 0.8, Palatopharyngeus: 0.7, Stylopharyngeus: 0.7, 'Superior pharyngeal constrictor': 1, 'Middle pharyngeal constrictor': 1, 'Inferior pharyngeal constrictor': 1, Hyoglossus: 0.5, Sternohyoid: 0.5, Sternothyroid: 0.5, Omohyoid: 0.4 },
     timing: { Mylohyoid: [[0.24, 0.12, 1]], Hyoglossus: [[0.26, 0.12, 0.5]], Geniohyoid: [[0.32, 0.14, 0.9]], Digastric: [[0.3, 0.14, 0.8]], Stylohyoid: [[0.3, 0.14, 0.8]], Thyrohyoid: [[0.4, 0.14, 0.8]], Palatopharyngeus: [[0.36, 0.12, 0.7]], Stylopharyngeus: [[0.36, 0.12, 0.7]], 'Superior pharyngeal constrictor': [[0.4, 0.09, 1]], 'Middle pharyngeal constrictor': [[0.5, 0.09, 1]], 'Inferior pharyngeal constrictor': [[0.6, 0.1, 1]], Sternohyoid: [[0.74, 0.12, 0.5]], Sternothyroid: [[0.74, 0.12, 0.5]], Omohyoid: [[0.74, 0.12, 0.4]] },
     yield: ['Cricothyroid'],
+  },
+  {
+    id: 'voice-low', name: 'Lower the voice box', also: 'larynx depression hyoid yawn low note deep voice', region: 'Jaw and throat', sides: 'both', say: 'After a swallow the strap muscles of the neck draw the hyoid bone and the larynx down again. They also hold them low for a yawn or a deep note.',
+    from: { swallow: 1 }, to: { swallow: -0.3 }, seconds: 3, load: 'range', against: 'the muscles above the hyoid bone', view: [40, -2], frame: ['Mandible', 'Hyoid bone', 'Manubrium of sternum', 'Clavicle'],
+    work: { Sternothyroid: 1, Sternohyoid: 1, Omohyoid: 0.8 },
+    yield: ['Mylohyoid', 'Geniohyoid', 'Stylohyoid', 'Thyrohyoid', 'Stylopharyngeus'],
   },
   // ---- Whole body ----
   {

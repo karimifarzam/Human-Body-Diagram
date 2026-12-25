@@ -443,7 +443,7 @@ export class Atlas {
     if (side === 'both') x *= 0.35
     const l = Math.hypot(x, y, z)
     if (l < 1e-6) return [0.4, 0.05]
-    return [Math.atan2(x, z), Math.max(-0.5, Math.min(0.6, Math.asin(y / l)))]
+    return [Math.atan2(x, z), Math.max(-1, Math.min(0.75, Math.asin(y / l)))]
   }
 
   /** Depth of each muscle: one more than the deepest muscle that covers a good part of it. */

@@ -15,7 +15,7 @@ export interface Role {
 // Where the heaviest job is not the most telling one
 const BEST: Record<string, string> = {
   Sternocleidomastoid: 'turn-head', Trapezius: 'shrug', 'Levator scapulae': 'shrug', Deltoid: 'raise-side', 'Pectoralis major': 'hug', 'Latissimus dorsi': 'draw-back',
-  'Biceps brachii': 'curl', 'External oblique': 'twist', 'Internal oblique': 'side-bend', 'Gluteus maximus': 'kick-back', 'Gluteus minimus': 'leg-out', 'Rectus femoris': 'knee-straight',
+  'Biceps brachii': 'curl', 'External oblique': 'twist', 'Internal oblique': 'twist', 'Gluteus maximus': 'kick-back', 'Gluteus minimus': 'leg-out', 'Rectus femoris': 'knee-straight',
   'Flexor carpi radialis': 'wrist-bend', 'Flexor carpi ulnaris': 'wrist-bend', 'Extensor carpi radialis longus': 'wrist-back', 'Extensor carpi ulnaris': 'wrist-back',
   'Tensor fasciae latae': 'leg-out', 'Transversus abdominis': 'breathe-out', Digastric: 'open-mouth', Multifidus: 'straighten-back', 'Scalenus anterior': 'tilt-head',
 }

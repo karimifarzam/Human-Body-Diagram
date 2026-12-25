@@ -37,7 +37,12 @@ test('blood takes the way the textbooks give', () => {
 })
 
 test('ways are unbroken and as long as a person has them', () => {
-  for (const [name, side, least, most] of [['Dorsalis pedis artery', 'l', 1.4, 1.8], ['Radial artery', 'r', 0.7, 0.95], ['Superficial lymphatic vessels of lower limb', 'r', 1.4, 2]] as const) {
+  const under = 'Superficial lymphatic vessels of '
+  const known = [
+    ['Dorsalis pedis artery', 'l', 1.4, 1.8], ['Radial artery', 'r', 0.7, 0.95], [`${under}lower limb`, 'r', 1.4, 2], [`${under}lower trunk`, 'l', 0.9, 1.25], [`${under}upper trunk`, 'l', 0.6, 0.9],
+    [`${under}upper limb`, 'l', 0.8, 1.05], [`${under}head and neck`, 'l', 0.3, 0.5],
+  ] as const
+  for (const [name, side, least, most] of known) {
     const { way } = to(name, side)
     assert.ok(end(way) > least && end(way) < most, `${name}: ${end(way)}`)
     way.forEach((s, i) => assert.ok(!i || s.metres - way[i - 1].metres < 0.035, `${name}: a gap at ${s.at}`))
