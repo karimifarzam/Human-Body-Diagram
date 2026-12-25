@@ -1,4 +1,4 @@
-// What reports name and this body does not have, and what to show instead.
+// What reports name and neither body has, and what to show instead.
 const HINTS: [RegExp, string][] = [
   [/sentinel/i, 'Which node is the sentinel node differs from person to person, so none is marked as such. For the breast it is usually one of the axillary level I nodes: show that group as a landmark and say so.'],
   [/vocal (cord|fold)|glottis/i, 'The vocal cords are not part of this body. Use "Voice box", or "Recurrent laryngeal nerve" for the nerve that moves them.'],
@@ -7,9 +7,11 @@ const HINTS: [RegExp, string][] = [
   [/conus|filum/i, 'The end of the spinal cord has no name of its own. Use "Spinal cord" with "at": "lower", or "Cauda equina" for the roots below it.'],
   [/(vertebral|spinal|central) canal|lateral recess|foram(en|ina)|spinal stenosis/i, 'Spaces are not named. Use what is in the way or what is pressed on: the disc, the vertebra, or a nerve root such as "L5 nerve root".'],
   [/inner ear|cochlea|ear ?drum|tympanic membrane|ossicle/i, 'The inner ear and the eardrum are not part of this body.'],
-  [/uter(us|ine)|ovar(y|ies|ian)|fallopian|cervix uteri|vagin|vulva|endometri/i, 'This body is male. It has no such structure yet.'],
+  [/placenta|f(o)?etus|embryo|pregnan|amnio|umbilical cord/i, 'The female body is not pregnant. Use "Uterus", "Cervix of uterus" or "Uterine tube", and say the rest in the note.'],
+  [/pouch of douglas|cul.de.sac|rectouterine/i, 'Spaces are not named. Use what borders on it, such as "Uterus" or "Uterosacral ligament".'],
+  [/hymen|introitus/i, 'Use "Vagina" or "Vulva".'],
   [/mesentery|peritoneum|mesorectum/i, 'The peritoneum is there only in part. Use the bowel that it holds, or "Greater omentum", "Lesser omentum" or "Mesocolon".'],
-  [/inguinal canal|hernia sac/i, 'Use "Inguinal region" for the place, and "Ilioinguinal nerve" or "Ductus deferens" for what runs there.'],
+  [/inguinal canal|hernia sac/i, 'Use "Inguinal region" for the place, and "Ilioinguinal nerve" for what runs there, with "Ductus deferens" in a man or "Round ligament of uterus" in a woman.'],
   [/\b(stent|screw|plate|mesh|port|drain|catheter|prosthes|implant|pacemaker|flap)/i, 'Things that are put in are not drawn. Mark the structure that they are put into as "repaired" and name them in its note.'],
   [/\b(scar|incision|wound|margin)s?\b/i, 'Use the region of the skin, such as "Right iliac region" or "Inguinal region".'],
   [/(ectomy|otomy|ostomy|plasty|scopy|desis|rrhaphy)\b|\b(dissection|clearance|resection|excision|biopsy|replacement|fusion|reconstruction|bypass|repair)\b/i, 'That is an operation. Name the structures that it removes or repairs; "guide" has a table of common operations.'],

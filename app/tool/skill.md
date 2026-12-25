@@ -9,5 +9,5 @@ In what follows, `human-body` stands for this command:
 
 It needs Node 18 or newer, works offline, and sends nothing anywhere.
 
-To show a single structure without a report, give a link such as {SITE}#levator-scapulae: the English name in lower case with hyphens.
+To show a single structure without a report, give a link such as {SITE}#levator-scapulae, or {SITE}#female-ovary for the female body: the English name in lower case with hyphens.
 

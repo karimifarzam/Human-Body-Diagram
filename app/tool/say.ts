@@ -1,10 +1,10 @@
 // What the tool says, in words that a person or an assistant can pass on.
-import type { Atlas, Entity, Kind } from '../src/body/atlas.ts'
+import { wordFor, type Atlas, type Entity, type Kind, type Sex } from '../src/body/atlas.ts'
 import { amount, drained, nodesIn, type Drained } from '../src/case/drain.ts'
 import { STATES, type Case, type Fate } from '../src/case/format.ts'
 import type { Match } from '../src/case/names.ts'
-import { resolve, type Item, type Snag } from '../src/case/resolve.ts'
-import type { Body } from './data.ts'
+import { misfit, resolve, type Item, type Snag } from '../src/case/resolve.ts'
+import { otherOf, SEXES, type Bodies, type Body } from './data.ts'
 import { hintFor } from './hints.ts'
 
 const FATES: Record<Fate, Record<Case['when'], string>> = {
@@ -19,29 +19,57 @@ const SIDES = { l: 'left', r: 'right', both: 'both sides' }
 const cm = (n: number) => (n < 1 ? `${Math.round(n * 10)} mm` : `${Math.round(n * 10) / 10} cm`)
 export const nameOf = (i: Item) => `${i.label ? `${i.label}: ` : ''}${i.title}${i.side && !/\b(left|right)\b/i.test(i.title) ? `, ${SIDES[i.side]}` : ''}${i.size ? `, ${cm(i.size)}` : ''}${i.known ? ` (${i.known})` : ''}`
 
-export interface Told { value: Case; items: Item[]; snags: Snag[]; drained: Drained | null }
+/** `body`: the one it is shown on; `sure` if the case or what it names leaves no choice */
+export interface Told { value: Case; body: Sex; sure: boolean; items: Item[]; snags: Snag[]; drained: Drained | null }
 
-export async function tell(value: Case, body: Body): Promise<Told> {
-  const { items, snags } = resolve(value, body.names, body.atlas)
+/** The body that a case is about, or else the one that has more of what it names. Nothing if they are equal in that. */
+export function bodyFor(value: Case, bodies: Bodies): Sex | undefined {
+  if (value.body) return value.body
+  const [f, m] = SEXES.map((s) => misfit(resolve(value, bodies[s].names, bodies[s].atlas)))
+  return f === m ? undefined : f < m ? 'female' : 'male'
+}
+
+export async function tell(value: Case, bodies: Bodies): Promise<Told> {
+  const sex = bodyFor(value, bodies), body = bodies[sex ?? 'male'], { items, snags } = resolve(value, body.names, body.atlas)
   const out = items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts)
-  return { value, items, snags, drained: nodesIn(body.atlas, out).length ? drained(body.atlas, await body.ways(), out) : null }
+  return { value, body: body.atlas.sex, sure: sex !== undefined, items, snags, drained: nodesIn(body.atlas, out).length ? drained(body.atlas, await body.ways(), out) : null }
+}
+
+export const sayBody = ({ value, body, sure }: Told) =>
+  !sure ? 'Body: nothing here tells which, so it opens on the one that the person used last, at first the male one. If you know, add --body female or --body male.' : `Body: ${body}${value.body ? '' : ', because of what is named'}.`
+
+// ---- Names ----
+
+export interface Meant { sex?: Sex; body: Body; found: Match[] }
+
+/** What a name stands for. `sex` is given where that differs between the two bodies, or only one has it. */
+export function meant(name: string, bodies: Bodies, only?: Sex): Meant[] {
+  const all = (only ? [only] : SEXES).map((sex) => ({ sex, body: bodies[sex], found: bodies[sex].names.find(name) }))
+  const [a, b] = all.map((x) => x.found.map((m) => [m.entity.slug, m.title, m.side].join()).join(';'))
+  if (a === b) return all[1].found.length ? [{ body: all[1].body, found: all[1].found }] : []
+  return all.filter((x) => x.found.length)
 }
 
 /** The closest names there are */
-export function closest(name: string, body: Body, most = 6): string[] {
-  const good = (q: string) => body.search.find(q, 12).flatMap((h) => (h.type === 'entity' && body.names.find(h.entity.title).length === 1 ? [h.entity.title] : []))
-  const all = good(name)
-  // Nothing of that name: try it a word at a time, long words first
-  if (!all.length) for (const w of name.split(/[^\p{L}\d]+/u).filter((x) => x.length > 3 && !/^(left|right|lymph|node|nodes|nerve|artery|vein|bone|muscle|gland)$/i.test(x)).sort((a, b) => b.length - a.length)) all.push(...good(w))
-  return [...new Set(all)].slice(0, most)
+export function closest(name: string, bodies: Bodies, only?: Sex, most = 6): string[] {
+  const near = (body: Body) => {
+    const good = (q: string) => body.search.find(q, 12).flatMap((h) => (h.type === 'entity' && body.names.find(h.entity.title).length === 1 ? [h.entity.title] : []))
+    const all = good(name)
+    // Nothing of that name: try it a word at a time, long words first
+    if (!all.length) for (const w of name.split(/[^\p{L}\d]+/u).filter((x) => x.length > 3 && !/^(left|right|lymph|node|nodes|nerve|artery|vein|bone|muscle|gland)$/i.test(x)).sort((a, b) => b.length - a.length)) all.push(...good(w))
+    return all
+  }
+  return [...new Set(only ? near(bodies[only]) : [...near(bodies.male), ...near(bodies.female)])].slice(0, most)
 }
 
-export function sayUnknown(name: string, body: Body): string {
-  const hint = hintFor(name), near = hint ? [] : closest(name, body)
+/** `only`: the body that was looked at, if there is a choice */
+export function sayUnknown(name: string, bodies: Bodies, only?: Sex): string {
+  if (only && bodies[otherOf(only)].names.find(name).length) return `"${name}": only the ${otherOf(only)} body has this name, and the body asked for is ${only}.`
+  const hint = hintFor(name), near = hint ? [] : closest(name, bodies, only)
   return `"${name}": not a name in this body, or one that several structures share.${hint ? ` ${hint}` : near.length ? ` Do you mean ${near.map((n) => `"${n}"`).join(', ')}?` : ''}`
 }
 
-export const saySnag = (s: Snag, body: Body) => (s.kind === 'unknown' ? sayUnknown(s.part, body) : s.text)
+export const saySnag = (s: Snag, bodies: Bodies, on: Sex) => (s.kind === 'unknown' ? sayUnknown(s.part, bodies, on) : s.text)
 
 export const sayAreas = (d: Drained) => d.areas.map((a) => {
   const twice = a.side && d.areas.some((b) => b.name === a.name && b.side !== a.side)
@@ -60,12 +88,13 @@ export function after(items: Item[]): { gone: string[]; twice: string[] } {
 }
 
 /** Everything that the link shows, as a list */
-export function sayCase({ value, items, drained: d }: Told): string {
-  const lines = [value.title]
+export function sayCase(told: Told): string {
+  const { value, items, drained: d } = told, lines = [value.title]
   for (const f of STATES) {
     const own = items.filter((i) => i.state === f)
     own.forEach((i, k) => lines.push(`  ${(k ? '' : FATES[f][value.when]).padEnd(18)}${nameOf(i)}`))
   }
+  lines.push('', sayBody(told))
   const { gone, twice } = after(items)
   if (gone.length) lines.push('', `Gone in the view "${value.when === 'planned' ? 'Afterwards' : 'Now'}":`, ...gone.map((g) => `  ${g}`))
   if (d) lines.push('', 'What drains through the nodes that are removed, on this body:', ...sayAreas(d).map((a) => `  ${a}`))
@@ -81,16 +110,18 @@ function othersOf(e: Entity, atlas: Atlas): string[] {
   return e.also.filter((x) => !places.has(x))
 }
 
-const KIND: Record<Kind, string> = { Muscle: 'muscle', 'Tendon and fascia': 'tendon or fascia', Bone: 'bone', Joint: 'joint, ligament or cartilage', Artery: 'artery', Vein: 'vein', Nerve: 'nerve', 'Brain and senses': 'brain and senses', Heart: 'heart', Organ: 'organ', Lymph: 'lymph', Skin: 'region of the skin' }
+const KIND: Partial<Record<Kind, string>> = { 'Tendon and fascia': 'tendon or fascia', Joint: 'joint, ligament or cartilage', Skin: 'region of the skin' }
+const kindOf = (e: Entity) => (wordFor(e) === e.kind && KIND[e.kind]) || lower(wordFor(e))
 
 const lower = (s: string) => (/^.[A-Z0-9/]/.test(s) ? s : s[0].toLowerCase() + s.slice(1))
 
-export async function sayEntity(found: Match, body: Body): Promise<string> {
+/** `only`: it is in this body alone, or is something else in the other */
+export async function sayEntity(found: Match, body: Body, only?: Sex): Promise<string> {
   const { atlas } = body, { entity: e, spot } = found, side = found.side === 'right' ? 'r' : 'l'
   const about = body.about(e), m = e.muscle, lines: string[] = []
   const paired = atlas.paired(e)
   if (spot) lines.push(`${found.title}: a place on this structure:`)
-  lines.push(`${e.title} (${e.group ? 'group, ' : ''}${KIND[e.kind]}${paired ? ', one on each side' : ''})`)
+  lines.push(`${e.title} (${e.group ? 'group, ' : ''}${kindOf(e)}${paired ? ', one on each side' : ''}${only ? `, ${only} body` : ''})`)
   const say = m?.d ?? about?.t
   if (say) lines.push(say)
   if (about?.l && about.l !== e.title) lines.push(`Latin: ${about.l}`)
@@ -107,8 +138,8 @@ export async function sayEntity(found: Match, body: Body): Promise<string> {
     const d = drained(atlas, await body.ways(), nodes)
     if (d) lines.push(`What drains through ${nodes.length > 1 ? 'them' : 'it'}:`, ...sayAreas(d).map((a) => `  ${a}`))
   }
-  const place = spot && 'ball' in spot ? { at: [spot.ball[0] * (found.side === 'right' ? -1 : 1), spot.ball[1], spot.ball[2]], r: spot.r } : null
-  const near = await nearby(parts, place, body), where = `close to ${place ? 'that place' : 'it'}${paired || (place && found.side) ? ` on the ${SIDES[side]}` : ''}, on this body`
+  const place = spot && 'ball' in spot ? { at: [...body.carry(Float32Array.from([spot.ball[0] * (found.side === 'right' ? -1 : 1), spot.ball[1], spot.ball[2], 0]))], r: spot.r } : null
+  const near = await nearby(parts, place, body), where = `close to ${place ? 'that place' : 'it'}${paired || (place && found.side) ? ` on the ${SIDES[side]}` : ''}, on the ${atlas.sex} body`
   for (const [what, sort] of [['Nerves', ['nerve']], ['Vessels', ['artery', 'vein']]] as const) {
     const own = near.filter((n) => (sort as readonly string[]).includes(n.sort)), most = 10
     if (own.length) lines.push(`${what} ${where}: ${own.slice(0, most).map(({ name, mm }) => `${name} (${mm < 1.5 ? 'touches' : `${Math.round(mm)} mm`})`).join(', ')}${own.length > most ? ` and ${own.length - most} more` : ''}`)
@@ -119,7 +150,7 @@ export async function sayEntity(found: Match, body: Body): Promise<string> {
 /** Vessels and nerves within a centimetre. Only for a place, or for what is small or thin enough for its box or its line to say where it is. */
 async function nearby(parts: number[], place: { at: number[]; r: number } | null, body: Body): Promise<{ name: string; sort: string; mm: number }[]> {
   const { atlas } = body, ways = await body.ways(), own = new Set(parts)
-  const lines = place ? [place] : parts.flatMap((i) => ways.course(i)), boxes = place ? [] : parts.filter((i) => !ways.course(i).length).map((i) => atlas.box(i))
+  const lines = place ? [place] : parts.flatMap((i) => ways.course(i)), boxes = place ? [] : parts.filter((i) => !ways.course(i).length).map((i) => atlas.room(i))
   if (boxes.some((b) => Math.hypot(b[3], b[4], b[5]) > 0.045)) return []
   const out = new Map<string, { name: string; sort: string; mm: number }>()
   atlas.system.forEach((s, i) => {
@@ -141,13 +172,21 @@ async function nearby(parts: number[], place: { at: number[]; r: number } | null
 /** File of names, what it holds, and which kinds of structure those are */
 export const LISTS: [file: string, title: string, kinds: Kind[]][] = [
   ['muscles', 'Muscles, tendons and fasciae', ['Muscle', 'Tendon and fascia']], ['bones', 'Bones', ['Bone']], ['joints', 'Joints, ligaments, discs and menisci', ['Joint']],
-  ['arteries', 'Arteries', ['Artery']], ['veins', 'Veins', ['Vein']], ['nerves', 'Nerves', ['Nerve']], ['brain', 'Brain, spinal cord, eye', ['Brain and senses']], ['organs', 'Organs and heart', ['Organ', 'Heart']], ['lymph', 'Lymph nodes and vessels', ['Lymph']], ['skin', 'Regions of the skin', ['Skin']],
+  ['arteries', 'Arteries', ['Artery']], ['veins', 'Veins', ['Vein']], ['nerves', 'Nerves', ['Nerve']], ['brain', 'Brain, spinal cord, eye', ['Brain and senses']], ['organs', 'Organs and heart', ['Organ', 'Heart']],
+  ['lymph', 'Lymph nodes and vessels', ['Lymph']], ['fat', 'Fat', ['Fat']], ['skin', 'Regions of the skin', ['Skin']],
 ]
 
-export function sayList(kinds: Kind[], body: Body): string {
-  const { atlas } = body, { places } = atlas.content
-  return atlas.entities.filter((e) => kinds.includes(e.kind)).sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true })).map((e) => {
-    const own = places.filter((p) => p.on === e.name), also = othersOf(e, atlas)
-    return `${e.title}${atlas.paired(e) ? ' [left, right]' : ''}${also.length ? `: ${also.map(lower).join('; ')}` : ''}${own.length ? `\n  Places on it: ${own.map((p) => p.n).join('; ')}` : ''}`
+/** What only one of the bodies has says so, unless one is asked for */
+export function sayList(kinds: Kind[], bodies: Bodies, only?: Sex): string {
+  const rows = new Map<string, { e: Entity; body: Body; own: Sex[] }>()
+  for (const sex of only ? [only] : (['male', 'female'] as const)) for (const e of bodies[sex].atlas.entities) if (kinds.includes(e.kind)) {
+    const row = rows.get(e.title)
+    if (row) row.own.push(sex)
+    else rows.set(e.title, { e, body: bodies[sex], own: [sex] })
+  }
+  return [...rows.values()].sort((a, b) => a.e.title.localeCompare(b.e.title, 'en', { numeric: true })).map(({ e, body: { atlas }, own }) => {
+    const here = atlas.content.places.filter((p) => p.on === e.name), also = othersOf(e, atlas)
+    const marks = [...(atlas.paired(e) ? ['left, right'] : []), ...(!only && own.length === 1 ? [`${own[0]} body`] : [])]
+    return `${e.title}${marks.length ? ` [${marks.join('; ')}]` : ''}${also.length ? `: ${also.map(lower).join('; ')}` : ''}${here.length ? `\n  Places on it: ${here.map((p) => p.n).join('; ')}` : ''}`
   }).join('\n')
 }
