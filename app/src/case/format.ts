@@ -80,7 +80,7 @@ export function clean(x: unknown): { value: Case; problems: string[] } {
     if (!state) problems.push(q.state === undefined ? `"${part}" has no "state". Use one of: ${STATES.join(', ')}.` : `"${part}": the state "${text(q.state, 40)}" is not known. Use one of: ${STATES.join(', ')}.`)
     const side = sideOf(q.side)
     if (q.side !== undefined && q.side !== null && !side) problems.push(`"${part}": the side "${text(q.side, 20)}" is not known. Use left, right or both.`)
-    const size = q.size === undefined || q.size === null ? undefined : sizeOf(q.size)
+    const read = q.size === undefined || q.size === null ? undefined : sizeOf(q.size), size = read && Number(read.toFixed(2))
     if (q.size && !size) problems.push(`"${part}": the size "${text(q.size, 40)}" could not be read. Write it as "14 mm" or "2.3 cm".`)
     const at = text(q.at ?? q.where, LIMITS.name), note = text(q.note, LIMITS.itemNote), label = text(q.label, LIMITS.label)
     return [{ part, ...(side && { side }), ...(at && { at }), ...(size && { size }), ...(label && { label }), state: state ?? 'affected', ...(note && { note }) }]
