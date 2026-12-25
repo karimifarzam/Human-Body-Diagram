@@ -1,6 +1,7 @@
 //! Offline baker: raw Z-Anatomy geometry in, streamable quantised packs out.
 //!
 //!     bake <raw dir> <out dir> [--fast]
+//!     bake <raw dir> <out dir> --shape    only the finished surfaces, for pipeline/female.py
 mod bvh;
 mod classify;
 mod cut;
@@ -9,6 +10,7 @@ mod flow;
 mod lymph;
 mod geom;
 mod rig;
+mod shape;
 
 use bvh::Bvh;
 use classify::{Bind, SYS, mat, sys};
@@ -389,6 +391,10 @@ fn main() {
     lap("skin weights");
     cut::apply(&mut parts);
     lap("organs cut");
+    if a.iter().any(|x| x == "--shape") {
+        shape::dump(out, &parts, &rg);
+        return lap("written for pipeline/female.py");
+    }
 
     // ---- Levels of detail as nested vertex subsets ----
     let whole = [sys("skin"), sys("fascia"), sys("brain")];

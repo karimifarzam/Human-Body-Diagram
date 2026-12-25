@@ -38,6 +38,15 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 /** The report's own words without a side in front */
 const plain = (name: string) => capital(name.replace(/^(left|right|bilateral|both)\s+(?=\S)/i, '').replace(/[,\s]*\(?(left|right|bilateral|both)( side)?\)?$/i, '').trim() || name)
 
+/** Stored as a left and a right half, and yet one thing */
+const ONE = /^(Brain|Cerebrum|Telencephalon|Diencephalon|Brainstem|Midbrain|Pons|Medulla oblongata|Cerebellum|Spinal cord|Meninges|Dura|Cranial dura|Optic chiasm|Voice box|Laryngeal cartilages|Cranium|Bones of cranium|Teeth|Mouth|Aorta|Aortic bifurcation|Cerebral arterial circle|Thoracic skeleton|Pelvic diaphragm|Levator ani|External anal sphincter|Presacral nodes|Endocrine glands|Lymph nodes|Great lymphatic vessels)$/
+
+/** Whether a report has to say which side it means: of a kidney, or of a nerve root */
+export function sided(m: Match, atlas: Atlas): boolean {
+  if (atlas.paired(m.entity)) return !ONE.test(m.entity.title)
+  return !!m.spot && 'ball' in m.spot && Math.abs(m.spot.ball[0]) > 0.004
+}
+
 export function resolve(c: Case, names: Names, atlas: Atlas): { items: Item[]; snags: Snag[] } {
   const items: Item[] = [], snags: Snag[] = []
   c.items.forEach((q) => {
@@ -45,10 +54,11 @@ export function resolve(c: Case, names: Names, atlas: Atlas): { items: Item[]; s
     const found = match(q, names, atlas, snag)
     found.forEach((m, k) => {
       const paired = atlas.paired(m.entity)
-      if (paired && !m.side) snag('both', `"${q.part}" exists on the left and on the right. Say which with "side", or "both".`)
+      const two = sided(m, atlas)
+      if (two && !m.side) snag('both', `"${q.part}" exists on the left and on the right. Say which with "side", or "both".`)
       const parts = (m.only ?? atlas.ids(m.entity, 'both')).filter((p) => !paired || !m.side || m.side === 'both' || atlas.sideOf[p] !== (m.side === 'left' ? 2 : 1))
       // The right renal artery is one of a kind, but still worth calling right
-      const own = words(m.entity.title), side = paired ? SHORT[m.side ?? 'both'] : own.includes('left') ? 'l' : own.includes('right') ? 'r' : undefined
+      const own = words(m.entity.title), side = two || (paired && m.side) ? SHORT[m.side ?? 'both'] : paired ? undefined : own.includes('left') ? 'l' : own.includes('right') ? 'r' : undefined
       items.push({
         n: items.length, title: m.title, entity: m.entity, ...(m.known && { known: m.known }), ...(side && { side }), parts, state: q.state,
         ...(m.spot && { spot: m.spot }), ...(q.size && { size: q.size }), ...(q.label && { label: capital(q.label) }), ...(q.note && !k && { note: q.note }),
@@ -71,7 +81,7 @@ function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], 
   return found.flatMap((m0) => {
     if (m0.side && q.side && m0.side !== q.side && q.side !== 'both') snag('side', `"${q.part}" says ${m0.side}, but its "side" says ${q.side}.`)
     // The side is told beside the name, unless it is part of the name
-    const given = atlas.paired(m0.entity) ? plain(q.part) : capital(q.part), half = q.side === 'left' || q.side === 'right' ? q.side : null
+    const given = atlas.paired(m0.entity) || sided(m0, atlas) ? plain(q.part) : capital(q.part), of = m0.side ?? q.side, half = of === 'left' || of === 'right' ? of : null
     // The report's words are shown, unless they only differ in spelling. A list of levels goes by the names in the atlas.
     const same = !one || words(given).join(' ') === words(m0.title).join(' ')
     let m: Match = { ...m0, title: same ? m0.title : given, side: m0.side ?? q.side }
@@ -91,7 +101,7 @@ function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], 
       if (!m.spot) m = { ...m, title: `${m.title}, ${whole} side`, spot: { toward: [x, 0, 0] } }
       else if ('toward' in m.spot && !m.spot.toward[0]) m = { ...m, title: `${m.title}, ${whole}`, spot: { toward: [x, m.spot.toward[1], m.spot.toward[2]] } }
       else if ('ball' in m.spot) m = { ...m, spot: { ...m.spot, ball: [Math.abs(m.spot.ball[0]) * x, m.spot.ball[1], m.spot.ball[2]] } }
-    }
+    } else if (m.side === 'both' && m.spot && 'ball' in m.spot && !atlas.paired(m.entity)) m = { ...m, spot: { ...m.spot, both: true } }
     const known = !same && m.entity === m0.entity && words(m.entity.title).join(' ') !== words(given).join(' ') ? m.entity.title : undefined
     return [{ ...m, ...(known && { known }) }]
   })
@@ -118,7 +128,7 @@ export function patches(atlas: Atlas, { parts, spot }: Pick<Item, 'parts' | 'spo
   if (!spot) return []
   return parts.flatMap((part): Patch[] => {
     const { c, h, q } = atlas.raw(part) as unknown as { c: Vec; h: Vec; q?: [number, number, number][] }
-    if ('ball' in spot) return [{ part, at: spot.ball, r: spot.r, dir: [0, 0, 0] }]
+    if ('ball' in spot) return (spot.both ? [1, -1] : [1]).map((x) => ({ part, at: [spot.ball[0] * x, spot.ball[1], spot.ball[2]], r: spot.r, dir: [0, 0, 0] }))
     if ('end' in spot) {
       if (!q?.length) return []
       const [x, y, z] = spot.end === 'origin' ? q[0] : q[q.length - 1]

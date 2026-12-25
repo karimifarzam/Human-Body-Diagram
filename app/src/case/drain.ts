@@ -2,11 +2,14 @@
 import type { Atlas, Side } from '../body/atlas.ts'
 import type { Ways } from '../flow/ways.ts'
 
-/** Areas in plain words, by the vessels that gather their lymph. Trunks, ducts and plexuses only pass it on. */
-const AREAS: [vessels: string, area: string][] = [
+/** Areas in plain words, by the vessels that gather their lymph, and the most of it that they take. Trunks,
+ *  ducts and plexuses only pass it on. */
+const AREAS: [vessels: string, area: string, most?: number][] = [
   ['Superficial lymphatic vessels of upper limb', 'Skin of the arm and hand'],
   ['Deep lymphatic vessels of upper limb', 'Muscles and bones of the arm'],
-  ['Superficial lymphatic vessels of upper trunk', 'Skin of the chest and upper back, and the breast'],
+  ['Superficial lymphatic vessels of upper trunk', 'Skin of the chest and upper back'],
+  // The rest runs along the breastbone
+  ['Superficial lymphatic vessels of upper trunk', 'Breast', 0.8],
   ['Parasternal lymphatic vessels', 'Inner side of the breast'],
   ['Superficial lymphatic vessels of lower limb', 'Skin of the leg and foot'],
   ['Posterior superficial lymphatic vessels of leg', 'Skin of the back of the calf'],
@@ -47,8 +50,8 @@ export function drained(atlas: Atlas, ways: Ways, parts: number[]): Drained | nu
   const sides = (['l', 'r'] as const).filter((s) => nodes.some((i) => atlas.sideOf[i] !== (s === 'l' ? 2 : 1)))
   const past = ways.past(nodes, sides)
   const areas = [...past].flatMap(([i, share]): (Area & { at: number })[] => {
-    const at = AREAS.findIndex(([v]) => v === atlas.raw(i).n)
-    return at < 0 || share < 0.15 ? [] : [{ name: AREAS[at][1], ...(atlas.sideOf[i] && { side: atlas.sideOf[i] === 1 ? 'l' as const : 'r' as const }), share, at }]
+    if (share < 0.15) return []
+    return AREAS.flatMap(([v, name, most = 1], at) => (v === atlas.raw(i).n ? [{ name, ...(atlas.sideOf[i] && { side: atlas.sideOf[i] === 1 ? 'l' as const : 'r' as const }), share: Math.min(share, most), at }] : []))
   })
   areas.sort((a, b) => Math.round((b.share - a.share) * 3) || a.at - b.at)
   return areas.length ? { areas: areas.map(({ at: _, ...a }) => a), parts: [...past].filter(([, s]) => s > 0.3).map(([i]) => i) } : null

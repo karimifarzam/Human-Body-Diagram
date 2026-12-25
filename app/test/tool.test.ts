@@ -18,10 +18,10 @@ const run = (args: string[], input = '') => {
 const caseIn = async (out: string) => (await read(out.slice(out.indexOf('#') + 1).split(/\s/)[0]))!
 
 test('every name in the guide is a name in the body', () => {
-  const text = guide('link', atlas), table = text.slice(text.indexOf('## What common operations'))
+  const text = guide('link', atlas), table = text.slice(text.indexOf('## What common operations'), text.indexOf('Not in this body'))
   const said = [...table.matchAll(/`([^`]+)`/g)].map((m) => m[1])
   assert.ok(said.length > 70)
-  for (const n of said) if (n !== 'human-body') assert.ok(names.find(n).length, n)
+  for (const n of said) if (n !== 'human-body') assert.ok(names.find(n.split(', ')[0]).length, n)
   for (const line of listed(atlas).split('\n')) for (const n of line.slice(line.indexOf(':') + 1).split(', ')) {
     const clean = n.trim().replace(/^discs such as |^nerve roots such as /, '')
     for (const x of clean.split(/ to | and /)) assert.ok(names.find(x).length, `${x} in "${line.slice(0, 40)}"`)
@@ -60,6 +60,7 @@ test('show makes a link that holds the case', async () => {
   assert.match(odd.out, /#case=/)
   assert.equal((await caseIn(odd.out)).value.items[0].label, 'a=b: c')
   assert.equal(JSON.parse(run(['read', odd.out.split('\n')[0]]).out).items[0].part, 'liver')
+  assert.equal(JSON.parse(run(['read', '#case?affected=liver,+14+mm']).out).items[0].size, '1.4 cm')
 })
 
 test('show takes items one by one and tells what drains', () => {
@@ -67,6 +68,22 @@ test('show takes items one by one and tells what drains', () => {
   assert.equal(status, 0)
   assert.match(out, /^https:\/\/example\.org\/body\/#case\?title=Armpit&when=planned&removed=/)
   assert.match(out, /Skin of the arm and hand: all of it/)
+})
+
+test('the side of a nerve root counts, and shows', () => {
+  assert.match(run(['show', '--affected', 'L5 nerve root']).err, /"L5 nerve root" exists on the left and on the right/)
+  assert.match(run(['show', '--affected', 'L5 nerve root, right']).out, /Affected\s+L5 nerve root, right/)
+  assert.match(run(['show', '--affected', 'right L5 nerve root']).out, /Affected\s+L5 nerve root, right/)
+  assert.match(run(['show', '--affected', 'L5 nerve root, both']).out, /Affected\s+L5 nerve root, both sides/)
+  assert.match(run(['find', 'spinal cord', 'left L5 nerve root']).out, /"spinal cord": Spinal cord\n"left L5 nerve root": L5 nerve root \(a place on Cauda equina\), left/)
+  assert.match(run(['info', 'right L5 nerve root']).out, /^L5 nerve root: a place on this structure:\nCauda equina[^]*Vessels close to that place on the right/)
+})
+
+test('show tells what is gone afterwards, and what is named twice', () => {
+  const { out } = run(['show', '--removed', 'breast, left, upper outer, 18 mm', '--removed', 'axillary level I nodes, left', '--landmark', 'axillary level I nodes, left', '--removed', 'right kidney, upper'])
+  assert.match(out, /Gone in the view "Afterwards":\n  The finding of 1\.8 cm\. Breast, upper outer, left: the rest of it stays\n  Axillary level I nodes, left\n  Kidney, upper, right, but not the rest of the kidney\n/)
+  assert.match(out, /Named twice:\n  Axillary level I nodes, left is there as "removed" and as "landmark"/)
+  assert.match(out, /Skin of the chest and upper back: all of it\n  Breast: most of it/)
 })
 
 test('there is no link for names that are not known, unless asked for', () => {
@@ -83,7 +100,7 @@ test('there is no link for names that are not known, unless asked for', () => {
 
 test('find and info answer in words', () => {
   const { status, out } = run(['find', 'gallbladder', 'meniscus', 'sentinel node'])
-  assert.equal(status, 1)
+  assert.equal(status, 0)
   assert.match(out, /"gallbladder": Gallbladder/)
   assert.match(out, /Medial meniscus/)
   assert.ok(out.includes(hintFor('sentinel node')!))

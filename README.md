@@ -52,11 +52,31 @@ VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/project
 
 ![A command on its way from the brain to the front of the shin](docs/signals.webp)
 
+**Medical reports.** A link can carry what a report says: what will be removed, what is affected, what lies close by. The body then shows it, before and after, together with the areas whose lymph runs through nodes that are taken out. The link holds the report itself, in plain words; nothing is sent to a server. *See a medical report on the body*, in the search and in the settings, has an example and explains how to have an assistant write such a link.
+
+![An example report: lymph nodes of the armpit, with a tumour in the breast](docs/report.webp)
+
 On a phone the panels become a sheet that you drag up from the bottom edge.
 
 ![The body, one muscle and a squat on a phone](docs/phone.webp)
 
 Every structure, movement and route has its own address, such as `#levator-scapulae`, `#move-squat` or `#signals-tibialis-anterior`, so a view can be bookmarked or shared.
+
+## The tool for assistants
+
+`human-body` is a command that Claude Code, Codex, Antigravity and other assistants use to turn a report into such a link. It needs Node 18 or newer, checks every name against the body, says what drains through the nodes that go, and works without a network connection. This installs it as a skill for the assistants on a computer:
+
+```bash
+npx -y https://farzamkarimi.com/projects/human-body/human-body.tgz install
+```
+
+After that, start the assistant anew, give it the report and say "show this on the body". An assistant that cannot run commands, such as one in a chat window, can read [agents.md](https://farzamkarimi.com/projects/human-body/agents.md) and write the link by hand. By hand it works as well:
+
+```bash
+npx -y https://farzamkarimi.com/projects/human-body/human-body.tgz show --title "Gallbladder operation" --removed "gallbladder" --risk "bile duct"
+```
+
+The source is in `app/tool`. `npm run tool` packs it and writes `agents.md` and the lists of names into `app/public`; `npm run build` does that too. The address of the site is in `app/tool/guide.ts` and can be set with `HUMAN_BODY_SITE`.
 
 ## How it works
 
@@ -64,7 +84,7 @@ Every structure, movement and route has its own address, such as `#levator-scapu
 
 **The light** follows cinematic rendering of CT scans. While the body moves, six softboxes are worked out in closed form, with one soft shadow and ambient occlusion. As soon as it rests, every frame adds real shadowed light samples, several hundred in the end, so that soft shadows, light caught between muscles and light glowing through thin tissue settle into a finished picture. CT cinematic rendering traces rays through a scanned volume; this reaches a similar look on surfaces that can still be peeled apart and moved.
 
-**The model** has 1,838 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (0.9, 5.0 and 11.7 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
+**The model** has 1,846 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (1.0, 5.0 and 11.7 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
 
 **Movement** runs on 135 joints. The shoulder blade glides on the ribs, and muscles lie on tracks that are held by bones and bend around joints. A muscle that shortens gets thicker, because its volume stays the same.
 
@@ -75,10 +95,11 @@ Every structure, movement and route has its own address, such as `#levator-scapu
 | Folder | What is in it |
 | --- | --- |
 | `app/` | The site: interface, movements, heart, signals, tests |
+| `app/tool/` | The command for assistants, and the guide that it and the site give them |
 | `crates/engine/` | The renderer, for the browser and for test pictures |
 | `crates/bake/` | Turns the source models into small packs, with muscle tracks, joints and baked shade |
 | `pipeline/` | Downloads and prepares the source models |
-| `data/` | What the app says about muscles, nerves, names and structures, as plain text |
+| `data/` | What the app says about muscles, nerves, names and structures, and what clinics call them, as plain text |
 
 ## Change it
 
@@ -102,7 +123,7 @@ pipeline/run.sh ../anatomy
 
 ## Check it
 
-`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, and that the heart keeps to physiology.
+`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, that the heart keeps to physiology, that the names in reports find what they mean, and that everything the guide for assistants teaches is true.
 
 A second check bends the body through every movement and lists the soft parts that drift from the skeleton, come apart or stretch the most, so you know where to look after a change:
 
@@ -122,6 +143,8 @@ Every mode has been walked through in Chromium, with WebGPU and with WebGL, in w
 - How hard each muscle works is a teaching estimate, set by hand for each movement. It is not a recording of a person.
 - Joint ranges and rhythms follow published values. Heart output, pulse and nerve speeds are typical adult values.
 - Some structures are missing from the source model and were drawn along their textbook course: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through brain and cord, and the last branch from each nerve into its muscle. Brows, lashes and the inner walls of lids and nostrils were added too.
+- The nerves of the voice box, the nerve from the ribs to the inner arm and the fine nerves beside the prostate were drawn the same way, and both vagus nerves were led along their textbook course.
+- Organs that surgeons divide are cut here along textbook lines: the segments of the liver, the lobes of the thyroid, the parts of the stomach, pancreas and kidney, and where one part of the large bowel ends and the next begins. In a person these borders follow the vessels and vary. Levels of lymph nodes and places on bones follow the usual clinical definitions.
 - The fascia is a sheet made for this app: laid over the muscles and divided into the regions that textbooks name.
 - The source has lymph nodes but no lymph vessels. All vessels, trunks and ducts were drawn along their textbook course. The fine net under the skin shows which way lymph runs, not the exact vessels of a person. The nodes were given typical sizes, and 44 of the 468 were moved to the vessel they are named after.
 - The inner ear is missing, because its model may not be used commercially.

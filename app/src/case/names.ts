@@ -5,9 +5,9 @@ import type { Sided } from './format.ts'
 
 type Vec = [number, number, number]
 
-/** Where on a structure: a ball around a named place, either end of a muscle, or towards some directions,
+/** Where on a structure: a ball around a named place (or around two, one on each side), either end of a muscle, or towards some directions,
  *  from -1 to 1 along each axis of the box around it (left, up, front) */
-export type Spot = { ball: Vec; r: number } | { end: 'origin' | 'insertion' } | { toward: Vec }
+export type Spot = { ball: Vec; r: number; both?: boolean } | { end: 'origin' | 'insertion' } | { toward: Vec }
 
 export interface Match {
   entity: Entity

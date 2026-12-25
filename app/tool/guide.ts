@@ -24,7 +24,7 @@ export function names(atlas: Atlas): string {
 
 /** `what`: the parts of the guide to keep. `tgz`: address of the packed tool. */
 export const guide = (what: 'tool' | 'link', atlas: Atlas, tgz = '') => text('guide.md')
-  .replace(/\{\{(\w+)\}\}\n([^]*?)\{\{\/\1\}\}\n/g, (_, k: string, inside: string) => (k === what ? inside : ''))
+  .replace(/\{\{(\w+)\}\}\n?([^]*?)\{\{\/\1\}\}\n?/g, (_, k: string, inside: string) => (k === what ? inside : ''))
   .replace('{NAMES}', names(atlas)).replace('{LISTS}', LISTS.map(([f, title]) => `[${title.toLowerCase()}](${SITE}names/${f}.txt)`).join(', '))
   .replaceAll('{SITE}', SITE).replaceAll('{TGZ}', tgz).replace(/\n{3,}/g, '\n\n').trim() + '\n'
 

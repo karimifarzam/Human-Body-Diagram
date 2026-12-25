@@ -125,7 +125,7 @@ test('the example can be shown as it is', () => {
   assert.equal(items.length, EXAMPLE.items.length)
   const out = drained(atlas, ways, items.filter((i) => i.state === 'removed').flatMap((i) => i.parts))!
   const share = (n: RegExp) => out.areas.find((a) => n.test(a.name))?.share ?? 0
-  assert.ok(share(/arm and hand/) > 0.95 && share(/breast/) > 0.6)
+  assert.ok(share(/arm and hand/) > 0.95 && share(/^Breast/) === 0.8)
   assert.ok(out.areas.every((a) => a.side === 'l'), 'only on the left')
   assert.equal(share(/leg/), 0)
   assert.equal(drained(atlas, ways, atlas.named('Liver')!.left), null)

@@ -112,8 +112,9 @@ export function quick(line: string): Record<string, unknown> {
   return out
 }
 
+const sized = (cm: number) => (cm < 1 ? `${Number((cm * 10).toFixed(1))} mm` : `${Number(cm.toFixed(2))} cm`)
 /** The other way round */
-const asLine = (i: CaseItem) => `${i.label ? `${i.label}=` : ''}${[i.part, i.side, i.at, i.size && `${i.size} cm`].filter(Boolean).join(', ')}${i.note ? `: ${i.note}` : ''}`
+const asLine = (i: CaseItem) => `${i.label ? `${i.label}=` : ''}${[i.part, i.side, i.at, i.size && sized(i.size)].filter(Boolean).join(', ')}${i.note ? `: ${i.note}` : ''}`
 
 // ---- In a link ----
 

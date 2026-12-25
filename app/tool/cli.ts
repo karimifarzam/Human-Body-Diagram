@@ -8,9 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { clean, LIMITS, plain, quick, read as readHash, STATES, wrap, type Case } from '../src/case/format.ts'
+import { sided } from '../src/case/resolve.ts'
 import { openBody, type Body } from './data.ts'
 import { install, uninstall } from './install.ts'
-import { closest, LISTS, nameOf, sayAreas, sayCase, sayEntity, sayList, saySnag, sayUnknown, tell } from './say.ts'
+import { after, closest, LISTS, nameOf, sayAreas, sayCase, sayEntity, sayList, saySnag, sayUnknown, tell } from './say.ts'
 
 /** Where the body is. Another copy of the site can be named with --site or HUMAN_BODY_SITE. */
 const SITE = process.env.HUMAN_BODY_SITE || 'https://farzamkarimi.com/projects/human-body/'
@@ -102,7 +103,7 @@ async function show(argv: string[]) {
     say(JSON.stringify({
       ...(good && { link }), title: value.title, when: value.when, problems: snags,
       items: told.items.map((i) => ({ name: nameOf(i), state: i.state, structure: i.entity.title, ...(i.note && { note: i.note }) })),
-      ...(told.drained && { drains: sayAreas(told.drained) }),
+      ...(told.drained && { drains: sayAreas(told.drained) }), ...after(told.items),
     }, null, 2))
     if (!good) process.exitCode = 1
     return
@@ -120,18 +121,17 @@ async function show(argv: string[]) {
 function find(terms: string[]) {
   if (!terms.length) stop('What should I look for? For example: human-body find "gallbladder"', 2)
   const { names, atlas } = theBody()
-  let missed = false
+  let some = false
   for (const t of terms) {
     const found = names.find(t)
-    missed ||= !found.length
+    some ||= !!found.length
     if (!found.length) say(sayUnknown(t, theBody()))
     for (const m of found) {
-      const paired = atlas.paired(m.entity)
       const where = m.spot ? ` (a place on ${m.entity.title})` : m.title !== m.entity.title ? ` (part of ${m.entity.title})` : ''
-      say(`"${t}": ${m.title}${where}${m.side ? `, ${m.side}` : paired ? '. There is one on each side: give "side".' : ''}`)
+      say(`"${t}": ${m.title}${where}${m.side ? `, ${m.side}` : sided(m, atlas) ? '. There is one on each side: give "side".' : ''}`)
     }
   }
-  if (missed) process.exitCode = 1
+  if (!some) process.exitCode = 1
 }
 
 async function info(terms: string[]) {
@@ -143,7 +143,7 @@ async function info(terms: string[]) {
     stop(sayUnknown(t, theBody()) + (near.length ? '' : ' "human-body list" shows all names.'))
   }
   const out: string[] = []
-  for (const m of found) out.push(await sayEntity(m.entity, m.side === 'right' ? 'r' : 'l', theBody()))
+  for (const m of found) out.push(await sayEntity(m, theBody()))
   say(out.join('\n\n'))
 }
 
@@ -157,7 +157,7 @@ function list([group]: string[]) {
 async function readLink([link = '']: string[]) {
   const got = await read(link.slice(link.indexOf('#') + 1)).catch(() => null)
   if (!got) return stop('This link holds no case, or a part of it is missing.')
-  say(JSON.stringify(got.value, null, 2))
+  say(JSON.stringify({ ...got.value, items: got.value.items.map((i) => ({ ...i, ...(i.size && { size: `${Number(i.size.toFixed(2))} cm` }) })) }, null, 2))
 }
 
 const guide = () => say(readFileSync([join(HERE, 'GUIDE.md'), join(HERE, 'guide.md')].find((f) => existsSync(f))!, 'utf8').trim())
