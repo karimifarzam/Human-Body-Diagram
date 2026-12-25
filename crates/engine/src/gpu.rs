@@ -2,6 +2,7 @@
 use crate::noise;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec4};
+use std::cell::OnceCell;
 use std::ops::Range;
 use wgpu::*;
 
@@ -26,6 +27,9 @@ pub struct Frame {
     pub pulse: Vec4,
     pub beat: [Vec4; 2],
 }
+
+/// Bytes an entry takes in the streams of a system: position, skin, surface, shade, index
+pub const STRIDE: [usize; 5] = [8, 8, 8, 4, 4];
 
 pub struct SysBuffers {
     pub vtx: [Buffer; 4],
@@ -73,7 +77,11 @@ pub struct Gpu {
     frame: Buffer,
     joints: Buffer,
     parts: Texture,
+    rep: Sampler,
+    body_layout: BindGroupLayout,
     body_bg: BindGroup,
+    /// fibres, clouds and cells, plain until `grain` has drawn them all
+    grain: Vec<TextureView>,
     tile_bg: Vec<BindGroup>,
     shadow_size: u32,
     shadow_view: TextureView,
@@ -82,18 +90,8 @@ pub struct Gpu {
     light_layout: BindGroupLayout,
     post_layout: BindGroupLayout,
     scene_layout: BindGroupLayout,
-    solid: [[[RenderPipeline; 2]; 2]; 2],
-    shadow: [RenderPipeline; 2],
-    ghost_z: [RenderPipeline; 2],
-    ghost: [RenderPipeline; 2],
-    pulse: [RenderPipeline; 2],
-    occlusion: RenderPipeline,
-    moving: RenderPipeline,
-    still: RenderPipeline,
-    accumulate: RenderPipeline,
-    down: RenderPipeline,
-    up: RenderPipeline,
-    fin: RenderPipeline,
+    kit: Kit,
+    pipes: [OnceCell<RenderPipeline>; PIPES],
     pub sys: Vec<Option<SysBuffers>>,
     targets: Option<Targets>,
     flip: usize,
@@ -101,7 +99,28 @@ pub struct Gpu {
 }
 
 /// How often `Gpu::new` calls `step`: quick ones, then slow ones that draw something
-pub const STEPS: [u32; 2] = [26, 6];
+pub const STEPS: [u32; 2] = [FIRST.len() as u32, 4];
+
+// The pipelines by number. Where there are two, the second is for the mirrored half of the body.
+const SOLID: usize = 0; // both halves, culled or not, fading or not
+const SHADOW: usize = 8;
+const GHOST_Z: usize = 10;
+const GHOST: usize = 12;
+const PULSE: usize = 14;
+const OCCLUSION: usize = 16;
+const MOVING: usize = 17;
+const STILL: usize = 18;
+const ACCUMULATE: usize = 19;
+const DOWN: usize = 20;
+const UP: usize = 21;
+const FINAL: usize = 22;
+const PIPES: usize = 23;
+const fn solid(mirror: usize, two: usize, fade: usize) -> usize {
+    SOLID + mirror * 4 + two * 2 + fade
+}
+/// What the first picture is drawn with, then the rest in the order in which it is likely to be wanted
+const FIRST: [usize; 9] = [solid(0, 0, 0), solid(1, 0, 0), solid(0, 1, 0), solid(1, 1, 0), SHADOW, SHADOW + 1, OCCLUSION, MOVING, FINAL];
+const LATER: [usize; 14] = [STILL, ACCUMULATE, solid(0, 0, 1), solid(1, 0, 1), solid(0, 1, 1), solid(1, 1, 1), GHOST_Z, GHOST_Z + 1, GHOST, GHOST + 1, PULSE, PULSE + 1, DOWN, UP];
 
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 const HDR: TextureFormat = TextureFormat::Rgba16Float;
@@ -127,9 +146,129 @@ fn source(gl: bool, body: &str) -> String {
     out
 }
 
+fn texture(device: &Device, queue: &Queue, t: noise::Tex) -> TextureView {
+    let tex = device.create_texture(&TextureDescriptor {
+        label: Some("grain"),
+        size: Extent3d { width: t.size[0], height: t.size[1], depth_or_array_layers: t.size[2] },
+        mip_level_count: t.mips.len() as u32,
+        sample_count: 1,
+        dimension: if t.size[2] > 1 { TextureDimension::D3 } else { TextureDimension::D2 },
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    for (l, m) in t.mips.iter().enumerate() {
+        let s = t.size.map(|v| (v >> l).max(1));
+        queue.write_texture(
+            TexelCopyTextureInfo { texture: &tex, mip_level: l as u32, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+            m,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s[0] * 4), rows_per_image: Some(s[1]) },
+            Extent3d { width: s[0], height: s[1], depth_or_array_layers: s[2] },
+        );
+    }
+    tex.create_view(&Default::default())
+}
+
+fn body_group(device: &Device, layout: &BindGroupLayout, frame: &Buffer, joints: &Buffer, parts: &Texture, rep: &Sampler, grain: &[TextureView]) -> BindGroup {
+    fn view(binding: u32, t: &TextureView) -> BindGroupEntry<'_> {
+        BindGroupEntry { binding, resource: BindingResource::TextureView(t) }
+    }
+    device.create_bind_group(&BindGroupDescriptor {
+        label: Some("body"),
+        layout,
+        entries: &[
+            BindGroupEntry { binding: 0, resource: frame.as_entire_binding() },
+            BindGroupEntry { binding: 1, resource: joints.as_entire_binding() },
+            view(2, &parts.create_view(&Default::default())),
+            BindGroupEntry { binding: 3, resource: BindingResource::Sampler(rep) },
+            view(4, &grain[0]),
+            view(5, &grain[1]),
+            view(6, &grain[2]),
+        ],
+    })
+}
+
+/// What pipelines are made of. Each is made when it is first needed, or in a quiet moment before that.
+struct Kit {
+    out: TextureFormat,
+    solid: PipelineLayout,
+    shadow: PipelineLayout,
+    ghost: PipelineLayout,
+    /// light, post
+    screen: [PipelineLayout; 2],
+    body: ShaderModule,
+    light: ShaderModule,
+    post: ShaderModule,
+}
+
+impl Kit {
+    fn make(&self, device: &Device, i: usize) -> RenderPipeline {
+        let one = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
+        let add = Some(BlendState { color: one, alpha: one });
+        let ds = |write: bool, c: CompareFunction| DepthStencilState { format: DEPTH, depth_write_enabled: Some(write), depth_compare: Some(c), stencil: Default::default(), bias: Default::default() };
+        let target = |format: TextureFormat, blend: Option<BlendState>, write_mask: ColorWrites| vec![Some(ColorTargetState { format, blend, write_mask })];
+        let gbuffer = || GB.iter().flat_map(|f| target(*f, None, ColorWrites::ALL)).collect::<Vec<_>>();
+        let m = i & 1;
+        use CompareFunction::*;
+        match i {
+            SOLID..SHADOW => self.surface(device, "solid", &self.solid, "vs", Some(("fs", gbuffer())), i >> 2, i & 2 == 0, i & 1, ds(true, GreaterEqual)),
+            SHADOW..GHOST_Z => self.surface(device, "shadow", &self.shadow, "vs_shadow", None, m, false, 0, ds(true, Less)),
+            GHOST_Z..GHOST => self.surface(device, "ghost depth", &self.solid, "vs", None, m, false, 0, ds(true, Greater)),
+            GHOST..PULSE => self.surface(device, "ghost", &self.ghost, "vs", Some(("fs_ghost", target(HDR, Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING), ColorWrites::COLOR))), m, false, 0, ds(false, Equal)),
+            PULSE..OCCLUSION => self.surface(device, "pulse", &self.solid, "vs_pulse", Some(("fs_pulse", target(HDR, add, ColorWrites::ALL))), m, true, 0, ds(false, GreaterEqual)),
+            OCCLUSION => self.screen(device, "occlusion", "fs_ao", TextureFormat::R8Unorm, None),
+            MOVING => self.screen(device, "moving", "fs_moving", HDR, None),
+            STILL => self.screen(device, "still", "fs_still", HDR, None),
+            ACCUMULATE => self.screen(device, "accumulate", "fs_accumulate", HDR, None),
+            DOWN => self.screen(device, "down", "fs_down", HDR, None),
+            UP => self.screen(device, "up", "fs_down", HDR, add),
+            _ => self.screen(device, "final", "fs_final", self.out, None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn surface(&self, device: &Device, label: &str, layout: &PipelineLayout, vs: &str, fs: Option<(&str, Vec<Option<ColorTargetState>>)>, mirror: usize, cull: bool, fade: usize, ds: DepthStencilState) -> RenderPipeline {
+        const A0: [VertexAttribute; 1] = vertex_attr_array![0 => Uint16x4];
+        const A1: [VertexAttribute; 2] = vertex_attr_array![1 => Uint8x4, 2 => Unorm8x4];
+        const A2: [VertexAttribute; 2] = vertex_attr_array![3 => Snorm16x2, 4 => Uint16x2];
+        const A3: [VertexAttribute; 1] = vertex_attr_array![5 => Unorm8x4];
+        let vb = |k: usize, attributes: &'static [VertexAttribute]| Some(VertexBufferLayout { array_stride: STRIDE[k] as u64, step_mode: VertexStepMode::Vertex, attributes });
+        let fading = [("FADE", fade as f64)];
+        device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: VertexState { module: &self.body, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[vb(0, &A0), vb(1, &A1), vb(2, &A2), vb(3, &A3)] },
+            primitive: PrimitiveState { front_face: if mirror == 1 { FrontFace::Cw } else { FrontFace::Ccw }, cull_mode: cull.then_some(Face::Back), ..Default::default() },
+            depth_stencil: Some(ds),
+            multisample: Default::default(),
+            fragment: fs.as_ref().map(|(e, t)| FragmentState { module: &self.body, entry_point: Some(e), compilation_options: PipelineCompilationOptions { constants: if *e == "fs" { &fading } else { &[] }, ..Default::default() }, targets: t }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+
+    /// A pass over the whole picture
+    fn screen(&self, device: &Device, label: &str, e: &str, format: TextureFormat, blend: Option<BlendState>) -> RenderPipeline {
+        let post = matches!(e, "fs_accumulate" | "fs_down" | "fs_final");
+        let module = if post { &self.post } else { &self.light };
+        device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&self.screen[post as usize]),
+            vertex: VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(FragmentState { module, entry_point: Some(e), compilation_options: Default::default(), targets: &[Some(ColorTargetState { format, blend, write_mask: ColorWrites::ALL })] }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+}
+
 impl Gpu {
-    /// Textures and pipelines take a moment, most of all on a phone. `step` is awaited after each, so a
-    /// page can show how far it has come. It hears whether the chip was given something to draw.
+    /// Pipelines take a moment, most of all on a phone. `step` is awaited after each, so a page can show
+    /// how far it has come. It hears whether the chip was given something to draw.
     pub async fn new(device: Device, queue: Queue, out_format: TextureFormat, gl: bool, shadow_size: u32, systems: usize, step: impl AsyncFn(bool)) -> Gpu {
         let module = |label: &str, src: &str| device.create_shader_module(ShaderModuleDescriptor { label: Some(label), source: ShaderSource::Wgsl(source(gl, src).into()) });
         let body = module("body", include_str!("shaders/body.wgsl"));
@@ -151,36 +290,6 @@ impl Gpu {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let upload = |label: &str, t: noise::Tex| {
-            let d3 = t.size[2] > 1;
-            let tex = device.create_texture(&TextureDescriptor {
-                label: Some(label),
-                size: Extent3d { width: t.size[0], height: t.size[1], depth_or_array_layers: t.size[2] },
-                mip_level_count: t.mips.len() as u32,
-                sample_count: 1,
-                dimension: if d3 { TextureDimension::D3 } else { TextureDimension::D2 },
-                format: TextureFormat::Rgba8Unorm,
-                usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            });
-            for (l, m) in t.mips.iter().enumerate() {
-                let s = t.size.map(|v| (v >> l).max(1));
-                queue.write_texture(
-                    TexelCopyTextureInfo { texture: &tex, mip_level: l as u32, origin: Origin3d::ZERO, aspect: TextureAspect::All },
-                    m,
-                    TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s[0] * 4), rows_per_image: Some(s[1]) },
-                    Extent3d { width: s[0], height: s[1], depth_or_array_layers: s[2] },
-                );
-            }
-            tex.create_view(&Default::default())
-        };
-        let fibre = upload("fibre", noise::fibre());
-        step(false).await;
-        let cloud = upload("cloud", noise::cloud());
-        step(false).await;
-        let cells = upload("cells", noise::cells());
-        step(false).await;
         let rep = device.create_sampler(&SamplerDescriptor {
             address_mode_u: AddressMode::Repeat,
             address_mode_v: AddressMode::Repeat,
@@ -211,19 +320,6 @@ impl Gpu {
         );
         let post_layout = layout("post", &[ubo(0, vf), tex(1, fs, filt, D2), tex(2, fs, filt, D2), tex(3, fs, filt, D2), smp(4, SamplerBindingType::Filtering), tex(5, fs, filt, D2)]);
 
-        let body_bg = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("body"),
-            layout: &body_layout,
-            entries: &[
-                BindGroupEntry { binding: 0, resource: frame.as_entire_binding() },
-                BindGroupEntry { binding: 1, resource: joints.as_entire_binding() },
-                BindGroupEntry { binding: 2, resource: BindingResource::TextureView(&parts.create_view(&Default::default())) },
-                BindGroupEntry { binding: 3, resource: BindingResource::Sampler(&rep) },
-                BindGroupEntry { binding: 4, resource: BindingResource::TextureView(&fibre) },
-                BindGroupEntry { binding: 5, resource: BindingResource::TextureView(&cloud) },
-                BindGroupEntry { binding: 6, resource: BindingResource::TextureView(&cells) },
-            ],
-        });
         let tile_bg = (0..4u32)
             .map(|i| {
                 let b = uniform("tile", 16);
@@ -232,85 +328,26 @@ impl Gpu {
             })
             .collect();
 
-        // Pipelines
         let pl = |label: &str, l: &[&BindGroupLayout]| device.create_pipeline_layout(&PipelineLayoutDescriptor { label: Some(label), bind_group_layouts: &l.iter().map(|x| Some(*x)).collect::<Vec<_>>(), immediate_size: 0 });
-        let body_pl = pl("body", &[&body_layout]);
-        let shadow_pl = pl("shadow", &[&body_layout, &tile_layout]);
-        let ghost_pl = pl("ghost", &[&body_layout, &tile_layout, &scene_layout]);
-        let light_pl = pl("light", &[&light_layout]);
-        let post_pl = pl("post", &[&post_layout]);
-        const A0: [VertexAttribute; 1] = vertex_attr_array![0 => Uint16x4];
-        const A1: [VertexAttribute; 2] = vertex_attr_array![1 => Uint8x4, 2 => Unorm8x4];
-        const A2: [VertexAttribute; 2] = vertex_attr_array![3 => Snorm16x2, 4 => Uint16x2];
-        const A3: [VertexAttribute; 1] = vertex_attr_array![5 => Unorm8x4];
-        let vb = |stride: u64, attributes: &'static [VertexAttribute]| Some(VertexBufferLayout { array_stride: stride, step_mode: VertexStepMode::Vertex, attributes });
-        let buffers = [vb(8, &A0), vb(8, &A1), vb(8, &A2), vb(4, &A3)];
-        let body_pipe = |label: &str, layout: &PipelineLayout, vs: &str, fsm: Option<(&str, &[Option<ColorTargetState>])>, mirror: usize, cull: bool, fade: usize, ds: DepthStencilState| {
-            let fading = [("FADE", fade as f64)];
-            device.create_render_pipeline(&RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: VertexState { module: &body, entry_point: Some(vs), compilation_options: PipelineCompilationOptions { constants: &[("MIRROR", mirror as f64)], ..Default::default() }, buffers: &buffers },
-                primitive: PrimitiveState { front_face: if mirror == 1 { FrontFace::Cw } else { FrontFace::Ccw }, cull_mode: cull.then_some(Face::Back), ..Default::default() },
-                depth_stencil: Some(ds),
-                multisample: Default::default(),
-                fragment: fsm.map(|(e, t)| FragmentState { module: &body, entry_point: Some(e), compilation_options: PipelineCompilationOptions { constants: &fading, ..Default::default() }, targets: t }),
-                multiview_mask: None,
-                cache: None,
-            })
+        let kit = Kit {
+            out: out_format,
+            solid: pl("body", &[&body_layout]),
+            shadow: pl("shadow", &[&body_layout, &tile_layout]),
+            ghost: pl("ghost", &[&body_layout, &tile_layout, &scene_layout]),
+            screen: [pl("light", &[&light_layout]), pl("post", &[&post_layout])],
+            body,
+            light,
+            post,
         };
-        let ds = |write: bool, c: CompareFunction| DepthStencilState { format: DEPTH, depth_write_enabled: Some(write), depth_compare: Some(c), stencil: Default::default(), bias: Default::default() };
-        let gbt: Vec<Option<ColorTargetState>> = GB.iter().map(|f| Some(ColorTargetState { format: *f, blend: None, write_mask: ColorWrites::ALL })).collect();
-        let premul = [Some(ColorTargetState { format: HDR, blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: ColorWrites::COLOR })];
-        let one = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
-        let add = [Some(ColorTargetState { format: HDR, blend: Some(BlendState { color: one, alpha: one }), write_mask: ColorWrites::ALL })];
-        let mut made = vec![];
-        for i in 0..8 {
-            // Left or right half, culled or not, fading or not
-            made.push(body_pipe("solid", &body_pl, "vs", Some(("fs", &gbt)), i >> 2, i & 2 == 0, i & 1, ds(true, CompareFunction::GreaterEqual)));
+
+        let pipes: [OnceCell<RenderPipeline>; PIPES] = Default::default();
+        for i in FIRST {
+            pipes[i].get_or_init(|| kit.make(&device, i));
             step(false).await;
         }
-        for i in 0..8 {
-            let m = i & 1;
-            made.push(match i >> 1 {
-                0 => body_pipe("shadow", &shadow_pl, "vs_shadow", None, m, false, 0, ds(true, CompareFunction::Less)),
-                1 => body_pipe("ghost depth", &body_pl, "vs", None, m, false, 0, ds(true, CompareFunction::Greater)),
-                2 => body_pipe("ghost", &ghost_pl, "vs", Some(("fs_ghost", &premul)), m, false, 0, ds(false, CompareFunction::Equal)),
-                _ => body_pipe("pulse", &body_pl, "vs_pulse", Some(("fs_pulse", &add)), m, true, 0, ds(false, CompareFunction::GreaterEqual)),
-            });
-            step(false).await;
-        }
-        let mut made = made.into_iter();
-        let mut two = || [0, 1].map(|_| made.next().unwrap());
-        let solid = [0, 1].map(|_| [0, 1].map(|_| two()));
-        let [shadow, ghost_z, ghost, pulse] = [0; 4].map(|_| two());
-        let screen = |label: &str, m: &ShaderModule, layout: &PipelineLayout, e: &str, format: TextureFormat, blend: Option<BlendState>| {
-            device.create_render_pipeline(&RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: VertexState { module: m, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(FragmentState { module: m, entry_point: Some(e), compilation_options: Default::default(), targets: &[Some(ColorTargetState { format, blend, write_mask: ColorWrites::ALL })] }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let occlusion = screen("occlusion", &light, &light_pl, "fs_ao", TextureFormat::R8Unorm, None);
-        step(false).await;
-        let moving = screen("moving", &light, &light_pl, "fs_moving", HDR, None);
-        step(false).await;
-        let still = screen("still", &light, &light_pl, "fs_still", HDR, None);
-        step(false).await;
-        let accumulate = screen("accumulate", &post, &post_pl, "fs_accumulate", HDR, None);
-        step(false).await;
-        let down = screen("down", &post, &post_pl, "fs_down", HDR, None);
-        step(false).await;
-        let up = screen("up", &post, &post_pl, "fs_down", HDR, Some(BlendState { color: one, alpha: one }));
-        step(false).await;
-        let fin = screen("final", &post, &post_pl, "fs_final", out_format, None);
-        step(false).await;
+        // Even tones: what the grain of tissue comes to on average
+        let plain = [noise::plain([1, 1, 1], 0.5), noise::plain([2; 3], 0.5), noise::plain([2; 3], 1.0)].map(|t| texture(&device, &queue, t));
+        let body_bg = body_group(&device, &body_layout, &frame, &joints, &parts, &rep, &plain);
 
         let shadow_view = device
             .create_texture(&TextureDescriptor {
@@ -332,7 +369,10 @@ impl Gpu {
             frame,
             joints,
             parts,
+            rep,
+            body_layout,
             body_bg,
+            grain: vec![],
             tile_bg,
             shadow_size,
             shadow_view,
@@ -341,18 +381,8 @@ impl Gpu {
             light_layout,
             post_layout,
             scene_layout,
-            solid,
-            shadow,
-            ghost_z,
-            ghost,
-            pulse,
-            occlusion,
-            moving,
-            still,
-            accumulate,
-            down,
-            up,
-            fin,
+            kit,
+            pipes,
             sys: (0..systems).map(|_| None).collect(),
             targets: None,
             flip: 0,
@@ -362,6 +392,30 @@ impl Gpu {
         };
         gpu.warm_up(step).await;
         gpu
+    }
+
+    fn pipe(&self, i: usize) -> &RenderPipeline {
+        self.pipes[i].get_or_init(|| self.kit.make(&self.device, i))
+    }
+
+    /// Draw one more of the textures that give tissue its grain: seen from afar, the first picture does
+    /// without. They are put to use together. `false` when all are there.
+    pub fn grain(&mut self) -> bool {
+        let make = [noise::fibre, noise::cloud, noise::cells];
+        if let Some(f) = make.get(self.grain.len()) {
+            self.grain.push(texture(&self.device, &self.queue, f()));
+            if self.grain.len() == make.len() {
+                self.body_bg = body_group(&self.device, &self.body_layout, &self.frame, &self.joints, &self.parts, &self.rep, &self.grain);
+            }
+        }
+        self.grain.len() < make.len()
+    }
+
+    /// Make one more of the pipelines that the first picture did without. `false` when there are none left.
+    pub fn prepare(&self) -> bool {
+        let mut left = LATER.iter().filter(|&&i| self.pipes[i].get().is_none());
+        left.next().map(|&i| self.pipe(i));
+        left.next().is_some()
     }
 
     /// Drivers put off much of the work on a pipeline until it is first used, which would hold up the
@@ -383,14 +437,14 @@ impl Gpu {
             .create_view(&Default::default());
         let frame = Frame { size: Vec4::new(16.0, 16.0, 1.0 / 16.0, 1.0 / 16.0), ..Zeroable::zeroed() };
         // One triangle without any extent, in place of a system that has not arrived yet
-        self.alloc_system(0, 3, 3);
+        self.grow_system(0, 3, 3);
         let one: Vec<Draw> = vec![(0, 0..3)];
-        for i in 0..6 {
+        for i in 0..STEPS[1] {
             let mut l = Lists::default();
             match i {
                 0 => {}
                 1 => l.shadow[0] = [one.clone(), one.clone()],
-                _ => l.solid.iter_mut().for_each(|m| m[(i - 2) >> 1][i & 1] = one.clone()),
+                _ => l.solid.iter_mut().for_each(|m| m[i as usize - 2][0] = one.clone()),
             }
             self.render(&out, &frame, &l, false, true, 1, false);
             step(true).await;
@@ -407,23 +461,29 @@ impl Gpu {
         self.shadow_size
     }
 
-    pub fn alloc_system(&mut self, s: usize, verts: usize, indices: usize) {
-        let b = |label: &str, size: usize, usage: BufferUsages| self.device.create_buffer(&BufferDescriptor { label: Some(label), size: (size as u64).next_multiple_of(4).max(16), usage: usage | BufferUsages::COPY_DST, mapped_at_creation: false });
-        let v = BufferUsages::VERTEX;
-        self.sys[s] = Some(SysBuffers { vtx: [b("pos", verts * 8, v), b("skin", verts * 8, v), b("surface", verts * 8, v), b("aux", verts * 4, v)], idx: b("index", indices * 4, BufferUsages::INDEX) });
-    }
-
-    pub fn write_vertices(&self, s: usize, first: usize, streams: [&[u8]; 4]) {
-        let b = self.sys[s].as_ref().unwrap();
-        for (k, d) in streams.iter().enumerate() {
-            if !d.is_empty() {
-                self.queue.write_buffer(&b.vtx[k], (first * [8, 8, 8, 4][k]) as u64, d);
+    /// Make room for so many vertices and indices, keeping what is there
+    pub fn grow_system(&mut self, s: usize, verts: usize, indices: usize) {
+        let (v, i) = (BufferUsages::VERTEX, BufferUsages::INDEX);
+        let b = |label: &str, size: usize, usage: BufferUsages| {
+            self.device.create_buffer(&BufferDescriptor { label: Some(label), size: (size as u64).next_multiple_of(4).max(16), usage: usage | BufferUsages::COPY_DST | BufferUsages::COPY_SRC, mapped_at_creation: false })
+        };
+        let new = SysBuffers { vtx: [b("pos", verts * 8, v), b("skin", verts * 8, v), b("surface", verts * 8, v), b("aux", verts * 4, v)], idx: b("index", indices * 4, i) };
+        if let Some(old) = &self.sys[s] {
+            let mut enc = self.device.create_command_encoder(&Default::default());
+            for (from, to) in old.vtx.iter().zip(&new.vtx).chain([(&old.idx, &new.idx)]) {
+                enc.copy_buffer_to_buffer(from, 0, to, 0, from.size().min(to.size()));
             }
+            self.queue.submit([enc.finish()]);
         }
+        self.sys[s] = Some(new);
     }
 
-    pub fn write_indices(&self, s: usize, first: usize, d: &[u8]) {
-        self.queue.write_buffer(&self.sys[s].as_ref().unwrap().idx, first as u64 * 4, d);
+    /// One stream of a system: position, skin, surface and shade by vertex, or 4 for the indices
+    pub fn write_stream(&self, s: usize, stream: usize, first: usize, d: &[u8]) {
+        let b = self.sys[s].as_ref().unwrap();
+        if !d.is_empty() {
+            self.queue.write_buffer(b.vtx.get(stream).unwrap_or(&b.idx), (first * STRIDE[stream]) as u64, d);
+        }
     }
 
     /// Joints, and eight rows of stations
@@ -513,7 +573,8 @@ impl Gpu {
         self.targets = Some(Targets { size: (w, h), gb, depth, ghost_depth, hdr, now, acc, glow, light_bg, ao, scene_bg, acc_bg, out_bg, down_bg });
     }
 
-    fn draw(&self, p: &mut RenderPass, list: &[Draw]) {
+    /// `half`: 0 for what is stored, 1 for its mirror image. The vertex shader knows it by the instance.
+    fn draw(&self, p: &mut RenderPass, list: &[Draw], half: usize) {
         let mut cur = usize::MAX;
         for (s, r) in list {
             let Some(b) = &self.sys[*s] else { continue };
@@ -524,7 +585,7 @@ impl Gpu {
                 p.set_index_buffer(b.idx.slice(..), IndexFormat::Uint32);
                 cur = *s;
             }
-            p.draw_indexed(r.clone(), 0, 0..1);
+            p.draw_indexed(r.clone(), 0, half as u32..half as u32 + 1);
         }
     }
 
@@ -559,8 +620,8 @@ impl Gpu {
                     }
                     p.set_bind_group(1, &self.tile_bg[i], &[]);
                     for m in 0..2 {
-                        p.set_pipeline(&self.shadow[m]);
-                        self.draw(&mut p, &lists.shadow[i][m]);
+                        p.set_pipeline(self.pipe(SHADOW + m));
+                        self.draw(&mut p, &lists.shadow[i][m], m);
                     }
                 }
             }
@@ -570,21 +631,21 @@ impl Gpu {
                 p.set_bind_group(0, &self.body_bg, &[]);
                 for (f, m, d) in [0, 1].into_iter().flat_map(|f| [(f, 0, 0), (f, 0, 1), (f, 1, 0), (f, 1, 1)]) {
                     if !lists.solid[m][d][f].is_empty() {
-                        p.set_pipeline(&self.solid[m][d][f]);
-                        self.draw(&mut p, &lists.solid[m][d][f]);
+                        p.set_pipeline(self.pipe(solid(m, d, f)));
+                        self.draw(&mut p, &lists.solid[m][d][f], m);
                     }
                 }
             }
             let dst = if sample { &t.now } else { &t.hdr };
             if !sample {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("occlusion"), color_attachments: &[col(&t.ao, clear)], ..Default::default() });
-                p.set_pipeline(&self.occlusion);
+                p.set_pipeline(self.pipe(OCCLUSION));
                 p.set_bind_group(0, &t.light_bg[0], &[]);
                 p.draw(0..3, 0..1);
             }
             {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("light"), color_attachments: &[col(dst, clear)], ..Default::default() });
-                p.set_pipeline(if sample { &self.still } else { &self.moving });
+                p.set_pipeline(self.pipe(if sample { STILL } else { MOVING }));
                 p.set_bind_group(0, &t.light_bg[1], &[]);
                 p.draw(0..3, 0..1);
             }
@@ -593,8 +654,8 @@ impl Gpu {
                     let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("ghost depth"), color_attachments: &[], depth_stencil_attachment: dep(&t.ghost_depth, LoadOp::Clear(0.0)), ..Default::default() });
                     p.set_bind_group(0, &self.body_bg, &[]);
                     for m in 0..2 {
-                        p.set_pipeline(&self.ghost_z[m]);
-                        self.draw(&mut p, &lists.ghost[m]);
+                        p.set_pipeline(self.pipe(GHOST_Z + m));
+                        self.draw(&mut p, &lists.ghost[m], m);
                     }
                 }
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("ghost"), color_attachments: &[col(dst, LoadOp::Load)], depth_stencil_attachment: dep(&t.ghost_depth, LoadOp::Load), ..Default::default() });
@@ -602,13 +663,13 @@ impl Gpu {
                 p.set_bind_group(1, &self.tile_bg[0], &[]);
                 p.set_bind_group(2, &t.scene_bg, &[]);
                 for m in 0..2 {
-                    p.set_pipeline(&self.ghost[m]);
-                    self.draw(&mut p, &lists.ghost[m]);
+                    p.set_pipeline(self.pipe(GHOST + m));
+                    self.draw(&mut p, &lists.ghost[m], m);
                 }
             }
             if sample {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("accumulate"), color_attachments: &[col(&t.acc[self.flip], clear)], ..Default::default() });
-                p.set_pipeline(&self.accumulate);
+                p.set_pipeline(self.pipe(ACCUMULATE));
                 p.set_bind_group(0, &t.acc_bg[self.flip], &[]);
                 p.draw(0..3, 0..1);
             }
@@ -618,26 +679,26 @@ impl Gpu {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("pulse"), color_attachments: &[col(&t.glow[0].0, clear)], depth_stencil_attachment: dep(&t.depth, LoadOp::Load), ..Default::default() });
                 p.set_bind_group(0, &self.body_bg, &[]);
                 for m in 0..2 {
-                    p.set_pipeline(&self.pulse[m]);
-                    self.draw(&mut p, &lists.pulse[m]);
+                    p.set_pipeline(self.pipe(PULSE + m));
+                    self.draw(&mut p, &lists.pulse[m], m);
                 }
             }
             for k in 1..t.glow.len() {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("glow down"), color_attachments: &[col(&t.glow[k].0, clear)], ..Default::default() });
-                p.set_pipeline(&self.down);
+                p.set_pipeline(self.pipe(DOWN));
                 p.set_bind_group(0, &t.down_bg[k - 1], &[]);
                 p.draw(0..3, 0..1);
             }
             for k in (1..t.glow.len() - 1).rev() {
                 let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("glow up"), color_attachments: &[col(&t.glow[k].0, LoadOp::Load)], ..Default::default() });
-                p.set_pipeline(&self.up);
+                p.set_pipeline(self.pipe(UP));
                 p.set_bind_group(0, &t.down_bg[k + 1], &[]);
                 p.draw(0..3, 0..1);
             }
         }
         {
             let mut p = enc.begin_render_pass(&RenderPassDescriptor { label: Some("final"), color_attachments: &[col(out, clear)], ..Default::default() });
-            p.set_pipeline(&self.fin);
+            p.set_pipeline(self.pipe(FINAL));
             p.set_bind_group(0, &t.out_bg[self.flip], &[]);
             p.draw(0..3, 0..1);
         }

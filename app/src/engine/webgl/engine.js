@@ -65,16 +65,12 @@ export class Body {
         return v1;
     }
     /**
+     * All of a pack has been handed over: draw with it
      * @param {number} system
      * @param {number} level
-     * @param {Uint8Array | number[]} bytes
      */
-    chunk(system, level, bytes) {
-        const val2 = +system;
-        const val3 = +level;
-        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        wasm.body_chunk(this.__wbg_ptr, val2, val3, ptr0, len0);
+    complete(system, level) {
+        wasm.body_complete(this.__wbg_ptr, system, level);
     }
     /**
      * `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done
@@ -191,6 +187,14 @@ export class Body {
         wasm.body_glow(this.__wbg_ptr, blood, nerve);
     }
     /**
+     * Bring out the grain of tissue, a third at a time. `false` when it is there.
+     * @returns {boolean}
+     */
+    grain() {
+        const ret = wasm.body_grain(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * Share of the beat at which the ventricles start to squeeze, and to relax
      * @param {number} squeeze
      * @param {number} relax
@@ -230,6 +234,7 @@ export class Body {
         wasm.body_lighten(this.__wbg_ptr, error_px, lights);
     }
     /**
+     * The centrelines of vessels and nerves. `weave` gives them their walls.
      * @param {Uint8Array | number[]} bytes
      */
     lines(bytes) {
@@ -315,6 +320,14 @@ export class Body {
         wasm.body_pose(this.__wbg_ptr, ptr0, len0, val2);
     }
     /**
+     * Get one more thing ready that the first picture did without. `false` when nothing is left.
+     * @returns {boolean}
+     */
+    prepare() {
+        const ret = wasm.body_prepare(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * Screen x, y and view depth for each world point
      * @param {Float32Array | number[]} p
      * @returns {Float32Array}
@@ -326,6 +339,23 @@ export class Body {
         var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v2;
+    }
+    /**
+     * Some of one stream of a geometry pack, from its entry `first` on; see `Engine::put`
+     * @param {number} system
+     * @param {number} level
+     * @param {number} stream
+     * @param {number} first
+     * @param {Uint8Array | number[]} bytes
+     */
+    put(system, level, stream, first, bytes) {
+        const val2 = +system;
+        const val3 = +level;
+        const val4 = +stream;
+        const val5 = +first;
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.body_put(this.__wbg_ptr, val2, val3, val4, val5, ptr0, len0);
     }
     /**
      * @param {number} w
@@ -341,17 +371,6 @@ export class Body {
     rest_length(k) {
         const ret = wasm.body_rest_length(this.__wbg_ptr, k);
         return ret;
-    }
-    /**
-     * Vessels from the heart to a part. Five numbers per point: x, y, z, distance, part
-     * @param {number} part
-     * @returns {Float32Array}
-     */
-    route(part) {
-        const ret = wasm.body_route(this.__wbg_ptr, part);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
     }
     /**
      * @returns {number}
@@ -457,6 +476,15 @@ export class Body {
      */
     wave(metres) {
         wasm.body_wave(this.__wbg_ptr, metres);
+    }
+    /**
+     * Build the walls along the next `points` or so. `false` when all are there.
+     * @param {number} points
+     * @returns {boolean}
+     */
+    weave(points) {
+        const ret = wasm.body_weave(this.__wbg_ptr, points);
+        return ret !== 0;
     }
     /**
      * @param {number} f
@@ -1534,7 +1562,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1754, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1757, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_);
             return ret;
         },

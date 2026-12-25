@@ -177,3 +177,89 @@ Flexor retinaculum of ankle: The strap behind the inner ankle bone. It roofs the
 Dorsal fascia of foot: A thin sheet over the tendons on top of the foot.
 Medial and lateral plantar fascia: The thinner sides of the fascia of the sole, over the short muscles of the big toe and the little toe.
 Digital fascia of foot: Wraps each toe and its tendons, nerves and vessels.
+Lymphatic vessels: Fluid leaks out of the finest blood vessels all day long. These vessels pick it up, pass it through the nodes and give it back to the blood. A valve every few millimetres keeps it moving one way.
+Superficial lymphatic vessels: The vessels that lie in the fat just under the skin. They keep to the large veins of the skin and gather at the groin, the armpit and the neck.
+Deep lymphatic vessels: The vessels below the fascia. They run beside arteries and veins, often several to each, and pass through node after node.
+Great lymphatic vessels: The last stretch. A handful of trunks collect the lymph of whole regions and lead to two ducts, which open into the great veins at the root of the neck.
+Thoracic duct: The largest lymph vessel, about 40 cm long and only a few millimetres wide. It climbs in front of the spine, arches over the top of the left lung and returns up to four litres of lymph a day to the great veins of the neck.
+Right lymphatic duct: A stub about a centimetre long. It takes in the lymph of the right arm and of the right side of the head, neck and chest. The lymph of all other parts goes through the thoracic duct.
+Cisterna chyli: The sac at the foot of the thoracic duct, tucked beside the aorta in front of the spine. After a fatty meal the lymph in it turns milky.
+Lumbar lymphatic trunk: One on each side of the spine. The two collect the lymph of the legs, the pelvis, the kidneys and the belly wall, and open into the cisterna chyli.
+Intestinal lymphatic trunk: Brings lymph from the bowel, stomach, liver, spleen and pancreas. Most of the fat you eat takes this way into the blood.
+Jugular lymphatic trunk: Carries the lymph of one side of the head and neck, from the lowest of the deep neck nodes to the great veins.
+Subclavian lymphatic trunk: Carries the lymph of the arm and of most of the breast from the armpit to the neck, beside the subclavian vein.
+Bronchomediastinal lymphatic trunk: Carries the lymph of the lung, the heart and the windpipe up through the chest.
+Intercostal lymphatic trunks: Short links from the nodes beside the spine to the thoracic duct.
+Superficial lymphatic vessels of lower limb: Fine vessels just above the fascia. They follow the great saphenous vein from the foot up the inner side of the leg to the nodes of the groin.
+Posterior superficial lymphatic vessels of leg: These keep to the small saphenous vein. They bring lymph from the outer edge of the foot and from the calf to the nodes behind the knee.
+Superficial lymphatic vessels of lower trunk: Drain the skin of the belly below the navel, the lowest part of the back and the buttock to the nodes of the groin.
+Superficial lymphatic vessels of upper trunk: Drain the skin of the chest and back from about the level of the navel up. All of them end in the nodes of the armpit.
+Superficial lymphatic vessels of upper limb: Those of the palm run round to the back of the hand first. Then all of them climb along the veins of the forearm and the inner side of the arm to the armpit. A few stop at the nodes above the elbow.
+Superficial lymphatic vessels of head and neck: Drain the scalp and the face to a ring of nodes where the head meets the neck: under the chin and jaw, around the ears and at the back of the skull.
+Deep lymphatic vessels of lower limb: Drain the muscles, bones and joints of the leg. They keep to the arteries, and each pulse beside them helps to push the lymph along.
+Deep lymphatic vessels of upper limb: Drain the muscles, bones and joints of the arm. They keep to the arteries, and each pulse beside them helps to push the lymph along.
+Deep lymphatic vessels of head and neck: Chains of vessels and nodes along the internal jugular vein. All lymph of the head and neck passes through them sooner or later.
+Axillary lymphatic plexus: The web that joins the nodes of the armpit. It filters lymph from the arm, the chest wall and about three quarters of the breast.
+Lymphatic vessels of pelvis: Follow the iliac vessels. They drain the bladder, the rectum and the pelvic floor, and carry on the lymph that comes up from the leg.
+Lumbar lymphatic vessels: Chains on both sides of the aorta and the vena cava. They take in the lymph of the pelvis, the kidneys and the testes and hand it on to the lumbar trunk.
+Lymphatic vessels of testis: Climb all the way to the nodes beside the aorta, near the kidneys, because that is where the testis first formed.
+Lymphatic vessels of intestines: They begin in the lining of the bowel, take up the fat of a meal and carry it through the mesentery from node to node.
+Lymphatic vessels of stomach, liver and spleen: Follow the branches of the coeliac trunk back to the nodes at its root. The liver alone makes a quarter to a half of the lymph that passes through the thoracic duct.
+Lymphatic vessels of lung: Run along the bronchi to the nodes at the root of the lung. They keep the air sacs dry and carry off dust.
+Intercostal lymphatic vessels: Run below the ribs beside the arteries, from the chest wall back to the nodes next to the spine.
+Lymphatic vessels of mediastinum: Link the nodes around the oesophagus, the diaphragm and the sac of the heart.
+Parasternal lymphatic vessels: Climb behind the edge of the breastbone beside the internal thoracic artery. They drain the front of the chest wall and the inner part of the breast.
+Lymph nodes: Small filters along the lymph vessels, several hundred in all. White blood cells inside them check the lymph for germs. A node that finds some swells.
+Axillary nodes: Twenty to thirty nodes in the armpit for the arm, the chest wall and most of the breast. They are the first place to look when a breast cancer may have spread.
+Superficial inguinal nodes: Just under the skin of the groin. They filter lymph from the leg, the buttock and the belly wall below the navel, and swell after an infected cut on the foot.
+Superolateral superficial inguinal nodes: The outer nodes of the groin, just below the crease. They drain the buttock and the side of the belly wall.
+Superomedial superficial inguinal nodes: The inner nodes of the groin, just below the crease. They drain the belly wall below the navel and the skin between the legs.
+Inferior superficial inguinal nodes: The lower nodes of the groin, along the end of the great saphenous vein. Nearly all vessels under the skin of the leg end here.
+Deep inguinal nodes: A few nodes beside the femoral vein. They pass the lymph of the leg on into the pelvis.
+Popliteal nodes: Small nodes in the fat behind the knee, for the outer foot and the calf.
+Deep popliteal nodes: Beside the artery behind the knee, for the knee joint and the deep parts of the calf and foot.
+Jugulodigastric node: Lies below the angle of the jaw and drains the tonsil, so it is the one that swells with a sore throat.
+Submandibular nodes: Under the edge of the jaw. They drain the cheek, the nose, the lips, the gums and most of the teeth.
+Submental nodes: Under the chin. They drain the chin, the middle of the lower lip and the tip of the tongue.
+Supraclavicular nodes: Above the collarbone. A hard lump on the left can be the first sign of a cancer in the belly, because the thoracic duct ends there.
+Supratrochlear nodes: One or two nodes just above the inner side of the elbow, for the ring finger, the little finger and that edge of the hand.
+Pre-auricular nodes: In front of the ear, for the eyelids, the temple and the front of the ear.
+Superficial parotid nodes: On the parotid gland in front of the ear, for the temple, the eyelids and the cheek.
+Lateral superior jugular node: One of the upper nodes along the internal jugular vein, which receive lymph from the whole head.
+Inferior deep lateral cervical nodes: The lowest nodes along the internal jugular vein. The jugular trunk starts here.
+Superior tracheobronchial nodes: Where the windpipe divides. They receive the lymph of the lungs and are often black with dust in people who live in cities.
+Inferior tracheobronchial nodes: In the fork below the point where the windpipe divides, for both lungs and the heart.
+Paratracheal thoracic nodes: Beside the windpipe in the chest. They hand the lymph of the lungs on to the trunk that leads to the neck.
+Pararectal nodes: Beside the rectum. Surgeons remove them together with it when it has a cancer.
+Anterior inferior jugular nodes: In front of the lower internal jugular vein, just above the collarbone. They receive lymph from the thyroid gland, the voice box and the throat.
+Superficial lateral cervical nodes: Along the external jugular vein, on top of the large slanting muscle of the neck. They drain the ear lobe and the skin over the angle of the jaw.
+Superficial anterior cervical nodes: Under the skin at the front of the neck, along the anterior jugular vein. They drain the skin and muscles there.
+Deep anterior cervical nodes: In front of the voice box and the windpipe, and beside them. They drain the thyroid gland, the lower throat and the voice box.
+Anterior cervical nodes: The nodes at the front of the neck, some under the skin and some deep beside the windpipe.
+Lateral cervical nodes: The long chains at the side of the neck. Lymph from the whole head passes through them on its way down.
+Superior deep lateral nodes: The upper nodes along the internal jugular vein. They receive lymph from the tonsils, the tongue and the scalp.
+Infra-auricular nodes: Below the ear, at the lower end of the parotid gland. They drain the ear lobe and the skin around it.
+Intraglandular parotid nodes: Inside the parotid gland. They drain the temple, the eyelids, the middle ear and the gland itself.
+Brachial nodes: Beside the artery of the upper arm. They drain the deep parts of the arm and pass the lymph on to the armpit.
+Medial external iliac nodes: On the inner side of the external iliac vein, along the rim of the pelvis. They receive lymph from the groin, the bladder and the prostate.
+Common iliac nodes: Along the common iliac vessels, where the lymph of the pelvis and of the leg meets before it climbs beside the aorta.
+Lateral vesical nodes: Beside the bladder, for the bladder and part of the prostate.
+Proximal deep inguinal node: The highest of the deep nodes of the groin, in the canal beside the femoral vein. Surgeons know it as the node of Cloquet or of Rosenmüller.
+Intermediate deep inguinal node: The middle one of the deep nodes of the groin, on the inner side of the femoral vein.
+Anterior tibial node: A small node beside the vessels at the front of the shin, just below the knee. Many people do not have it.
+Posterior tibial node: A small node beside the vessels deep in the calf. Many people do not have it.
+Fibular node: A small node beside the fibular vessels, deep in the outer calf. Many people do not have it.
+Medial lacunar node: Behind the inguinal ligament, on the inner side of the external iliac vein. It is the first node inside the pelvis on the way up from the groin.
+Intermediate lacunar node: Behind the inguinal ligament, between the external iliac artery and vein. Not everyone has it.
+Lateral lacunar node: Behind the inguinal ligament, on the outer side of the external iliac artery.
+Node of ligamentum arteriosum: Between the arch of the aorta and the pulmonary trunk, beside the nerve that works the left vocal cord. It drains the upper part of the left lung.
+Node of arch of azygos vein: Where the azygos vein arches over the root of the right lung. It drains the right lung.
+Lateral pericardial nodes: Beside the sac of the heart, for the sac and the lining of the chest next to it.
+Lymph nodes of head: Small groups at the back of the skull, around the ears and on the cheek. They drain the scalp and the face.
+Lymph nodes of upper limb: The nodes of the armpit, with a few along the arm and above the elbow.
+Lymph nodes of lower limb: The nodes of the groin and behind the knee, with a few beside the deep vessels of the lower leg.
+Parietal thoracic lymph nodes: The nodes of the chest wall: beside the breastbone, between the ribs next to the spine, and on the diaphragm.
+Parietal abdominal lymph nodes: The nodes along the aorta and the inferior vena cava. They receive lymph from the legs, the pelvis, the kidneys and the testes.
+Parietal pelvic lymph nodes: The nodes along the iliac vessels and on the walls of the pelvis.
+Visceral pelvic lymph nodes: The nodes beside the organs of the pelvis: the bladder and the rectum.
+Lymphoid organs: The spleen, the thymus and the tonsils, together with all the lymph nodes. White blood cells mature, wait and meet germs in them.

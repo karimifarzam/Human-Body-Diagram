@@ -5,6 +5,7 @@ import type { Stage, Touch } from './body/stage.ts'
 import { PACK, systemInfo } from './body/systems.ts'
 import { breathsFor, phases } from './flow/heart.ts'
 import { Signal } from './flow/signal.ts'
+import type { Stop } from './flow/ways.ts'
 import { bent, jointOf, least, midline, movers, sideAt, swingAt, swingOf, swingTime, turnAt, wayOf, type Joint, type Way } from './move/joints.ts'
 import { MOVEMENTS } from './move/library.ts'
 import { Player } from './move/player.ts'
@@ -20,6 +21,15 @@ export const INSERTION = 0x4f79e4
 /** Bones lifted away to show the brain */
 const VAULT = new Set(['Frontal bone', 'Parietal bone', 'Occipital bone', 'Temporal bone', 'Sphenoid', 'Sphenoid bone', 'Ethmoid', 'Ethmoid bone'])
 
+/** The way between the heart and a followed vessel, or between a lymph vessel and the neck */
+export interface Route {
+  parts: number[]
+  metres: number
+  /** what it leads through, from the heart or the neck on */
+  via: Entity[]
+  lymph: boolean
+}
+
 export class Director {
   readonly player: Player
   readonly stage: Stage
@@ -27,8 +37,7 @@ export class Director {
   /** milliseconds into the followed signal */
   ms = 0
   signalPlaying = true
-  /** parts from the heart to the followed vessel, with distances in metres */
-  route: { parts: number[]; metres: number } | null = null
+  route: Route | null = null
   /** origin and insertion of the selected muscle in the body, for the labels */
   private looks: Float32Array
   private reveal = 0
@@ -74,13 +83,19 @@ export class Director {
     else this.stage.home(0, 0.5, 0.04)
     this.draw(true)
     await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
-    await s.fetch('muscle', 0)
     // The graphics driver gets ready for the first picture, and does not say how long it will be
     early.mark('picture', 0.4)
     early.mark('picture', 0.9, 2500)
     if (!document.hidden) await s.drawn()
     if (s.gone) return
-    // Muscles wrap the skeleton from the deepest layer outward
+    early.end()
+    set({ loaded: 2 })
+    // The skeleton is there. Muscles wrap it from the deepest layer outward.
+    const muscles = s.fetch('muscle', 0)
+    await s.grain()
+    void s.prepare()
+    await muscles
+    if (s.gone) return
     const calm = !!view || matchMedia('(prefers-reduced-motion: reduce)').matches
     const layers = s.atlas.layers
     if (calm) this.reveal = layers
@@ -89,8 +104,6 @@ export class Director {
       this.draw()
     }, i * 170)
     this.draw()
-    early.end()
-    set({ loaded: 2 })
     await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
     if (s.gone) return
     if (view) {
@@ -179,7 +192,7 @@ export class Director {
       }
     }
     if (s.mode === 'blood') {
-      scene.shown = ['vessel']
+      scene.shown = this.route?.lymph ? ['vessel', 'lymph'] : ['vessel']
       scene.around = 'solid'
       if (this.route) scene.focus = this.route.parts
       scene.firm = ['heart']
@@ -206,7 +219,7 @@ export class Director {
     if (s.mode === 'blood') {
       for (let i = 0; i < atlas.man.count; i++) {
         const k = atlas.system[i]
-        if (this.route && (k === 'artery' || k === 'vein') && l[i * 4 + 2] === 0) l[i * 4 + 3] = 0.72
+        if (this.route && (k === 'artery' || k === 'vein' || k === 'lymph') && l[i * 4 + 2] === 0) l[i * 4 + 3] = 0.72
         if (this.route) l[i * 4 + 2] = 0
         if (k === 'bone') l[i * 4 + 1] = 0.5
         if (k === 'organ' && /lung/i.test(atlas.raw(i).n)) l.set([0, 0.8, 0, 0], i * 4)
@@ -336,7 +349,7 @@ export class Director {
       if (was.mode !== 'blood' || was.vessel !== now.vessel) {
         this.route = now.vessel === null ? null : this.follow(this.entity(now.vessel), now.side)
         // The pulse shows in full only along the way to the chosen vessel
-        const way: { parts: number[] } | null = this.route
+        const way: Route | null = this.route
         b.follow(Uint32Array.from(way?.parts ?? []), way ? 0.08 : 1)
         if (was.mode !== 'blood' && now.vessel === null) this.stage.home()
       }
@@ -353,17 +366,32 @@ export class Director {
     }
   }
 
-  private follow(e: Entity, side: Side): { parts: number[]; metres: number } {
-    const { atlas, body } = this.stage
+  private follow(e: Entity, side: Side): Route {
+    const { atlas, body, ways } = this.stage
     const ids = atlas.ids(e, side)
-    const goal = ids[0]
-    const pts = body.route(goal)
+    const lymph = atlas.carries(e) === 'lymph'
     const parts = new Set<number>(ids)
-    for (let i = 4; i < pts.length; i += 5) parts.add(pts[i])
+    let far: Stop[] = []
+    const end = (way: Stop[]) => way.at(-1)?.metres ?? 0
+    for (const id of ids) {
+      const way = ways?.to(id) ?? []
+      way.forEach((s) => parts.add(s.part))
+      if (!far.length || end(way) > end(far)) far = way
+    }
+    // What the way only brushes where vessels meet is no station on it
+    const run = new Map<Entity, number>()
+    far.forEach(({ part, metres }, i) => {
+      const x = atlas.of(part)
+      if (x && x !== e && !ids.includes(part)) run.set(x, (run.get(x) ?? 0) + (far[i + 1]?.metres ?? metres) - metres)
+    })
+    const via = [...run].filter(([, metres]) => metres > 0.008).map(([x]) => x)
+    // The nodes that lymph passes through belong to the way
+    if (lymph) atlas.nodesOn(far.map((s) => s.at)).forEach((i) => parts.add(i))
     const [yaw, pitch] = atlas.view(e, side)
-    const box = body.extent(Uint32Array.from([...ids, ...atlas.entities.filter((x) => x.kind === 'Heart').flatMap((x) => x.left)]), yaw * 0.7, pitch * 0.4)
+    const goal = lymph ? atlas.named('Great lymphatic vessels')?.left ?? [] : atlas.entities.filter((x) => x.kind === 'Heart').flatMap((x) => x.left)
+    const box = body.extent(Uint32Array.from([...ids, ...goal]), yaw * 0.7, pitch * 0.4)
     this.stage.goTo(box, yaw * 0.7, pitch * 0.4, { margin: 1.2, least: 0.16 })
-    return { parts: [...parts], metres: pts.length ? pts[pts.length - 2] : 0 }
+    return { parts: [...parts], metres: end(far), via, lymph }
   }
 
   // ---- Signals ----
@@ -475,7 +503,7 @@ export class Director {
     }
     if (s.mode === 'explore') select(e, { side, fly: false })
     else if (s.mode === 'move') set({ solo: s.solo === e.index ? null : e.index })
-    else if (s.mode === 'blood' && (e.kind === 'Artery' || e.kind === 'Vein')) focusVessel(e, side)
+    else if (s.mode === 'blood' && atlas.carries(e)) focusVessel(e, side)
     else if (s.mode === 'signals' && e.muscle) sendSignal(e, side)
   }
 

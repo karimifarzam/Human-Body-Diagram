@@ -7,6 +7,8 @@ export type Kind = 'webgpu' | 'webgl'
 export interface Plan {
   /** address, size in bytes once it is out of any transfer compression, and whether to ask if it changed */
   files: [url: string, size: number, fresh?: boolean][]
+  /** files to ask for as soon as all of these are there */
+  next: string[]
   /** the renderer: its code and its program, with the size of the program and what is sent of it */
   engine: Record<Kind, { code: string; url: string; size: number; sent: number }>
 }
@@ -64,15 +66,23 @@ const draw = () => {
 
 const waiting = new Map<string, Promise<Response>>()
 
-const ask = (name: string, url: string, size: number, weight: number, init: RequestInit) => {
-  jobs[name] = [weight, 0]
-  const job = fetch(url, init).then((res) => {
-    if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`)
-    void count(res.clone(), name, size).catch(() => {})
-    return res
-  })
+const get = async (url: string, init?: RequestInit) => {
+  const res = await fetch(url, init)
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`)
+  return res
+}
+
+const keep = (name: string, job: Promise<Response>) => {
   job.catch(() => {})
   waiting.set(name, job)
+}
+
+/** Settles once the whole file is there */
+const ask = async (name: string, url: string, size: number, weight: number, init: RequestInit) => {
+  jobs[name] = [weight, 0]
+  const job = get(url, init)
+  keep(name, job)
+  await count((await job).clone(), name, size)
 }
 
 const count = async (res: Response, name: string, size: number) => {
@@ -87,15 +97,18 @@ const count = async (res: Response, name: string, size: number) => {
 const engine = (kind: Kind) => {
   const e = PLAN.engine[kind]
   document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: e.code }))
-  ask(kind, e.url, e.size, e.sent, {})
+  return ask(kind, e.url, e.size, e.sent, {})
 }
 
 const begin = (kind: Promise<Kind>): Promise<Kind> => {
   jobs = { app: [2.5e5, 0], start: [9e5, 0], picture: [5e5, 0] }
   shown = 0
   waiting.clear()
-  for (const [url, size, fresh] of PLAN.files) ask(url, url, size, size, fresh ? { cache: 'no-cache' } : { priority: 'low' })
-  void kind.then(engine)
+  const first = Promise.allSettled([
+    kind.then(engine),
+    ...PLAN.files.map(([url, size, fresh]) => ask(url, url, size, size, fresh ? { cache: 'no-cache' } : { priority: 'low' })),
+  ])
+  for (const url of PLAN.next) keep(url, first.then(() => get(url)))
   return kind
 }
 
@@ -110,7 +123,7 @@ const early: Early = {
     return job
   },
   mark,
-  engine,
+  engine: (kind) => void engine(kind).catch(() => {}),
   again(kind) {
     bar.style.transitionDuration = '0s'
     bar.style.transform = ''

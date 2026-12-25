@@ -26,17 +26,19 @@ VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/project
 
 ## What it does
 
-**Explore.** Skin, muscles, skeleton, joints, vessels, nerves, organs and lymph, one at a time or combined. A slider takes the muscles off layer by layer, from skin to bone. Tap any structure to select it, or press `/` and type: search knows everyday words (collarbone, six pack, ACL) as well as the English and Latin names.
+**Explore.** Skin, fascia, muscles, skeleton, joints, vessels, nerves, organs and lymph, one at a time or combined. A slider goes from skin to bone, taking the muscles off layer by layer. Tap any structure to select it, or press `/` and type: search knows everyday words (collarbone, six pack, ACL) as well as the English and Latin names.
 
 **One muscle up close.** Whatever covers the muscle turns to glass, and the places where it starts and ends are marked on the bone. Drag *Contraction* from 0 to 100% and the body makes the movement the muscle is best known for, while the panel says how much shorter the muscle has become.
 
 ![Levator scapulae, a muscle under the trapezius, fully contracted](docs/levator.webp)
 
+**One joint up close.** Pick a joint, a ligament or a bone and move it the same way. The pivot and the axis it turns about are drawn on the body, the panel gives the angle and the usual range, and names what pulls. Joints that move in several ways have a slider for each.
+
 **Move.** 57 movements, from a shrug to walking. Each lists the muscles at work, how hard each one works at that moment, and whether it is shortening, lengthening or holding. Pause, drag through the movement, slow it down, or add weight.
 
 ![Halfway through a squat](docs/squat.webp)
 
-**Blood.** A beating heart that sends a pulse out through the arteries with every beat. Change the heart rate, drag through one beat, or follow the blood to one place.
+**Blood.** A beating heart that sends a pulse out through the arteries with every beat. Change the heart rate, drag through one beat, or follow the blood to one place. Lymph vessels can be followed too, from where the lymph is picked up to where it joins the blood.
 
 ![The circulation, held in the middle of a heartbeat](docs/blood.webp)
 

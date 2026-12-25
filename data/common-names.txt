@@ -168,3 +168,22 @@ Opercular part of inferior frontal gyrus: speech area; Broca's area
 Eyeball: eye
 Cornea: front of the eye
 Iris: eye colour
+Lymphatic vessels: lymph vessels; lymphatics; lymph system
+Superficial lymphatic vessels: lymph vessels under the skin
+Superficial lymphatic vessels of lower limb: lymph vessels of the leg; leg lymphatics
+Superficial lymphatic vessels of upper limb: lymph vessels of the arm; arm lymphatics
+Superficial lymphatic vessels of head and neck: lymph vessels of the face and scalp
+Thoracic duct: main lymph duct; lymph duct
+Right lymphatic duct: lymph duct
+Lymphatic vessels of intestines: lacteals; milk vessels
+Axillary lymphatic plexus: lymph vessels of the armpit
+Lymph nodes: lymph glands; swollen glands
+Axillary nodes: armpit lymph nodes; lymph glands of the armpit
+Superficial inguinal nodes: groin lymph nodes; lymph glands of the groin
+Popliteal nodes: lymph nodes behind the knee
+Jugulodigastric node: tonsillar node; swollen gland in the neck
+Submandibular nodes: lymph nodes under the jaw
+Submental nodes: lymph nodes under the chin
+Supraclavicular nodes: lymph nodes above the collarbone; Virchow node
+Supratrochlear nodes: elbow lymph nodes; epitrochlear nodes
+Parasternal nodes: internal mammary nodes

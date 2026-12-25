@@ -3,16 +3,9 @@
 //! `poses.json` comes from `app/test/poses.ts`: a list of { name, dofs: { joint angle: degrees } }.
 //! Three measures, each compared with the resting body: how far a part drifts from the skeleton, how
 //! far apart two parts drift that touch at rest, and how much its surface is stretched.
-use engine::{atlas::Atlas, rig::Rig};
+use engine::{atlas::Atlas, pack, rig::Rig};
 use glam::Vec3;
 use std::collections::{BTreeMap, HashMap};
-use std::io::Read;
-
-fn inflate(p: &str) -> Vec<u8> {
-    let mut v = vec![];
-    flate2::read::GzDecoder::new(std::fs::File::open(p).unwrap_or_else(|_| panic!("{p}"))).read_to_end(&mut v).unwrap();
-    v
-}
 
 struct Mesh {
     part: usize,
@@ -88,9 +81,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let dir = &a[1];
     let only = a.get(3).cloned();
-    let json = inflate(&format!("{dir}/atlas.bin"));
-    let raw: serde_json::Value = serde_json::from_slice(&json).unwrap();
-    let atlas = Atlas::new(&json).unwrap();
+    let atlas = Atlas::new(&pack::inflate(&format!("{dir}/atlas.bin"))).unwrap();
     let poses: serde_json::Value = serde_json::from_slice(&std::fs::read(&a[2]).unwrap()).unwrap();
     let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone(), &atlas.man.glides);
     rig.slot = vec![None; atlas.parts.len()];
@@ -101,20 +92,18 @@ fn main() {
     }
     let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
     let mut meshes: Vec<Mesh> = vec![];
-    for d in raw["systems"].as_array().unwrap() {
-        let key = d["key"].as_str().unwrap();
+    for (n, d) in atlas.man.systems.iter().enumerate() {
+        let key = d.key.as_str();
         if !["bone", "joint", "muscle", "fascia"].contains(&key) {
             continue;
         }
-        let f = &d["levels"][0];
-        let z = inflate(&format!("{dir}/{}", f["file"].as_str().unwrap()));
-        let (nv, ni) = (f["verts"].as_u64().unwrap() as usize, f["indices"].as_u64().unwrap() as usize);
-        let s: Vec<usize> = f["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
-        let pos = meshopt::decode_vertex_buffer::<[u16; 4]>(&z[..s[0]], nv).unwrap();
-        let skin = meshopt::decode_vertex_buffer::<[u8; 8]>(&z[s[0]..s[0] + s[1]], nv).unwrap();
-        let ix = meshopt::decode_index_buffer::<u32>(&z[s[0] + s[1] + s[2] + s[3]..], ni).unwrap();
+        let z = pack::level(dir, d, 0);
+        let (nv, ni) = (d.levels[0].verts, d.levels[0].indices);
+        let pos: Vec<[u16; 4]> = bytemuck::pod_collect_to_vec(&z[..nv * 8]);
+        let skin: Vec<[u8; 8]> = bytemuck::pod_collect_to_vec(&z[nv * 8..nv * 16]);
+        let ix: Vec<u32> = bytemuck::pod_collect_to_vec(&z[nv * 28..nv * 28 + ni * 4]);
         for (i, p) in atlas.man.parts.iter().enumerate() {
-            let Some(r) = p.r.filter(|_| p.s == key) else { continue };
+            let Some(r) = atlas.parts[i].ranges.filter(|_| atlas.parts[i].sys == n) else { continue };
             let r = r[2];
             let t = &ix[r[0] as usize..(r[0] + r[1]) as usize];
             let mut ids: Vec<u32> = t.to_vec();

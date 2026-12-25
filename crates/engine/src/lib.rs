@@ -8,13 +8,15 @@ pub mod palette;
 pub mod rig;
 pub mod studio;
 pub mod tubes;
+#[cfg(feature = "native")]
+pub mod pack;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
 use atlas::Atlas;
 use camera::Camera;
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
-use gpu::{Draw, Frame, Gpu, Lists};
+use gpu::{Draw, Frame, Gpu, Lists, STRIDE};
 use rig::Rig;
 use studio::Studio;
 use tubes::Lines;
@@ -22,8 +24,11 @@ use tubes::Lines;
 /// Geometry of one system kept for picking and measuring (two coarser levels only)
 #[derive(Default)]
 struct Mem {
+    /// where the vertices and indices of each level begin
     v0: [usize; 4],
     i0: [usize; 4],
+    /// levels the graphics chip has room for
+    room: usize,
     loaded: [bool; 3],
     pos: Vec<[u16; 4]>,
     skin: Vec<[u8; 8]>,
@@ -49,8 +54,10 @@ const HIDDEN: Look = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
 /// the rim, in pixels. Negative, since the shader reads swelling muscle from the same place.
 fn slender(mat: u8) -> Option<f32> {
     match mat {
-        4..=6 => Some(-0.45),
-        11 => Some(-1.1),
+        4..=6 | 22 => Some(-0.45),
+        // So many of them lie side by side that they are drawn with the finest pen
+        21 => Some(-0.2),
+        11 => Some(-0.6),
         // The sheet rides just clear of the muscles, whose outline is coarser from afar
         20 => Some(-0.8),
         _ => None,
@@ -88,6 +95,8 @@ pub struct Engine {
     pub flow_speed: f32,
     mem: Vec<Mem>,
     lines: Lines,
+    /// how many of the lines have their walls by now
+    woven: usize,
     look: Vec<Look>,
     goal: Vec<Look>,
     /// activation, swelling, scale
@@ -126,14 +135,17 @@ impl Engine {
     pub async fn new(atlas: Atlas, device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, gl: bool, shadow: u32, quality: Quality, step: impl AsyncFn(bool)) -> Engine {
         let n = atlas.parts.len();
         let sys = atlas.keys.len();
+        #[allow(unused_mut)]
         let mut gpu = Gpu::new(device, queue, format, gl, shadow, sys, step).await;
+        // A page shows a first picture before it goes on to this
+        #[cfg(not(target_arch = "wasm32"))]
+        while gpu.grain() {}
         let mut mem: Vec<Mem> = (0..sys).map(|_| Mem::default()).collect();
         for (s, d) in atlas.man.systems.iter().enumerate() {
             for k in 0..3 {
                 mem[s].v0[k + 1] = mem[s].v0[k] + d.levels[k].verts;
                 mem[s].i0[k + 1] = mem[s].i0[k] + d.levels[k].indices;
             }
-            gpu.alloc_system(s, mem[s].v0[3], mem[s].i0[3]);
         }
         let mut rig = Rig::new(&atlas.man.joints, atlas.man.dofs.clone(), &atlas.man.glides);
         rig.slot = vec![None; n];
@@ -172,6 +184,7 @@ impl Engine {
             flow_speed: 0.55,
             mem,
             lines: Lines::default(),
+            woven: 0,
             look: vec![HIDDEN; n],
             goal: vec![HIDDEN; n],
             drive: vec![[0.0, 0.0, 1.0]; n],
@@ -205,37 +218,60 @@ impl Engine {
 
     /// One decoded geometry pack. `level` counts from coarse (0) to fine (2).
     pub fn chunk(&mut self, s: usize, level: usize, bytes: &[u8]) {
-        let d = &self.atlas.man.systems[s].levels[level];
-        let (nv, ni) = (d.verts, d.indices);
-        let m = &mut self.mem[s];
-        let at = [0, nv * 8, nv * 16, nv * 24, nv * 28, nv * 28 + ni * 4];
-        let cut = |k: usize| &bytes[at[k]..at[k + 1]];
-        self.gpu.write_vertices(s, m.v0[level], [cut(0), cut(1), cut(2), cut(3)]);
-        self.gpu.write_indices(s, m.i0[level], cut(4));
-        if level < 2 {
-            m.pos.resize(m.v0[level + 1].max(m.pos.len()), [0; 4]);
-            m.skin.resize(m.v0[level + 1].max(m.skin.len()), [0; 8]);
-            let v0 = m.v0[level];
-            for i in 0..nv {
-                m.pos[v0 + i] = bytemuck::pod_read_unaligned(&bytes[i * 8..i * 8 + 8]);
-                m.skin[v0 + i] = bytemuck::pod_read_unaligned(&bytes[at[1] + i * 8..at[1] + i * 8 + 8]);
-            }
-            m.idx[level] = cut(4).chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+        let nv = self.atlas.man.systems[s].levels[level].verts;
+        let mut at = 0;
+        for stream in 0..5 {
+            let end = if stream < 4 { at + nv * STRIDE[stream] } else { bytes.len() };
+            self.put(s, level, stream, 0, &bytes[at..end]);
+            at = end;
         }
+        self.complete(s, level);
+    }
+
+    /// Some of one stream of such a pack, from its entry `first` on: position, skin, surface, shade or the corners
+    pub fn put(&mut self, s: usize, level: usize, stream: usize, first: usize, bytes: &[u8]) {
+        let m = &mut self.mem[s];
+        if m.room <= level {
+            m.room = level + 1;
+            self.gpu.grow_system(s, m.v0[m.room], m.i0[m.room]);
+        }
+        self.gpu.write_stream(s, stream, first + if stream == 4 { m.i0[level] } else { m.v0[level] }, bytes);
+        // The simpler levels are also kept here, to feel what is under a finger
+        if level == 2 {
+            return;
+        }
+        fn keep<T: bytemuck::Pod>(to: &mut Vec<T>, first: usize, bytes: &[u8]) {
+            let n = first + bytes.len() / size_of::<T>();
+            to.resize(to.len().max(n), T::zeroed());
+            bytemuck::cast_slice_mut(&mut to[first..n]).copy_from_slice(bytes);
+        }
+        match stream {
+            0 => keep(&mut m.pos, m.v0[level] + first, bytes),
+            1 => keep(&mut m.skin, m.v0[level] + first, bytes),
+            4 => keep(&mut m.idx[level], first, bytes),
+            _ => {}
+        }
+    }
+
+    /// All of a pack has been handed over
+    pub fn complete(&mut self, s: usize, level: usize) {
+        let m = &mut self.mem[s];
         m.loaded[level] = true;
         if level == 0 {
-            // Average skinning per part
+            // Average skinning per part. The vertices of a part follow each other.
             let nj = self.rig.names.len();
-            let mut acc: std::collections::HashMap<usize, Vec<f32>> = Default::default();
-            for (p, k) in m.pos[..nv].iter().zip(&m.skin[..nv]) {
-                let a = acc.entry(p[3] as usize).or_insert_with(|| vec![0.0; nj]);
+            let (mut a, mut found) = (vec![0.0; nj], vec![]);
+            for (i, (p, k)) in m.pos.iter().zip(&m.skin).enumerate().take(m.v0[1]) {
                 for c in 0..4 {
                     if (k[c] as usize) < nj {
                         a[k[c] as usize] += k[4 + c] as f32;
                     }
                 }
+                if i + 1 == m.v0[1] || m.pos[i + 1][3] != p[3] {
+                    found.push((p[3] as usize, std::mem::replace(&mut a, vec![0.0; nj])));
+                }
             }
-            for (i, a) in acc {
+            for (i, a) in found {
                 self.set_grip(i, a);
             }
         }
@@ -255,21 +291,12 @@ impl Engine {
     }
 
     /// Centrelines of vessels, nerves and ducts.
+    /// Take in the centrelines. Their walls follow with `weave`.
     pub fn lines(&mut self, bytes: &[u8]) {
-        let d = &self.atlas.man.lines;
-        self.lines = Lines::decode(bytes, d, self.lo, self.ext);
-        let nodes: Vec<f32> = self.lines.nodes.iter().map(|n| n.tau).collect();
-        let mesh = self.lines.mesh(self.lo, self.ext, d.tau_max, &|_| 1.0, &|k| nodes[k], false);
-        let s = self.atlas.keys.len() - 1;
-        self.gpu.alloc_system(s, mesh.a.len(), mesh.idx.len());
-        self.gpu.write_vertices(s, 0, [bytemuck::cast_slice(&mesh.a), bytemuck::cast_slice(&mesh.b), bytemuck::cast_slice(&mesh.c), bytemuck::cast_slice(&mesh.d)]);
-        self.gpu.write_indices(s, 0, bytemuck::cast_slice(&mesh.idx));
-        for (p, r) in &mesh.ranges {
-            self.atlas.parts[*p].ranges = Some([*r; 3]);
-            if let Some(m) = self.atlas.parts[*p].mirror {
-                self.atlas.parts[m].ranges = Some([*r; 3]);
-            }
-        }
+        self.lines = Lines::decode(bytes, &self.atlas.man.lines, self.lo, self.ext);
+        let (verts, indices) = self.lines.size();
+        self.gpu.grow_system(self.atlas.keys.len() - 1, verts, indices);
+        self.woven = 0;
         let nj = self.rig.names.len();
         let mut acc: std::collections::HashMap<usize, Vec<f32>> = Default::default();
         for l in &self.lines.lines {
@@ -283,8 +310,50 @@ impl Engine {
         for (i, a) in acc {
             self.set_grip(i, a);
         }
-        self.mem[s] = Mem { v0: [0, mesh.a.len(), 0, 0], i0: [0, 0, 0, 0], loaded: [true; 3], ..Default::default() };
+    }
+
+    /// Build the walls of vessels and nerves along the next `nodes` points or so. `false` when all are done.
+    pub fn weave(&mut self, nodes: usize) -> bool {
+        let (from, all) = (self.woven, self.lines.lines.len());
+        if from == all {
+            return false;
+        }
+        let end = self.lines.lines[from].first.saturating_add(nodes);
+        let to = self.lines.lines[from..].iter().position(|l| l.first >= end).map_or(all, |k| from + k.max(1));
+        let tau = |k: usize| self.lines.nodes[k].tau;
+        self.write_walls(from..to, &|_| 1.0, &tau, false, true);
+        self.woven = to;
+        if to < all {
+            return true;
+        }
+        let s = self.atlas.keys.len() - 1;
+        // The lines of one part follow each other
+        for (k, l) in self.lines.lines.iter().enumerate() {
+            let end = self.lines.lines.get(k + 1).map_or(self.lines.size().1, |n| n.i0) as u32;
+            let first = if k > 0 && self.lines.lines[k - 1].part == l.part { self.atlas.parts[l.part].ranges.unwrap()[0][0] } else { l.i0 as u32 };
+            let range = Some([[first, end - first]; 3]);
+            self.atlas.parts[l.part].ranges = range;
+            if let Some(m) = self.atlas.parts[l.part].mirror {
+                self.atlas.parts[m].ranges = range;
+            }
+        }
+        self.mem[s] = Mem { v0: [0, self.lines.size().0, 0, 0], loaded: [true; 3], ..Default::default() };
         self.dirty = true;
+        false
+    }
+
+    /// Build the walls of some lines and hand them to the graphics chip
+    fn write_walls(&self, lines: std::ops::Range<usize>, live: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, route: bool, corners: bool) {
+        let f = tubes::Frame { lo: self.lo, ext: self.ext, tau_max: self.atlas.man.lines.tau_max };
+        let mut m = tubes::Mesh::default();
+        lines.clone().for_each(|i| self.lines.wall(i, &f, live, tau, route, &mut m));
+        let (s, first) = (self.atlas.keys.len() - 1, &self.lines.lines[lines.start]);
+        for (k, d) in [bytemuck::cast_slice(&m.a), bytemuck::cast_slice(&m.b), bytemuck::cast_slice(&m.c), bytemuck::cast_slice(&m.d)].iter().enumerate() {
+            self.gpu.write_stream(s, k, first.v0, d);
+        }
+        if corners {
+            self.gpu.write_stream(s, 4, first.i0, bytemuck::cast_slice(&m.idx));
+        }
     }
 
     // ---- State ----

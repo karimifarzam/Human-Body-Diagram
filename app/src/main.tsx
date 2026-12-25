@@ -72,7 +72,7 @@ function followAddress(d: Director) {
     const [, mode, rest] = /^(move|blood|signals)(?:-(.+))?$/.exec(h) ?? []
     const e = atlas.bySlug.get(rest ?? h)
     if (mode === 'move') return MOVEMENTS.some((m) => m.id === rest) ? openMovement(rest) : openMode('move')
-    if (mode === 'blood') return e?.kind === 'Artery' || e?.kind === 'Vein' ? focusVessel(e) : openMode('blood')
+    if (mode === 'blood') return e && atlas.carries(e) ? focusVessel(e) : openMode('blood')
     if (mode === 'signals') return e && hasSignal(atlas, e) ? sendSignal(e) : openMode('signals')
     if (e) return select(e)
     systemsIn(h).forEach((k, i) => showSystem(k, i > 0))

@@ -18,12 +18,12 @@ export function openHit(h: Hit) {
   if (h.type === 'movement') return openMovement(h.movement)
   const mode = get().mode
   // Searching from the blood or signal view stays there when that is what the structure is about
-  if (mode === 'blood' && (h.entity.kind === 'Artery' || h.entity.kind === 'Vein')) return focusVessel(h.entity)
+  if (mode === 'blood' && theDirector()!.stage.atlas.carries(h.entity)) return focusVessel(h.entity)
   if (mode === 'signals' && h.entity.muscle) return sendSignal(h.entity)
   select(h.entity)
 }
 
-export function SearchDialog() {
+export default function SearchDialog() {
   const open = use((s) => s.search)
   const ready = use((s) => s.loaded >= 0 && theDirector() !== null)
   const known = use((s) => s.texts)

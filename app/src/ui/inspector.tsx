@@ -1,5 +1,5 @@
 // Everything about the structure in hand, and the control that makes a muscle contract or a joint turn.
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { chooseWay, clear, focusVessel, openMovement, pump, select, sendSignal, theDirector, turnJoint, watchRole } from '../actions.ts'
 import type { Entity, Kind } from '../body/atlas.ts'
 import { hasSignal } from '../flow/signal.ts'
@@ -9,7 +9,7 @@ import { MOVEMENTS } from '../move/library.ts'
 import { roles } from '../move/roles.ts'
 import { set, use, type Around } from '../store.ts'
 import { texts } from '../texts.ts'
-import { Choice, Fact, Go, Range, SideChoice, useFrame } from './bits.tsx'
+import { Choice, Fact, Go, Links, Range, SideChoice, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 
 /** Keeps ranges such as C1–C4 on one line */
@@ -186,24 +186,12 @@ export function Details({ e }: { e: Entity }) {
       )}
       {work.length > 0 && <Links title="Watch it move">{work.slice(0, 6).map((r) => <Go key={r.movement.id} onClick={() => watchRole(r, e, side)} note={<Share value={r.weight} />}>{r.movement.name}</Go>)}</Links>}
       {joint && <JointLinks joint={joint} />}
-      {(e.kind === 'Artery' || e.kind === 'Vein') && <Go onClick={() => focusVessel(e, side)}>{e.kind === 'Vein' ? 'Follow the blood back to the heart' : 'Follow the blood from the heart'}</Go>}
+      {atlas.carries(e) && <Go onClick={() => focusVessel(e, side)}>{e.kind === 'Lymph' ? 'Follow the lymph back to the blood' : e.kind === 'Vein' ? 'Follow the blood back to the heart' : 'Follow the blood from the heart'}</Go>}
       {driven.length > 0 && <Links title="Muscles it drives">{driven.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {attached.length > 0 && <Links title="Muscles attached">{attached.map((x) => <Go key={x.index} onClick={() => select(x, { side })}>{x.title}</Go>)}</Links>}
       {over.length > 0 && m && <Links title="Covered by">{over.map((x) => <Go key={x.index} onClick={() => select(x, { side, around: 'solid' })}>{x.title}</Go>)}</Links>}
       {e.variable && <p className="quiet">Not everyone has this structure.</p>}
     </div>
-  )
-}
-
-function Links({ title, children }: { title: string; children: React.ReactNode[] }) {
-  const [all, setAll] = useState(false)
-  const many = children.length > 7
-  return (
-    <section className="links">
-      <h2>{title}</h2>
-      {many && !all ? children.slice(0, 6) : children}
-      {many && !all && <button className="more" onClick={() => setAll(true)}>Show {children.length - 6} more</button>}
-    </section>
   )
 }
 

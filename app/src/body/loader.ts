@@ -1,6 +1,9 @@
 import { early } from '../start.ts'
 import { address } from './files.ts'
-import { unpack, type PackSpec } from './unpack.ts'
+import type { PackSpec } from './unpack.ts'
+
+/** The unpacker for this thread, which most browsers never need here */
+const here = async (spec: PackSpec, got?: ArrayBuffer) => (await import('./unpack.ts')).unpack(spec, got)
 
 type Job = { resolve: (b: Uint8Array<ArrayBuffer>) => void; reject: (e: Error) => void; spec: PackSpec }
 
@@ -29,7 +32,7 @@ export class Loader {
 
   private fallBack() {
     this.worker = null
-    for (const j of this.jobs.values()) unpack(j.spec).then(j.resolve, j.reject)
+    for (const j of this.jobs.values()) here(j.spec).then(j.resolve, j.reject)
     this.jobs.clear()
   }
 
@@ -42,7 +45,7 @@ export class Loader {
     const full = { ...spec, url: new URL(spec.url, document.baseURI).href }
     // The start page may have asked for it already. If that went wrong, ask again.
     const got = await early.take(address(spec.url))?.then((r) => r.arrayBuffer()).catch(() => undefined)
-    if (!this.worker) return unpack(full, got)
+    if (!this.worker) return here(full, got)
     return new Promise((resolve, reject) => {
       const id = this.next++
       this.jobs.set(id, { resolve, reject, spec: full })

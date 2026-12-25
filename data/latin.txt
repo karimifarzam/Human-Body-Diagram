@@ -41,3 +41,13 @@ Gluteal aponeurosis: Aponeurosis glutea
 Thenar fascia: Fascia thenaris
 Hypothenar fascia: Fascia hypothenaris
 Medial and lateral plantar fascia: Fascia plantaris
+Superficial lymphatic vessels: Vasa lymphatica superficialia
+Deep lymphatic vessels: Vasa lymphatica profunda
+Lumbar lymphatic trunk: Truncus lymphaticus lumbalis
+Jugular lymphatic trunk: Truncus lymphaticus jugularis
+Subclavian lymphatic trunk: Truncus lymphaticus subclavius
+Bronchomediastinal lymphatic trunk: Truncus lymphaticus bronchomediastinalis
+Right lymphatic duct: Ductus lymphaticus dexter
+Axillary lymphatic plexus: Plexus lymphaticus axillaris
+Node of ligamentum arteriosum: Nodus ligamenti arteriosi
+Node of arch of azygos vein: Nodus arcus venae azygos

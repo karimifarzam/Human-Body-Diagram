@@ -1,21 +1,23 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { clear, openMode, pump, showSystem, theDirector } from '../actions.ts'
 import { SYSTEMS } from '../body/systems.ts'
 import { HOME } from '../home.ts'
 import { jointOf } from '../move/joints.ts'
 import { get, set, use, type Mode } from '../store.ts'
 import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
-import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SignalTab, WholeIcon } from './icons.tsx'
+import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SettingsIcon, SignalTab, WholeIcon } from './icons.tsx'
 import { Control, Details, Heading, Inspector, Suggestions, useSelected } from './inspector.tsx'
 import { Labels } from './labels.tsx'
 import { Depth, Lineup } from './lineup.tsx'
 import { MoveHeading, MovementList, Score, Transport, useMovement } from './moves.tsx'
-import { SearchDialog } from './search.tsx'
-import { Settings } from './settings.tsx'
-import { Sheet } from './sheet.tsx'
 import { SignalDetails, SignalHeading, SignalTrack, useTarget } from './signals.tsx'
+
+// The first picture does without these. They arrive right after it, or as soon as someone asks for them.
+const SearchDialog = lazy(() => import('./search.tsx'))
+const Settings = lazy(() => import('./settings.tsx'))
+const Sheet = lazy(() => import('./sheet.tsx'))
 
 const MODES: { key: Mode; name: string; icon: () => React.ReactNode }[] = [
   { key: 'explore', name: 'Explore', icon: BodyTab },
@@ -56,6 +58,13 @@ function SearchButton({ short }: { short: boolean }) {
   return <button className="search-button" onClick={() => set({ search: true })}><SearchIcon /><span>{short ? 'Search the body' : 'Search muscles, bones, movements'}</span><kbd>/</kbd></button>
 }
 
+/** Settings, and until they are here a button that remembers it was pressed */
+function SettingsButton({ ready }: { ready: boolean }) {
+  const [asked, ask] = useState(false)
+  const button = <button className="icon-button" aria-label="Settings" onClick={() => ask(true)}><SettingsIcon /></button>
+  return ready || asked ? <Suspense fallback={button}><Settings open={asked} /></Suspense> : button
+}
+
 /** Tell the camera how much of the window the interface covers, so the body sits in what is left */
 function useRoom(deps: unknown[]) {
   useLayoutEffect(() => {
@@ -93,6 +102,7 @@ export function App() {
   const failed = use((s) => s.failed)
   const theme = use((s) => s.theme)
   const round = use((s) => s.round)
+  const search = use((s) => s.search)
   const e = useSelected()
   const ready = theDirector() !== null && !failed
   useEffect(() => {
@@ -111,12 +121,12 @@ export function App() {
         <div className="top-end">
           <SearchButton short={!wide} />
           <button className="icon-button" aria-label="See the whole body" onClick={() => (mode === 'move' ? theDirector()?.frameMovement() : theDirector()?.stage.home())}><WholeIcon /></button>
-          <Settings />
+          <SettingsButton ready={loaded === 2} />
         </div>
       </header>
       {ready && (wide ? <Wide key={round} mode={mode} low={layout === 'low'} /> : <Narrow key={round} mode={mode} />)}
       {failed && <Failed why={failed} />}
-      <SearchDialog />
+      {(loaded === 2 || search) && <Suspense><SearchDialog /></Suspense>}
       <div id="sheets" />
     </div>
   )
@@ -161,7 +171,7 @@ function Narrow({ mode }: { mode: Mode }) {
       <footer className="bottom" data-dock="bottom" data-pad="8" style={mode !== 'explore' || e ? { height: peek + 58, visibility: 'hidden' } : undefined}>
         {mode === 'explore' && !e && <Lineup short />}
       </footer>
-      <Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
+      <Suspense><Sheet open={mode !== 'explore' || !!e} peek={peek} id={`${mode}${e?.index ?? ''}${m?.id ?? ''}`} label="Details">
         {mode === 'explore' && e && <article className="inspector"><Heading e={e} /><Control e={e} /><Details e={e} /></article>}
         {mode === 'move' && m && (
           <>
@@ -172,7 +182,7 @@ function Narrow({ mode }: { mode: Mode }) {
         )}
         {mode === 'blood' && <><BloodHeading pace /><Beat bare /><BloodDetails /></>}
         {mode === 'signals' && <><SignalHeading clock />{target && <SignalTrack bare />}<SignalDetails /></>}
-      </Sheet>
+      </Sheet></Suspense>
       <nav className="tabbar"><Modes /></nav>
     </>
   )

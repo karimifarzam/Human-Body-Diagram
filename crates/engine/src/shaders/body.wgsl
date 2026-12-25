@@ -1,5 +1,4 @@
 // Every solid structure: skinning, muscle bulge, tissue materials, shadow, ghost and pulse passes.
-override MIRROR: f32 = 0.0;
 // Parts that fade in or out are thinned pixel by pixel. All others use a version without `discard`,
 // so the GPU can reject what is hidden before shading it.
 override FADE: f32 = 0.0;
@@ -18,6 +17,8 @@ const STOP = 240u;       // joint numbers from here on are stations of the part'
 @group(2) @binding(0) var scene_z: texture_2d<f32>;
 
 struct In {
+  // 0 for what is stored, 1 for its mirror image
+  @builtin(instance_index) half: u32,
   @location(0) pos: vec4u,
   @location(1) joints: vec4u,
   @location(2) weights: vec4f,
@@ -77,7 +78,8 @@ fn pose(v: In) -> Posed {
   var id = v.pos.w;
   let own = part(id, 3u);
   let slot = floor(own.x / 4096.0);
-  if (MIRROR > 0.5) { id = u32(own.x - slot * 4096.0); }
+  let mirrored = v.half == 1u;
+  if (mirrored) { id = u32(own.x - slot * 4096.0); }
   let d = part(id, 2u);
   // Belly swells as the muscle shortens (constant volume); tendon keeps its girth.
   p += n * (max(d.x, 0.0) * v.aux.w * 0.05 * (1.0 - v.aux.z));
@@ -86,10 +88,10 @@ fn pose(v: In) -> Posed {
   } else {
     p = own.yzw + (p - own.yzw) * d.y;   // lungs filling
   }
-  if (MIRROR > 0.5) { p.x = -p.x; n.x = -n.x; }
+  if (mirrored) { p.x = -p.x; n.x = -n.x; }
 
-  let o = select(0u, JOINTS, MIRROR > 0.5);
-  let track = u32(slot) + select(0u, TRACKS, MIRROR > 0.5);
+  let o = select(0u, JOINTS, mirrored);
+  let track = u32(slot) + select(0u, TRACKS, mirrored);
   let first = joint(v.joints.x, o, track);
   var q = first.q * v.weights.x;
   var t = first.t * v.weights.x;
@@ -176,7 +178,10 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   let ce = textureSample(cells, rep, v.rest * select(select(57.0, 240.0, mat == 10u), 190.0, mat == 0u));
   let f = textureSample(fibre, rep, v.uv);
   let f2 = textureSample(fibre, rep, v.uv * vec2f(0.29, 0.45) + vec2f(0.37, 0.11));
+  // Slopes are taken here for every tissue: browsers refuse them once the ways part
   let gu = grad_u(v.wpos, v.uv.x, n0);
+  let gv = grad_u(v.wpos, v.uv.y, n0);
+  let du = dpdx(v.uv); let dv = dpdy(v.uv);
   switch mat {
     case 1u, 14u: {
       // Muscle: fascicles, thin fascia film, tendon fraying into the belly
@@ -221,8 +226,8 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       // cords where the sheet is dense. Seen edge-on there is more of it in the way.
       let dense = v.aux.w;
       let a = v.uv.x + 3.0 * v.uv.y; let b = v.uv.x - 3.0 * v.uv.y;
-      let fa = textureSample(fibre, rep, vec2f(a, v.uv.y));
-      let fb = textureSample(fibre, rep, vec2f(b, v.uv.y));
+      let fa = textureSampleGrad(fibre, rep, vec2f(a, v.uv.y), vec2f(du.x + 3.0 * du.y, du.y), vec2f(dv.x + 3.0 * dv.y, dv.y));
+      let fb = textureSampleGrad(fibre, rep, vec2f(b, v.uv.y), vec2f(du.x - 3.0 * du.y, du.y), vec2f(dv.x - 3.0 * dv.y, dv.y));
       let strap = smoothstep(0.55, 0.95, dense);
       let cord = f.r * 0.6 + f.b * 0.4;
       let weave = mix(max(fa.r * fa.r, fb.r * fb.r), cord, strap);
@@ -231,7 +236,7 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       let nv = clamp(dot(n0, normalize(F.eye.xyz - v.wpos)), 0.22, 1.0);
       let film = vec3f(0.80, 0.725, 0.65) * mix(0.86 + 0.20 * weave, 0.60 + 0.72 * weave, strap);
       s.c = mix(below, film, 1.0 - pow(1.0 - veil, 1.0 / nv));
-      let ga = grad_u(v.wpos, a, n0) * (fa.g - 0.5); let gb = grad_u(v.wpos, b, n0) * (fb.g - 0.5);
+      let ga = (gu + 3.0 * gv) * (fa.g - 0.5); let gb = (gu - 3.0 * gv) * (fb.g - 0.5);
       s.n = ridge(n0, mix(ga + gb, gu * (f.g - 0.5) * 3.2, strap) * 0.0050);
       s.n = bump(s.n, cb.gba, 0.10);
       s.rough = 0.35 + 0.12 * (cb.r - 0.5) - 0.06 * strap; s.sss = 0.5;
@@ -245,6 +250,15 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.c = base * (0.78 + 0.36 * f2.b);
       s.n = ridge(n0, gu * (f2.g - 0.5) * 0.004);
       s.rough = 0.42; s.sss = 0.7;
+    }
+    case 21u, 22u: {
+      // Lymph vessels: a thin wall over pale fluid, drawn in at every valve like beads on a string
+      let metres = F.lo.w * 1024.0 / 65535.0;
+      let at = v.uv.y * metres / 0.0065;
+      let near = smoothstep(0.42, 0.10, (abs(du.y) + abs(dv.y)) * metres / 0.0065);
+      s.c = base * (0.90 + 0.20 * cb.r) * (1.0 - 0.16 * near * smoothstep(0.10, 1.0, cos(at * 2.0 * PI)));
+      s.n = normalize(n0 + gv * (metres * 0.26 * near * sin(at * 2.0 * PI)));
+      s.rough = 0.28; s.sss = 0.12;
     }
     case 7u: {
       s.c = base * (0.86 + 0.26 * ca.r) * mix(vec3f(1.05, 0.93, 0.92), vec3f(1.0), smoothstep(0.3, 0.7, cb.r));
@@ -367,6 +381,10 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
     let line = select(0.0, 0.10, F.pulse.w > 1.0) * v.aux.x;
     let lit = mix(c.rgb * 3.0, vec3f(3.2, 3.0, 2.3), hot);
     return vec4f(lit * (k + line) * (0.5 + 0.5 * nv) * d.w, k * d.w);
+  } else if (kind >= 21u) {
+    // Lymph creeps along, squeezed on from valve to valve whatever the heart does
+    let x = fract(tau / 0.13 + F.eye.w * 0.16);
+    k = (0.75 * pow(x, 3.0) * smoothstep(1.0, 0.94, x) + 0.14) * F.pulse.z;
   } else {
     // Pressure wave outward in arteries, steadier drift home in veins; one for every beat
     let dir = select(1.0, -1.0, kind == 5u);

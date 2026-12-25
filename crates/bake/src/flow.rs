@@ -1,8 +1,9 @@
 //! Vessel and nerve graph: distance from the heart or the motor cortex along the tree.
 //!
 //! The source atlas stores every vessel and nerve as a loose centreline. Here the loose ends
-//! are joined to their nearest neighbours (smallest gap first, as in Kruskal's algorithm) and
-//! a shortest-path search from the heart or brain gives each point its distance and its
+//! are joined to their nearest neighbours (smallest gap first, as in Kruskal's algorithm).
+//! A search from the heart, the neck or the brain, along the way of least resistance for blood
+//! and lymph and the shortest way for signals, then gives each point its distance and its
 //! upstream neighbour, so the client can animate a pulse or trace one signal to its source.
 use crate::{Part, Skin, bvh::Bvh, classify::{mat, sys}, rig::Rig};
 use glam::{Vec3, Vec3A};
@@ -14,18 +15,30 @@ pub struct Pt {
     pub p: Vec3,
     pub r: f32,
     pub skin: Skin,
-    /// metres from the heart (vessels) or motor cortex (nerves)
+    /// metres from the heart (blood vessels), the motor cortex (nerves) or the end of the duct (lymph)
     pub tau: f32,
     /// upstream point, as an index into the concatenation of all lines (-1 at a root)
     pub up: i32,
 }
 
-pub const GROUPS: [&str; 7] = ["artery", "pulmonary artery", "vein", "pulmonary vein", "portal vein", "nerve", "sympathetic"];
+/// Groups in which signals travel; blood and lymph run in the others
+pub const NERVES: std::ops::Range<usize> = 5..7;
+pub const LYMPH: usize = 7;
+/// Closer than this, one end lies inside the other vessel
+const TOUCH: f32 = 0.0004;
+pub const GROUPS: [&str; 8] = ["artery", "pulmonary artery", "vein", "pulmonary vein", "portal vein", "nerve", "sympathetic", "lymph"];
+
+/// Whether something travels along the lines of this part
+pub fn flows(p: &Part) -> bool {
+    !p.lines.is_empty() && p.name != TWIG && ["artery", "vein", "nerve", "lymph"].iter().any(|s| sys(s) == p.sys)
+}
 
 pub fn group(p: &Part) -> usize {
     let lung = p.name.contains("lung") || p.name.contains("ulmonary");
     if p.sys == sys("artery") {
         lung as usize
+    } else if p.sys == sys("lymph") {
+        LYMPH
     } else if p.sys == sys("vein") {
         if lung {
             3
@@ -85,16 +98,96 @@ fn find(u: &mut [usize], mut i: usize) -> usize {
     i
 }
 
+/// Vessels that lie closest to, or are fed more easily by, another one than they really spring from (arteries)
+/// or drain into (veins, lymph)
+const SPRINGS: [(&str, &str); 43] = [
+    ("Internal thoracic artery", "Left subclavian artery"),
+    ("Thyrocervical trunk", "Left subclavian artery"),
+    ("First posterior intercostal artery", "Supreme intercostal artery"),
+    ("Second posterior intercostal artery", "Supreme intercostal artery"),
+    ("Subcostal artery", "Abdominal aorta"),
+    ("Lumbar arteries", "Abdominal aorta"),
+    ("Buccal artery", "Maxillary artery"),
+    ("Artery of pterygoid canal", "Maxillary artery"),
+    ("Anterior deep temporal artery", "Maxillary artery"),
+    ("Posterior superior alveolar artery", "Maxillary artery"),
+    ("Descending palatine artery", "Maxillary artery"),
+    ("Posterior septal branches of sphenopalatine artery", "Maxillary artery"),
+    ("Posterior lateral nasal branches of sphenopalatine artery.", "Maxillary artery"),
+    ("Anterior septal branches of anterior ethmoidal artery", "Anterior ethmoidal artery"),
+    ("Posterior ethmoidal artery", "Ophthalmic artery"),
+    ("Supra-orbital artery", "Ophthalmic artery"),
+    ("Supratrochlear artery", "Ophthalmic artery"),
+    ("Ascending pharyngeal artery", "External carotid artery"),
+    ("Anterior cerebral artery", "Internal carotid artery"),
+    ("Posterior communicating artery", "Internal carotid artery"),
+    ("Superior cerebellar artery", "Basilar artery"),
+    ("Medial pontine branches of basilar artery", "Basilar artery"),
+    ("Posterior interosseous artery", "Common interosseous artery"),
+    ("Recurrent interosseous artery", "Posterior interosseous artery"),
+    ("Palmar carpal branch of radial artery", "Radial artery"),
+    ("Deep palmar arch", "Radial artery"),
+    ("Superior gluteal artery", "Posterior division of internal iliac artery"),
+    ("Plantar arch", "Lateral plantar artery"),
+    ("Common plantar digital arteries", "Plantar metatarsal arteries"),
+    ("Dorsal metatarsal arteries", "Arcuate artery"),
+    ("Dorsal metatarsal arteries", "Dorsalis pedis artery"),
+    ("Straight sinus", "Transverse sinus"),
+    ("Sigmoid sinus", "Internal jugular vein"),
+    ("Superior gluteal veins", "Internal iliac vein"),
+    ("Lateral sacral veins", "Internal iliac vein"),
+    ("Inferior gluteal veins", "Internal iliac vein"),
+    ("Lateral circumflex femoral veins", "Femoral vein"),
+    ("Superficial epigastric vein", "Great saphenous vein"),
+    ("Middle colic vein", "Superior mesenteric vein"),
+    ("Right gastro-omental vein", "Superior mesenteric vein"),
+    ("Intestinal lymphatic trunk", "Cisterna chyli"),
+    ("Lymphatic vessels of lung", "Bronchomediastinal lymphatic trunk"),
+    ("Lymphatic vessels of stomach, liver and spleen", "Intestinal lymphatic trunk"),
+];
+
+/// A point on each of two lines, and the gap between them
+type Link = ((usize, usize), (usize, usize), f32);
+
+/// Draw the loose end of a link onto the vessel that it meets
+fn pull(lines: &mut [Line], links: &mut [Link], l: usize) {
+    let ((a, e), (b, at), gap) = links[l];
+    if gap >= 0.010 || lines[a].pts[e].p.distance(lines[b].pts[at].p) <= 1e-4 {
+        return;
+    }
+    let mut q = lines[b].pts[at];
+    q.r = q.r.min(lines[a].pts[e].r);
+    if e == 0 {
+        lines[a].pts.insert(0, q);
+        for m in links.iter_mut() {
+            if m.0.0 == a && m.0.1 > 0 {
+                m.0.1 += 1;
+            }
+            if m.1.0 == a {
+                m.1.1 += 1;
+            }
+        }
+    } else {
+        lines[a].pts.push(q);
+        let n = lines[a].pts.len() - 1;
+        for m in links.iter_mut() {
+            if m.0 == (a, e) {
+                m.0.1 = n;
+            }
+        }
+    }
+}
+
 pub fn solve(parts: &mut [Part], rg: &Rig) {
     let mut lines: Vec<Line> = vec![];
     for (i, p) in parts.iter().enumerate() {
-        if !p.lines.is_empty() && p.name != TWIG && ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
+        if flows(p) {
             let g = group(p);
             lines.extend(p.lines.iter().filter(|l| l.len() > 1).map(|l| Line { part: i, group: g, pts: l.clone() }));
         }
     }
     // Links between lines, joining components smallest gap first
-    let mut links: Vec<((usize, usize), (usize, usize), f32)> = vec![];
+    let mut links: Vec<Link> = vec![];
     for g in 0..GROUPS.len() {
         let ids: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].group == g).collect();
         let mut cand = vec![];
@@ -110,7 +203,10 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
                             (m, at) = (d, k);
                         }
                     }
-                    cand.push((m.max(0.0), a, e, b, at));
+                    // Lymph vessels begin blind and are drawn toward the neck
+                    if g != LYMPH || e > 0 || m < TOUCH {
+                        cand.push((m.max(0.0), a, e, b, at));
+                    }
                 }
             }
         }
@@ -136,51 +232,119 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
         println!("  {:16} lines {:4} trees {} wide joins {}: {}", GROUPS[g], ids.len(), c.len(), wide.len(), wide.join("; "));
     }
     // Pull loose ends onto the vessel they spring from
-    let mut shift = vec![0usize; lines.len()];
     for l in 0..links.len() {
-        let ((a, e), (b, at), gap) = links[l];
-        if gap < 0.010 && lines[a].pts[e].p.distance(lines[b].pts[at].p) > 1e-4 {
-            let mut q = lines[b].pts[at];
-            q.r = q.r.min(lines[a].pts[e].r);
-            if e == 0 {
-                lines[a].pts.insert(0, q);
-                shift[a] += 1;
-                for m in links.iter_mut() {
-                    if m.0.0 == a && m.0.1 > 0 {
-                        m.0.1 += 1;
-                    }
-                    if m.1.0 == a {
-                        m.1.1 += 1;
-                    }
-                }
+        pull(&mut lines, &mut links, l);
+    }
+    let bones = Bvh::new(parts.iter().filter(|p| p.sys == sys("bone")).flat_map(|p| p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize])))).collect());
+    let through = |a: Vec3, b: Vec3| bones.occluded(a.into(), (b - a).normalize_or_zero().into(), a.distance(b));
+    // That makes trees, but vessels also run together at their far ends: the cephalic vein comes from the
+    // back of the hand and ends in the axillary vein. Join what is still loose, or the way to the heart
+    // would lead down one vein and back up another.
+    for a in 0..lines.len() {
+        if NERVES.contains(&lines[a].group) {
+            continue;
+        }
+        for first in [true, false] {
+            let e = if first { 0 } else { lines[a].pts.len() - 1 };
+            let Pt { p, r, .. } = lines[a].pts[e];
+            let here = |x: &(usize, usize)| x.0 == a && lines[a].pts[x.1].p.distance(p) < 0.003;
+            let met: Vec<(usize, usize)> = links.iter().filter_map(|(x, y, _)| if here(x) { Some(*y) } else if here(y) { Some(*x) } else { None }).collect();
+            let mut near: Vec<Link> = (0..lines.len())
+                .filter(|&b| b != a && lines[b].group == lines[a].group && met.iter().all(|m| m.0 != b))
+                .map(|b| {
+                    let gap = |k: usize| (lines[b].pts[k].p.distance(p) - lines[b].pts[k].r * 0.9).max(0.0);
+                    let k = (0..lines[b].pts.len()).min_by(|&x, &y| gap(x).total_cmp(&gap(y))).unwrap();
+                    ((a, e), (b, k), gap(k))
+                })
+                .collect();
+            near.sort_by(|x, y| x.2.total_cmp(&y.2));
+            let touching = near.iter().take_while(|n| n.2 < TOUCH).count();
+            links.extend(&near[..touching]);
+            // Where several spring from one place they meet each other first, and what they spring from may
+            // be a little further off
+            let lymph = lines[a].group == LYMPH;
+            let far = lines[a].pts[if first { lines[a].pts.len() - 1 } else { 0 }].r;
+            let source = if lymph { !first && !parts[lines[a].part].name.contains(" duct") } else { r > far * 1.1 };
+            let wide = |&(b, k): &(usize, usize), f: f32| lines[b].pts[k].r > r * f;
+            let comes_from_elsewhere = |&(b, k): &(usize, usize)| {
+                let (l, n) = (&lines[b].pts, lines[b].pts.len() - 1);
+                if lymph { k < n } else { k > 1 && k + 1 < n || l[k].r < l[if k <= 1 { n } else { 0 }].r * 0.95 }
+            };
+            let feeds = |m: &(usize, usize)| wide(m, 0.6) && comes_from_elsewhere(m) || !lymph && wide(m, 1.1);
+            let fed = met.iter().chain(near[..touching].iter().map(|n| &n.1)).any(feeds);
+            let next = if source && !fed {
+                let far_enough = |m: &(usize, usize)| if lymph { comes_from_elsewhere(m) } else { wide(m, 1.1) };
+                near[touching..].iter().find(|n| far_enough(&n.1) && !through(p, lines[n.1.0].pts[n.1.1].p)).filter(|n| n.2 < 0.010)
+            } else if !lymph && met.is_empty() && touching == 0 {
+                near.first().filter(|n| n.2 < 0.004)
             } else {
-                lines[a].pts.push(q);
-                let n = lines[a].pts.len() - 1;
-                for m in links.iter_mut() {
-                    if m.0.0 == a && m.0.1 == e {
-                        m.0.1 = n;
-                    }
+                None
+            };
+            if let Some(&l) = next {
+                links.push(l);
+                // Across a wider gap only the way leads on; nothing is drawn there
+                if l.2 < 0.004 {
+                    let l = links.len() - 1;
+                    pull(&mut lines, &mut links, l);
                 }
             }
         }
+    }
+    let name = |i: usize| parts[lines[i].part].name.as_str();
+    for (of, into) in SPRINGS {
+        let mut near: Vec<Link> = vec![];
+        for a in (0..lines.len()).filter(|&a| name(a) == of) {
+            let mut best = ((a, 0), (0, 0), f32::MAX);
+            for b in (0..lines.len()).filter(|&b| name(b) == into) {
+                for (i, p) in lines[a].pts.iter().enumerate() {
+                    for (j, q) in lines[b].pts.iter().enumerate() {
+                        let gap = (p.p.distance(q.p) - q.r).max(0.0);
+                        if gap < best.2 {
+                            best = ((a, i), (b, j), gap);
+                        }
+                    }
+                }
+            }
+            near.push(best);
+        }
+        // All that touch it, or else the closest
+        near.sort_by(|x, y| x.2.total_cmp(&y.2));
+        near.retain(|n| n.2 < 0.05);
+        near.truncate(near.iter().take_while(|n| n.2 < 0.002).count().max(1));
+        if near.is_empty() {
+            println!("    {of} and {into} are far apart");
+        }
+        links.extend(near);
     }
     let mut base = vec![0usize];
     for l in &lines {
         base.push(base.last().unwrap() + l.pts.len());
     }
     let n = *base.last().unwrap();
-    let mut adj: Vec<Vec<(u32, f32)>> = vec![vec![]; n];
-    let mut edge = |a: usize, b: usize, w: f32| {
-        adj[a].push((b as u32, w));
-        adj[b].push((a as u32, w));
-    };
+    // Length of each step and what it costs. A signal takes the shortest way; blood and lymph the one of least
+    // resistance, which falls with the fourth power of the radius. So a vessel fills from its wide end even
+    // where its narrow one meets a neighbour.
+    let mut adj: Vec<Vec<(u32, f32, f64)>> = vec![vec![]; n];
+    let cost = |w: f32, r: Option<f32>| w as f64 / r.map_or(1.0, |r| (r as f64 * 1e3).powi(4));
     for (i, l) in lines.iter().enumerate() {
+        let wide = !NERVES.contains(&l.group);
+        // These even out the pressure between their neighbours and carry little
+        let spare = if parts[l.part].name.contains("communicating artery") { 0.1 } else { 1.0 };
         for k in 1..l.pts.len() {
-            edge(base[i] + k - 1, base[i] + k, l.pts[k].p.distance(l.pts[k - 1].p));
+            let (a, b, w) = (base[i] + k - 1, base[i] + k, l.pts[k].p.distance(l.pts[k - 1].p));
+            let c = cost(w, wide.then_some((l.pts[k].r + l.pts[k - 1].r) * 0.5 * spare));
+            adj[a].push((b as u32, w, c));
+            adj[b].push((a as u32, w, c));
         }
     }
     for &((a, e), (b, at), _) in &links {
-        edge(base[a] + e, base[b] + at, lines[a].pts[e].p.distance(lines[b].pts[at].p) + 1e-5);
+        let (p, q) = (&lines[a].pts[e], &lines[b].pts[at]);
+        let w = p.p.distance(q.p) + 1e-5;
+        let c = cost(w, (!NERVES.contains(&lines[a].group)).then_some(p.r.min(q.r)));
+        // The wrong way into a vessel is open only if there is no other
+        let wrong = |from: usize, to: usize| if name(from) != name(to) && SPRINGS.iter().any(|s| s.0 == name(to)) && !SPRINGS.contains(&(name(to), name(from))) { 1e9 } else { 0.0 };
+        adj[base[a] + e].push(((base[b] + at) as u32, w, c + wrong(a, b)));
+        adj[base[b] + at].push(((base[a] + e) as u32, w, c + wrong(b, a)));
     }
 
     // Sources
@@ -212,6 +376,9 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     near(&["Superior vena cava", "Inferior vena cava (thoracic part)", "Coronary sinus"], ra, 0.0);
     near(&["Right superior pulmonary vein", "Right inferior pulmonary vein", "Left superior pulmonary vein", "Left inferior pulmonary vein"], la, 0.0);
     near(&["Hepatic portal vein"], liver, 0.16);
+    // Lymph ends where the veins of head and arm meet, so its distance is the way it still has to go
+    near(&["Thoracic duct"], Vec3::new(0.031, 1.416, 0.017), 0.0);
+    near(&["Right lymphatic duct"], Vec3::new(-0.031, 1.415, 0.017), 0.0);
     let top = parts.iter().filter(|p| p.name == "White matter of spinal cord").flat_map(|p| &p.pos).map(|p| p.y).fold(0.0, f32::max);
     let cns = Bvh::new(
         parts
@@ -228,41 +395,79 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
             }
         }
     }
-    // One entry per disconnected remainder: the end closest to what is already supplied
+    let line_of = |g: usize| base.partition_point(|&b| b <= g) - 1;
     let mut tau = vec![f32::MAX; n];
     let mut up = vec![-1i32; n];
-    let run = |seed: &[(usize, f32)], tau: &mut Vec<f32>, up: &mut Vec<i32>| {
+    let mut spent = vec![f64::MAX; n];
+    // `doors`: the one point where each line may be entered, and from where
+    let run = |seed: &[(usize, f32, f64)], doors: &[Option<(usize, usize)>], tau: &mut Vec<f32>, up: &mut Vec<i32>, spent: &mut Vec<f64>| {
         let mut h: BinaryHeap<(Reverse<u64>, usize)> = BinaryHeap::new();
-        for &(i, t) in seed {
-            if t < tau[i] {
-                tau[i] = t;
-                h.push((Reverse((t * 1e7) as u64), i));
+        for &(i, t, c) in seed {
+            if c < spent[i] {
+                (tau[i], up[i], spent[i]) = (t, -1, c);
             }
+            h.push((Reverse(spent[i].to_bits()), i));
         }
         while let Some((Reverse(d), i)) = h.pop() {
-            if d > (tau[i] * 1e7) as u64 {
+            if d > spent[i].to_bits() {
                 continue;
             }
-            for &(j, w) in &adj[i] {
+            for &(j, w, cost) in &adj[i] {
                 let j = j as usize;
-                if tau[i] + w < tau[j] - 1e-6 {
-                    tau[j] = tau[i] + w;
-                    up[j] = i as i32;
-                    h.push((Reverse((tau[j] * 1e7) as u64), j));
+                let to = line_of(j);
+                if spent[i] + cost < spent[j] && (to == line_of(i) || doors.get(to).is_none_or(|d| d.is_none_or(|d| d == (j, i)))) {
+                    (tau[j], up[j], spent[j]) = (tau[i] + w, i as i32, spent[i] + cost);
+                    h.push((Reverse(spent[j].to_bits()), j));
                 }
             }
         }
     };
-    run(&seed, &mut tau, &mut up);
+    let seed: Vec<(usize, f32, f64)> = seed.into_iter().map(|(i, t)| (i, t, t as f64)).collect();
+    run(&seed, &[], &mut tau, &mut up, &mut spent);
+    // A vessel that is reached from both ends would be split in the middle. It belongs to the side that
+    // feeds, or drains, its widest point.
+    let doors: Vec<Option<(usize, usize)>> = (0..lines.len())
+        .map(|i| {
+            let mut k = (base[i]..base[i + 1]).max_by(|&a, &b| lines[i].pts[a - base[i]].r.total_cmp(&lines[i].pts[b - base[i]].r).then(spent[b].total_cmp(&spent[a]))).unwrap();
+            while up[k] >= 0 && line_of(up[k] as usize) == i {
+                k = up[k] as usize;
+            }
+            (!NERVES.contains(&lines[i].group) && up[k] >= 0).then(|| (k, up[k] as usize))
+        })
+        .collect();
+    (tau, up, spent) = (vec![f32::MAX; n], vec![-1; n], vec![f64::MAX; n]);
+    run(&seed, &doors, &mut tau, &mut up, &mut spent);
+    // Should vessels wait for each other, let those in by any way
+    let known: Vec<(usize, f32, f64)> = (0..n).filter(|&i| tau[i] < f32::MAX).map(|i| (i, tau[i], spent[i])).collect();
+    let shut: Vec<Option<(usize, usize)>> = (0..lines.len()).map(|i| (tau[base[i]] < f32::MAX).then_some((n, n))).collect();
+    run(&known, &shut, &mut tau, &mut up, &mut spent);
     let mut orphans = vec![];
     for i in 0..lines.len() {
-        if tau[base[i]] == f32::MAX {
-            orphans.push(parts[lines[i].part].name.clone());
-            // Start from the thicker end
-            let l = &lines[i].pts;
-            let k = if l[0].r >= l[l.len() - 1].r { 0 } else { l.len() - 1 };
-            run(&[(base[i] + k, 0.2)], &mut tau, &mut up);
+        if tau[base[i]] < f32::MAX {
+            continue;
         }
+        let (part, l) = (&parts[lines[i].part], &lines[i].pts);
+        // A vessel of the right side alone may come from one that is stored for the left and mirrored
+        let door = [0, l.len() - 1]
+            .into_iter()
+            .flat_map(|e| (0..n).filter(|&k| tau[k] < f32::MAX).map(move |k| (e, k)))
+            .filter(|&(_, k)| part.side == "r" && lines[line_of(k)].group == lines[i].group && parts[lines[line_of(k)].part].mirrored)
+            .map(|(e, k)| {
+                let q = &lines[line_of(k)].pts[k - base[line_of(k)]];
+                ((q.p * Vec3::new(-1.0, 1.0, 1.0)).distance(l[e].p) - q.r * 0.9, e, k)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((gap, e, k)) = door.filter(|d| d.0 < 0.010) {
+            println!("    {} on the right springs from {} ({:.1} mm)", part.name, parts[lines[line_of(k)].part].name, gap.max(0.0) * 1e3);
+            let t = tau[k] + gap.max(0.0);
+            run(&[(base[i] + e, t, t as f64)], &[], &mut tau, &mut up, &mut spent);
+            up[base[i] + e] = k as i32;
+            continue;
+        }
+        orphans.push(part.name.clone());
+        // Start from the thicker end
+        let k = if l[0].r >= l[l.len() - 1].r { 0 } else { l.len() - 1 };
+        run(&[(base[i] + k, 0.2, 0.2)], &[], &mut tau, &mut up, &mut spent);
     }
     orphans.sort();
     orphans.dedup();
@@ -272,7 +477,6 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     let mut order: Vec<usize> = (0..lines.len()).collect();
     let entry = |i: usize| (base[i]..base[i + 1]).min_by(|&a, &b| tau[a].total_cmp(&tau[b])).unwrap();
     order.sort_by(|&a, &b| tau[entry(a)].total_cmp(&tau[entry(b)]));
-    let line_of = |g: usize| base.partition_point(|&b| b <= g) - 1;
     for i in order {
         let e = entry(i);
         if up[e] >= 0 {
@@ -295,7 +499,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     }
     // Renumber to the concatenated order the writer uses
     for p in parts.iter_mut() {
-        if p.name != TWIG && ["artery", "vein", "nerve"].iter().any(|s| sys(s) == p.sys) {
+        if flows(p) {
             p.lines.clear();
         }
     }
@@ -502,7 +706,7 @@ pub fn motor_pathway(parts: &mut Vec<Part>, rg: &Rig) {
 }
 
 /// Catmull-Rom through the points, resampled at roughly equal steps.
-fn smooth_path(v: &[Vec3], step: f32) -> Vec<Vec3> {
+pub fn smooth_path(v: &[Vec3], step: f32) -> Vec<Vec3> {
     let g = |i: isize| v[i.clamp(0, v.len() as isize - 1) as usize];
     let mut o = vec![v[0]];
     for i in 0..v.len() as isize - 1 {

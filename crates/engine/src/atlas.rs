@@ -28,6 +28,13 @@ pub struct SysDesc {
 pub struct LevelDesc {
     pub verts: usize,
     pub indices: usize,
+    /// what the native tools need to unpack it, see `pack.rs`
+    #[cfg(feature = "native")]
+    pub file: String,
+    #[cfg(feature = "native")]
+    pub sizes: Vec<usize>,
+    #[cfg(feature = "native")]
+    pub old: usize,
 }
 
 /// A ball, or a ball drawn out along the three axes, that a muscle slides over
@@ -57,9 +64,9 @@ pub struct PartDesc {
     pub d: String,
     #[serde(default)]
     pub x: Option<usize>,
-    /// index ranges, fine to coarse
+    /// how many indices its triangles take in each level, fine to coarse. The parts of a system follow each other.
     #[serde(default)]
-    pub r: Option<[[u32; 2]; 3]>,
+    pub r: Option<[u32; 3]>,
     #[serde(default)]
     pub f: Option<i32>,
     /// belly centreline stations: x, y, z, joints, weights
@@ -132,8 +139,13 @@ pub struct DofDesc {
 
 #[derive(Deserialize)]
 pub struct LinesDesc {
+    #[cfg(feature = "native")]
+    pub file: String,
+    #[cfg(feature = "native")]
+    pub sizes: Vec<usize>,
     pub points: usize,
-    pub list: Vec<[usize; 3]>,
+    /// part and number of points of each line, one after another
+    pub list: Vec<[usize; 2]>,
     #[serde(rename = "tauMax")]
     pub tau_max: f32,
     #[serde(rename = "rMax")]
@@ -151,6 +163,7 @@ pub struct Part {
     /// part whose geometry is drawn (itself unless mirrored)
     pub src: usize,
     pub mirror: Option<usize>,
+    /// start and length in the indices of each level, fine to coarse
     pub ranges: Option<[[u32; 2]; 3]>,
     /// -1 not a vessel or nerve; otherwise the flow group
     pub flow: i32,
@@ -171,17 +184,23 @@ impl Atlas {
         keys.push("tubes".into());
         let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1 };
         let mut parts = vec![blank; man.count];
+        let mut end = vec![[0u32; 3]; keys.len()];
         for (i, p) in man.parts.iter().enumerate() {
             let half = Vec3::from(p.h);
+            let sys = if p.r.is_some() { keys.iter().position(|k| *k == p.s).unwrap_or(tube) } else { tube };
+            let mut place = |l: usize, n: u32| {
+                end[sys][l] += n;
+                [end[sys][l] - n, n]
+            };
             parts[i] = Part {
-                sys: if p.r.is_some() { keys.iter().position(|k| *k == p.s).unwrap_or(tube) } else { tube },
+                sys,
                 mat: p.m,
                 centre: p.c.into(),
                 radius: half.length(),
                 half,
                 src: i,
                 mirror: p.x,
-                ranges: p.r,
+                ranges: p.r.map(|r| [place(0, r[0]), place(1, r[1]), place(2, r[2])]),
                 flow: p.f.unwrap_or(-1),
             };
             if let Some(m) = p.x {

@@ -19,6 +19,10 @@ pub struct Line {
     pub len: usize,
     /// widest radius, which sets how finely the wall is divided
     girth: f32,
+    sides: usize,
+    /// where its wall begins among all vertices and indices
+    pub v0: usize,
+    pub i0: usize,
 }
 
 #[derive(Default)]
@@ -27,14 +31,35 @@ pub struct Lines {
     pub lines: Vec<Line>,
 }
 
+/// The walls of a run of lines, ready to be copied to the graphics chip
+#[derive(Default)]
 pub struct Mesh {
     pub a: Vec<[u16; 4]>,
     pub b: Vec<[u8; 8]>,
     pub c: Vec<[u16; 4]>,
     pub d: Vec<[u8; 4]>,
     pub idx: Vec<u32>,
-    /// index range per part
-    pub ranges: Vec<(usize, [u32; 2])>,
+}
+
+/// The box that positions are measured in, and the longest way from the heart
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub lo: Vec3,
+    pub ext: Vec3,
+    pub tau_max: f32,
+}
+
+/// One ring of a wall
+struct Ring {
+    at: Vec3,
+    r: f32,
+    /// directions along the tube and across it
+    t: Vec3,
+    u: Vec3,
+    /// how far the ends round off
+    cap: f32,
+    live: f32,
+    tau: f32,
 }
 
 impl Lines {
@@ -56,80 +81,91 @@ impl Lines {
                 }
             })
             .collect();
-        let lines = d.list.iter().map(|l| Line { part: l[0], first: l[1], len: l[2], girth: nodes[l[1]..l[1] + l[2]].iter().map(|q| q.r).fold(0.0, f32::max) }).collect();
+        let (mut first, mut v0, mut i0) = (0, 0, 0);
+        let lines = d
+            .list
+            .iter()
+            .map(|&[part, len]| {
+                let girth = nodes[first..first + len].iter().map(|q| q.r).fold(0.0, f32::max);
+                let sides = if girth > 0.004 { 14 } else if girth > 0.0016 { 9 } else if girth > 0.0007 { 7 } else { 5 };
+                let l = Line { part, first, len, girth, sides, v0, i0 };
+                first += len;
+                // A ring at each node and one more to round off each end
+                v0 += (len + 2) * (sides + 1);
+                i0 += (len + 1) * sides * 6;
+                l
+            })
+            .collect();
         Lines { nodes, lines }
     }
 
-    /// `only_active` collapses every line that carries no signal, so just the route remains
-    pub fn mesh(&self, lo: Vec3, ext: Vec3, tau_max: f32, active: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, only_active: bool) -> Mesh {
-        let mut m = Mesh { a: vec![], b: vec![], c: vec![], d: vec![], idx: vec![], ranges: vec![] };
-        for l in &self.lines {
-            let start = m.idx.len() as u32;
-            let p = &self.nodes[l.first..l.first + l.len];
-            let rmax = l.girth;
-            let sides = if rmax > 0.004 { 14 } else if rmax > 0.0016 { 9 } else if rmax > 0.0007 { 7 } else { 5 };
-            let dir = |i: usize| {
-                let a = if i > 0 { (p[i].p - p[i - 1].p).normalize_or_zero() } else { Vec3::ZERO };
-                let b = if i + 1 < p.len() { (p[i + 1].p - p[i].p).normalize_or_zero() } else { Vec3::ZERO };
-                (a + b).normalize_or(if a == Vec3::ZERO { b } else { a }).normalize_or(Vec3::Y)
-            };
-            let mut t = dir(0);
-            let mut u = t.any_orthonormal_vector();
-            let ring = |m: &mut Mesh, at: Vec3, r: f32, t: Vec3, u: Vec3, q: &Node, flat: Vec3, live: f32, tau: f32| {
-                let v = t.cross(u);
-                for s in 0..=sides {
-                    let a = s as f32 / sides as f32 * std::f32::consts::TAU;
-                    let n = u * a.cos() + v * a.sin();
-                    let r = if only_active && live == 0.0 { 0.0 } else { r };
-                    let x = ((at + n * r - lo) / ext * 65535.0).round().clamp(Vec3::ZERO, Vec3::splat(65535.0));
-                    m.a.push([x.x as u16, x.y as u16, x.z as u16, l.part as u16]);
-                    let w = q.w.map(|w| (w * 255.0).round() as u8);
-                    m.b.push([q.j[0], q.j[1], q.j[2], q.j[3], w[0], w[1], w[2], w[3]]);
-                    let o = oct((n + flat).normalize());
-                    let turns = (rmax * std::f32::consts::TAU / 0.004).ceil().max(1.0);
-                    m.c.push([o[0] as u16, o[1] as u16, (s as f32 / sides as f32 * turns * 1024.0) as u16, (tau / tau_max * 65535.0) as u16]);
-                    m.d.push([(live * 255.0) as u8, 235, 0, 60]);
-                }
-            };
-            let n0 = m.a.len() as u32;
-            let mut rings = 0u32;
-            for i in 0..p.len() {
-                let nt = dir(i);
-                // Parallel transport keeps the ring from twisting
-                let ax = t.cross(nt);
-                if ax.length_squared() > 1e-10 {
-                    let q = glam::Quat::from_rotation_arc(t, nt);
-                    u = (q * u).normalize();
-                }
-                t = nt;
-                u = (u - t * u.dot(t)).normalize();
-                // Mitre the ring where the path bends so the wall keeps its girth
-                let (live, tq) = (active(l.first + i), tau(l.first + i));
-                if i == 0 {
-                    ring(&mut m, p[0].p - t * p[0].r * 0.5, p[0].r * 0.15, t, u, &p[0], -t * 3.0, live, tq);
-                    rings += 1;
-                }
-                ring(&mut m, p[i].p, p[i].r, t, u, &p[i], Vec3::ZERO, live, tq);
-                rings += 1;
-                if i + 1 == p.len() {
-                    ring(&mut m, p[i].p + t * p[i].r * 0.5, p[i].r * 0.15, t, u, &p[i], t * 3.0, live, tq);
-                    rings += 1;
-                }
+    /// Vertices and indices of all walls
+    pub fn size(&self) -> (usize, usize) {
+        self.lines.last().map_or((0, 0), |l| (l.v0 + (l.len + 2) * (l.sides + 1), l.i0 + (l.len + 1) * l.sides * 6))
+    }
+
+    /// Add the wall of one line. `only_active` collapses it where it carries no signal, so just the route remains.
+    #[inline(never)]
+    pub fn wall(&self, i: usize, f: &Frame, active: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, only_active: bool, m: &mut Mesh) {
+        let l = &self.lines[i];
+        let p = &self.nodes[l.first..l.first + l.len];
+        let k = l.sides + 1;
+        let turns = (l.girth * std::f32::consts::TAU / 0.004).ceil().max(1.0);
+        // The seam is there twice, once for each end of the texture
+        let mut circle = [(0f32, 0f32, 0u16); 15];
+        for (s, c) in circle[..k].iter_mut().enumerate() {
+            let x = s as f32 / l.sides as f32;
+            let (sin, cos) = (x * std::f32::consts::TAU).sin_cos();
+            *c = (cos, sin, (x * turns * 1024.0) as u16);
+        }
+        let circle = &circle[..k];
+        let scale = Vec3::splat(65535.0) / f.ext;
+        let mut ring = |q: &Node, o: Ring| {
+            let v = o.t.cross(o.u);
+            let r = if only_active && o.live == 0.0 { 0.0 } else { o.r };
+            let at = (o.at - f.lo) * scale + 0.5;
+            let w = q.w.map(|w| (w * 255.0 + 0.5) as u8);
+            let far = (o.tau / f.tau_max * 65535.0) as u16;
+            for &(cos, sin, turn) in circle {
+                let n = o.u * cos + v * sin;
+                let x = at + n * r * scale;
+                let n = oct(if o.cap == 0.0 { n } else { n + o.t * o.cap });
+                m.a.push([x.x as u16, x.y as u16, x.z as u16, l.part as u16]);
+                m.b.push([q.j[0], q.j[1], q.j[2], q.j[3], w[0], w[1], w[2], w[3]]);
+                m.c.push([n[0] as u16, n[1] as u16, turn, far]);
+                m.d.push([(o.live * 255.0) as u8, 235, 0, 60]);
             }
-            let k = sides as u32 + 1;
-            for r in 0..rings - 1 {
-                for s in 0..sides as u32 {
-                    let a = n0 + r * k + s;
-                    m.idx.extend([a, a + 1, a + k, a + 1, a + k + 1, a + k]);
-                }
+        };
+        let dir = |i: usize| {
+            let a = if i > 0 { (p[i].p - p[i - 1].p).normalize_or_zero() } else { Vec3::ZERO };
+            let b = if i + 1 < p.len() { (p[i + 1].p - p[i].p).normalize_or_zero() } else { Vec3::ZERO };
+            (a + b).normalize_or(if a == Vec3::ZERO { b } else { a }).normalize_or(Vec3::Y)
+        };
+        let mut t = dir(0);
+        let mut u = t.any_orthonormal_vector();
+        for (i, q) in p.iter().enumerate() {
+            let nt = dir(i);
+            // Parallel transport keeps the ring from twisting
+            if t.cross(nt).length_squared() > 1e-10 {
+                u = (glam::Quat::from_rotation_arc(t, nt) * u).normalize();
             }
-            let end = m.idx.len() as u32;
-            match m.ranges.last_mut() {
-                Some(x) if x.0 == l.part => x.1[1] += end - start,
-                _ => m.ranges.push((l.part, [start, end - start])),
+            t = nt;
+            u = (u - t * u.dot(t)).normalize();
+            let (live, tau) = (active(l.first + i), tau(l.first + i));
+            if i == 0 {
+                ring(q, Ring { at: q.p - t * q.r * 0.5, r: q.r * 0.15, t, u, cap: -3.0, live, tau });
+            }
+            ring(q, Ring { at: q.p, r: q.r, t, u, cap: 0.0, live, tau });
+            if i + 1 == p.len() {
+                ring(q, Ring { at: q.p + t * q.r * 0.5, r: q.r * 0.15, t, u, cap: 3.0, live, tau });
             }
         }
-        m
+        for r in 0..l.len + 1 {
+            for s in 0..l.sides {
+                let (a, k) = ((l.v0 + r * k + s) as u32, k as u32);
+                m.idx.extend([a, a + 1, a + k, a + 1, a + k + 1, a + k]);
+            }
+        }
     }
 }
 

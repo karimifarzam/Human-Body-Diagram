@@ -5,6 +5,7 @@ mod bvh;
 mod classify;
 mod fascia;
 mod flow;
+mod lymph;
 mod geom;
 mod rig;
 
@@ -140,7 +141,7 @@ pub struct Run {
     /// which strip of a sheet this is, and the parts that make it up
     sheet: Option<(usize, [usize; 3])>,
 }
-const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0013];
+const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0016];
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -361,8 +362,10 @@ fn main() {
     }
     lap("fibre fields");
     parts.par_iter_mut().for_each(|p| p.lines.iter_mut().for_each(|l| *l = flow::thin(l, 0.00014)));
-    fascia::build(&mut parts, &rg, &jb);
+    let sheet = fascia::build(&mut parts, &rg, &jb);
     lap("fascia");
+    lymph::build(&mut parts, &sheet);
+    lap("lymph vessels");
     let gone: Vec<bool> = parts.iter().map(|p| p.sys == sys("deep") && fascia::REPLACED.contains(&p.name.as_str())).collect();
     let mut k = gone.iter();
     parts.retain(|_| !k.next().unwrap());
@@ -750,8 +753,8 @@ fn muscle_field(p: &Part, patches: &[(String, bool, String, Bvh)], rg: &rig::Rig
         let k = comp[t[0] as usize] as usize;
         low[k] = c.iter().map(|q| q.x).fold(low[k], f32::min);
     }
-    let mut ids: HashMap<(u32, i32), u32> = HashMap::new();
-    let (mut uv, mut src) = (vec![], vec![]);
+    let mut ids: Vec<Vec<u32>> = vec![vec![]; nv];
+    let (mut uv, mut src): (Vec<Vec2>, Vec<u32>) = (vec![], vec![]);
     let tri = p
         .tri
         .iter()
@@ -760,9 +763,11 @@ fn muscle_field(p: &Part, patches: &[(String, bool, String, Bvh)], rg: &rig::Rig
             let base = low[comp[t[0] as usize] as usize].floor();
             std::array::from_fn(|k| {
                 let u = Vec2::new(c[k].x - base, c[k].y);
-                *ids.entry((t[k], (u.x * 8.0).round() as i32)).or_insert_with(|| {
+                let here = &mut ids[t[k] as usize];
+                here.iter().copied().find(|&i| (uv[i as usize].x - u.x).abs() < 0.11).unwrap_or_else(|| {
                     uv.push(u);
                     src.push(t[k]);
+                    here.push(uv.len() as u32 - 1);
                     uv.len() as u32 - 1
                 })
             })
@@ -840,7 +845,9 @@ fn weights(p: &mut Part, t: &[f32], rg: &rig::Rig, jb: &[Bvh]) {
     if !p.lines.is_empty() {
         let head = matches!(k, "nerve" | "artery" | "vein") && p.lines.iter().flatten().all(|q| q.p.y > 1.62);
         for l in &mut p.lines {
-            let mut w: Vec<Vec<(usize, f32)>> = l.iter().map(|q| if head { vec![(rg.idx["skull"], 1.0)] } else { idw(&auto(q.p, &p.side, rg, jb), 3.0) }).collect();
+            // Lymph vessels under the skin come with the movement of the fascia they lie on
+            let given = |k: &Skin| k.j.iter().zip(k.w).filter(|x| x.1 > 0.0).map(|(&j, w)| (j as usize, w)).collect::<Vec<_>>();
+            let mut w: Vec<Vec<(usize, f32)>> = l.iter().map(|q| if head { vec![(rg.idx["skull"], 1.0)] } else if q.skin.w[0] > 0.0 { given(&q.skin) } else { idw(&auto(q.p, &p.side, rg, jb), 3.0) }).collect();
             for _ in 0..3 {
                 let old = w.clone();
                 for i in 0..w.len() {
@@ -1399,29 +1406,53 @@ fn tails(parts: &mut [Part]) {
     }
 }
 
+/// Let the corners that share a place, as they do along the seams of a texture, become one
+fn seamless(p: &Part, idx: &[u32]) -> Vec<u32> {
+    let mut at: HashMap<[u32; 3], Vec<u32>> = HashMap::new();
+    let one: Vec<u32> = idx
+        .iter()
+        .map(|&v| {
+            let here = at.entry(p.pos[v as usize].to_array().map(f32::to_bits)).or_default();
+            // Not across a sharp edge
+            here.iter().copied().find(|&o| p.nrm[o as usize].dot(p.nrm[v as usize]) > 0.8).unwrap_or_else(|| {
+                here.push(v);
+                v
+            })
+        })
+        .collect();
+    one.chunks_exact(3).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).flatten().copied().collect()
+}
+
 fn lods(p: &mut Part) {
-    let idx: Vec<u32> = p.tri.iter().flatten().copied().collect();
-    let pos: Vec<[f32; 3]> = p.pos.iter().map(|v| v.to_array()).collect();
-    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
-    let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
     let uv = !p.uv.is_empty();
-    let mut attr = vec![];
-    for i in 0..p.pos.len() {
-        attr.extend(p.nrm[i].to_array());
-        attr.push(p.mask[i]);
-        attr.extend(if uv { p.uv[i].to_array() } else { [0.0; 2] });
-    }
-    let lock = vec![false; p.pos.len()];
-    let opt = meshopt::SimplifyOptions::ErrorAbsolute;
-    let mut prev = idx;
+    let mut prev: Vec<u32> = p.tri.iter().flatten().copied().collect();
     for l in 0..3 {
         let e = LOD_ERR[l] * if p.sys == sys("patch") { 0.7 } else { 1.0 };
         let nw = [0.00004, 0.0003, 0.0009][l];
-        let w = [nw, nw, nw, nw * 1.2, nw * 0.12, nw * 0.12];
-        let out = meshopt::simplify_with_attributes_and_locks(&prev, &va, &attr, &w, 24, &lock, 0, e, opt, None);
-        let out = if out.len() < 36 { prev.clone() } else { out };
-        p.lod[l] = meshopt::optimize_vertex_cache(&out, p.pos.len());
-        prev = out;
+        // From afar the texture is a blur, so nothing needs to be kept for it
+        let far = l == 2;
+        let uw = if far { 0.0 } else { nw * 0.12 };
+        let from = if far { seamless(p, &prev) } else { prev.clone() };
+        // Only corners in use: a spare one in the same place would pass for a seam
+        let mut own = from.clone();
+        own.sort_unstable();
+        own.dedup();
+        let idx: Vec<u32> = from.iter().map(|v| own.binary_search(v).unwrap() as u32).collect();
+        let pos: Vec<[f32; 3]> = own.iter().map(|&v| p.pos[v as usize].to_array()).collect();
+        let attr: Vec<f32> = own
+            .iter()
+            .flat_map(|&v| {
+                let (n, t) = (p.nrm[v as usize], if uv { p.uv[v as usize] } else { Vec2::ZERO });
+                [n.x, n.y, n.z, p.mask[v as usize], t.x, t.y]
+            })
+            .collect();
+        let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
+        let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
+        let out = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &vec![false; own.len()], 48, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
+        if out.len() >= 24 {
+            prev = out.iter().map(|&v| own[v as usize]).collect();
+        }
+        p.lod[l] = meshopt::optimize_vertex_cache(&prev, p.pos.len());
     }
 }
 
@@ -1556,13 +1587,37 @@ fn layering(parts: &mut [Part], bones: &Bvh) {
     }
 }
 
-fn oct(n: Vec3) -> [i16; 2] {
+/// A direction folded onto a square, -1..1
+fn oct(n: Vec3) -> [f32; 2] {
     let s = n.x.abs() + n.y.abs() + n.z.abs();
     let mut p = Vec2::new(n.x, n.y) / s;
     if n.z < 0.0 {
         p = Vec2::new((1.0 - p.y.abs()) * if p.x >= 0.0 { 1.0 } else { -1.0 }, (1.0 - p.x.abs()) * if p.y >= 0.0 { 1.0 } else { -1.0 });
     }
-    [(p.x * 32767.0).round() as i16, (p.y * 32767.0).round() as i16]
+    p.to_array()
+}
+
+/// A stream with one entry per vertex, in the denser of the mesh library's two formats
+fn squeeze<T>(v: &[T]) -> Vec<u8> {
+    let n = std::mem::size_of::<T>();
+    unsafe {
+        let mut out = vec![0; meshopt::ffi::meshopt_encodeVertexBufferBound(v.len(), n)];
+        let len = meshopt::ffi::meshopt_encodeVertexBufferLevel(out.as_mut_ptr(), out.len(), v.as_ptr().cast(), v.len(), n, 3, 1);
+        assert!(len > 0);
+        out.truncate(len);
+        out
+    }
+}
+
+/// A list of vertices
+fn sequence(v: &[u32]) -> Vec<u8> {
+    unsafe {
+        let mut out = vec![0; meshopt::ffi::meshopt_encodeIndexSequenceBound(v.len(), v.iter().max().map_or(1, |m| *m as usize + 1))];
+        let len = meshopt::ffi::meshopt_encodeIndexSequence(out.as_mut_ptr(), out.len(), v.as_ptr(), v.len());
+        assert!(len > 0);
+        out.truncate(len);
+        out
+    }
 }
 
 fn w8(w: [f32; 4]) -> [u8; 4] {
@@ -1614,8 +1669,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
         e.finish().unwrap()
     };
     let mut man_sys = vec![];
-    let mut ranges: Vec<[[usize; 2]; 3]> = vec![[[0; 2]; 3]; nl];
-    let mut vr: Vec<[[usize; 2]; 3]> = vec![[[0; 2]; 3]; nl];
+    let mut corners: Vec<[usize; 3]> = vec![[0; 3]; nl];
     let mut total = [0usize; 3];
     for s in 0..SYS.len() {
         let ids: Vec<usize> = (0..nl).filter(|&i| parts[i].sys == s && !parts[i].tri.is_empty()).collect();
@@ -1651,7 +1705,6 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             for (n, &i) in ids.iter().enumerate() {
                 let p = &parts[i];
                 let (o, cut) = &order[n];
-                vr[i][k] = [base + a.len(), cut[k + 1] - cut[k]];
                 for &v in &o[cut[k]..cut[k + 1]] {
                     let v = v as usize;
                     remap[n][v] = (base + a.len()) as u32;
@@ -1660,34 +1713,47 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
                     let sk = p.skin[v];
                     let w = w8(sk.w);
                     b.push([sk.j[0], sk.j[1], sk.j[2], sk.j[3], w[0], w[1], w[2], w[3]]);
-                    let nn = oct(p.nrm[v]);
+                    // An even number of steps, so that a normal along an axis stays there
+                    let steps = if k == 0 { 1022.0 } else { 4094.0 };
+                    let nn = oct(p.nrm[v]).map(|x| ((x + 1.0) * 0.5 * steps).round() as u16);
                     let uv = if p.uv.is_empty() { [0; 2] } else { p.uv[v].to_array().map(|x| (x * 1024.0).round().clamp(0.0, 65535.0) as u16) };
-                    c.push([nn[0] as u16, nn[1] as u16, uv[0], uv[1]]);
-                    let un = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    c.push([nn[0], nn[1], uv[0], uv[1]]);
+                    let un = |x: f32| (x.clamp(0.0, 1.0) * 63.0).round() as u8;
                     d.push([un(p.ao[v][0]), un(p.ao[v][1]), un(p.mask[v]), un(p.thick[v] / 0.05)]);
                 }
             }
-            let mut ix = vec![];
+            // Corners are numbered in the order of their first use. One bit for each says whether it comes
+            // with this level, where the new ones stand in that very order, or is on a list of older ones.
+            let mut seen: HashMap<u32, u32> = HashMap::new();
+            let (mut ix, mut old, mut new) = (vec![], vec![], vec![]);
             for (n, &i) in ids.iter().enumerate() {
-                let start = ix.len();
-                ix.extend(parts[i].lod[l].iter().map(|&v| remap[n][v as usize]));
-                ranges[i][l] = [start, ix.len() - start];
+                corners[i][l] = parts[i].lod[l].len();
+                for &v in &parts[i].lod[l] {
+                    let v = remap[n][v as usize];
+                    let count = seen.len();
+                    ix.push(*seen.entry(v).or_insert_with(|| {
+                        if count % 8 == 0 {
+                            new.push(0u8);
+                        }
+                        if v as usize >= base {
+                            assert_eq!(v as usize, base + count - old.len());
+                            new[count / 8] |= 1 << (count % 8);
+                        } else {
+                            old.push(v);
+                        }
+                        count as u32
+                    }));
+                }
             }
             let nv = a.len();
             base += nv;
-            let enc = [
-                meshopt::encode_vertex_buffer(&a).unwrap(),
-                meshopt::encode_vertex_buffer(&b).unwrap(),
-                meshopt::encode_vertex_buffer(&c).unwrap(),
-                meshopt::encode_vertex_buffer(&d).unwrap(),
-                meshopt::encode_index_buffer(&ix, base).unwrap(),
-            ];
+            let enc = [squeeze(&a), squeeze(&b), squeeze(&c), squeeze(&d), meshopt::encode_index_buffer(&ix, seen.len()).unwrap(), sequence(&old), new];
             let bytes: Vec<u8> = enc.concat();
             let z = gz(&bytes);
             let file = stamped(&format!("{}.{l}", SYS[s]), &z);
             std::fs::write(format!("{out}/{file}"), &z).unwrap();
             total[l] += z.len();
-            levels.push(json!({"file": file, "bytes": z.len(), "verts": nv, "indices": ix.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>()}));
+            levels.push(json!({"file": file, "bytes": z.len(), "verts": nv, "old": old.len(), "indices": ix.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>()}));
         }
         println!("{:8} parts {:5}  verts {:?}  tris {:?}  kB {:?}", SYS[s], ids.len(), levels.iter().map(|l| l["verts"].as_u64().unwrap()).collect::<Vec<_>>(), levels.iter().map(|l| l["indices"].as_u64().unwrap() / 3).collect::<Vec<_>>(), levels.iter().map(|l| l["bytes"].as_u64().unwrap() / 1000).collect::<Vec<_>>());
         man_sys.push(json!({"key": SYS[s], "levels": levels}));
@@ -1701,7 +1767,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
     let (tmax, rmax) = parts.iter().flat_map(|p| p.lines.iter().flatten()).fold((0f32, 0f32), |m, q| (m.0.max(q.tau), m.1.max(q.r)));
     for (i, p) in parts.iter().enumerate() {
         for l in &p.lines {
-            lines.push(json!([i, a.len(), l.len()]));
+            lines.push(json!([i, l.len()]));
             for q in l {
                 let v = qp(q.p);
                 a.push([v[0], v[1], v[2], (q.r / rmax * 65535.0) as u16]);
@@ -1712,7 +1778,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             }
         }
     }
-    let enc = [meshopt::encode_vertex_buffer(&a).unwrap(), meshopt::encode_vertex_buffer(&b).unwrap(), meshopt::encode_vertex_buffer(&tau).unwrap(), meshopt::encode_vertex_buffer(&up).unwrap()];
+    let enc = [squeeze(&a), squeeze(&b), squeeze(&tau), squeeze(&up)];
     let z = gz(&enc.concat());
     let lines_file = stamped("lines", &z);
     std::fs::write(format!("{out}/{lines_file}"), &z).unwrap();
@@ -1745,12 +1811,11 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
                 o["x"] = json!(mirror_id[i]);
             }
             if !p.tri.is_empty() {
-                o["r"] = json!(ranges[i]);
-                o["vr"] = json!(vr[i]);
+                o["r"] = json!(corners[i]);
                 o["v"] = json!(p.view.map(r3));
             }
             if !p.lines.is_empty() {
-                o["f"] = json!(if ["artery", "vein", "nerve"].contains(&SYS[p.sys]) { flow::group(p) as i32 } else { -1 });
+                o["f"] = json!(if flow::flows(p) || p.name == flow::TWIG { flow::group(p) as i32 } else { -1 });
             }
             if p.cover > 0.0 {
                 o["k"] = json!(r3(p.cover));

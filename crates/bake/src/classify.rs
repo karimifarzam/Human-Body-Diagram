@@ -33,6 +33,10 @@ pub mod mat {
     pub const CLEAR: u8 = 19;
     /// The sheet under the skin, with what lies below shining through
     pub const FILM: u8 = 20;
+    /// Lymph vessels under the skin
+    pub const LYMPHATIC: u8 = 21;
+    /// Lymph vessels inside the body, with trunks and ducts
+    pub const DUCT: u8 = 22;
 }
 
 const VEINY: [&str; 6] = ["vein", "vena", "sinus", "venous", "veins", "Vein"];

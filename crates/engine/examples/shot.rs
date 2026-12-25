@@ -1,14 +1,7 @@
 //! Headless renders for look development.
 //!     shot <packs dir> <out.png> key=value...
-use engine::{Engine, Look, Quality, atlas::Atlas, camera::View};
+use engine::{Engine, Look, Quality, atlas::Atlas, camera::View, pack};
 use glam::Vec3;
-use std::io::Read;
-
-fn inflate(p: &str) -> Vec<u8> {
-    let mut v = vec![];
-    flate2::read::GzDecoder::new(std::fs::File::open(p).unwrap_or_else(|_| panic!("{p}"))).read_to_end(&mut v).unwrap();
-    v
-}
 
 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -18,7 +11,7 @@ fn main() {
     let get = |k: &str| a.iter().rev().find_map(|x| x.strip_prefix(&format!("{k}="))).map(str::to_string);
     let num = |k: &str, d: f32| get(k).map_or(d, |v| v.parse().unwrap());
     let t0 = std::time::Instant::now();
-    let json = inflate(&format!("{dir}/atlas.bin"));
+    let json = pack::inflate(&format!("{dir}/atlas.bin"));
     let raw: serde_json::Value = serde_json::from_slice(&json).unwrap();
     let atlas = Atlas::new(&json).unwrap();
     let (w, h) = (num("w", 900.0) as u32, num("h", 1100.0) as u32);
@@ -45,41 +38,18 @@ fn main() {
     let hide = list("hide");
     let focus = list("focus");
     let lv = num("level", 0.0) as usize;
-    for (s, d) in raw["systems"].as_array().unwrap().iter().enumerate() {
-        let key = d["key"].as_str().unwrap();
+    for s in 0..e.atlas.man.systems.len() {
+        let key = e.atlas.keys[s].as_str();
         if !show.iter().chain(&ghost).chain(&list("load")).any(|x| x == key || x == "all") && only.is_empty() {
             continue;
         }
-        for (l, f) in d["levels"].as_array().unwrap().iter().enumerate().take(3 - lv) {
-            let z = inflate(&format!("{dir}/{}", f["file"].as_str().unwrap()));
-            let (nv, ni) = (f["verts"].as_u64().unwrap() as usize, f["indices"].as_u64().unwrap() as usize);
-            let sz: Vec<usize> = f["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
-            let mut o = 0;
-            let mut out: Vec<u8> = vec![];
-            let mut next = |n: usize| {
-                o += n;
-                &z[o - n..o]
-            };
-            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(next(sz[0]), nv).unwrap()));
-            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 8]>(next(sz[1]), nv).unwrap()));
-            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(next(sz[2]), nv).unwrap()));
-            out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 4]>(next(sz[3]), nv).unwrap()));
-            out.extend(bytemuck::cast_slice(&meshopt::decode_index_buffer::<u32>(next(sz[4]), ni).unwrap()));
-            e.chunk(s, l, &out);
+        for l in 0..3 - lv {
+            let bytes = pack::level(dir, &e.atlas.man.systems[s], l);
+            e.chunk(s, l, &bytes);
         }
     }
-    {
-        let z = inflate(&format!("{dir}/{}", raw["lines"]["file"].as_str().unwrap()));
-        let n = raw["lines"]["points"].as_u64().unwrap() as usize;
-        let sz: Vec<usize> = raw["lines"]["sizes"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
-        let mut out: Vec<u8> = vec![];
-        let c = [0, sz[0], sz[0] + sz[1], sz[0] + sz[1] + sz[2], z.len()];
-        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 4]>(&z[c[0]..c[1]], n).unwrap()));
-        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u8; 8]>(&z[c[1]..c[2]], n).unwrap()));
-        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<[u16; 2]>(&z[c[2]..c[3]], n).unwrap()));
-        out.extend(bytemuck::cast_slice(&meshopt::decode_vertex_buffer::<u32>(&z[c[3]..c[4]], n).unwrap()));
-        e.lines(&out);
-    }
+    e.lines(&pack::lines(dir, &e.atlas.man.lines));
+    while e.weave(4000) {}
     println!("{:.1}s loaded", t0.elapsed().as_secs_f32());
 
     let parts = raw["parts"].as_array().unwrap();

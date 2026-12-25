@@ -2,6 +2,9 @@
 use crate::Engine;
 use glam::{Vec2, Vec3};
 
+/// Flow groups of the lines that carry signals; the others carry blood or lymph
+const NERVES: std::ops::Range<i32> = 5..7;
+
 pub struct Hit {
     pub part: usize,
     pub at: Vec3,
@@ -229,33 +232,6 @@ impl Engine {
         let k = &m.skin[v as usize];
         let j: [u8; 4] = std::array::from_fn(|c| if flip && k[c] < crate::rig::STOP { self.rig.mirror[k[c] as usize] as u8 } else { k[c] });
         self.rig.skin_part(part, x, &j, &std::array::from_fn(|c| k[4 + c] as f32 / 255.0))
-    }
-
-    /// The vessels between the heart and the middle of this one, heart first: x, y, z, distance, part
-    pub fn route(&self, part: usize) -> Vec<[f32; 5]> {
-        let flip = self.atlas.parts[part].src != part;
-        let src = self.atlas.parts[part].src;
-        let far = |k: &usize| self.lines.nodes[*k].tau;
-        let Some(mut k) = self.lines.lines.iter().filter(|l| l.part == src).flat_map(|l| [l.first, l.first + l.len - 1]).max_by(|a, b| far(a).total_cmp(&far(b))) else { return vec![] };
-        let mut path = vec![];
-        while k != usize::MAX && path.len() < 6000 {
-            path.push(k);
-            k = self.lines.nodes[k].up;
-        }
-        path.reverse();
-        let mut out: Vec<[f32; 5]> = vec![];
-        let mut s = 0.0;
-        for k in path {
-            let l = self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).unwrap();
-            let twin = self.atlas.parts[l.part].mirror;
-            let id = if flip { twin.unwrap_or(l.part) } else { l.part };
-            let p = self.node(k, flip && twin.is_some());
-            if let Some(o) = out.last() {
-                s += p.distance(Vec3::new(o[0], o[1], o[2]));
-            }
-            out.push([p.x, p.y, p.z, s, id as f32]);
-        }
-        out
     }
 
     /// Length of each measured muscle relative to rest, in the order of `muscles`.
@@ -647,7 +623,8 @@ impl Engine {
     /// With none named, every vessel is alike.
     pub fn follow(&mut self, parts: &[usize], rest: f32) {
         for i in 0..self.lit.len() {
-            if (0..5).contains(&self.atlas.parts[i].flow) {
+            let flow = self.atlas.parts[i].flow;
+            if flow >= 0 && !NERVES.contains(&flow) {
                 self.lit[i] = if parts.is_empty() || parts.contains(&i) { 1.0 } else { rest };
             }
         }
@@ -662,16 +639,22 @@ impl Engine {
         self.touch();
     }
 
-    fn write_live(&self, live: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, route: bool) {
-        if self.lines.nodes.is_empty() {
-            return;
+    /// Redraw the nerves with what they carry. Vessels stay whatever the nerves do.
+    fn write_live(&mut self, live: &dyn Fn(usize) -> f32, tau: &dyn Fn(usize) -> f32, route: bool) {
+        while self.weave(usize::MAX) {}
+        let lines = &self.lines.lines;
+        let nerve = |i: usize| i < lines.len() && NERVES.contains(&self.atlas.parts[lines[i].part].flow);
+        let mut i = 0;
+        while i < lines.len() {
+            let from = i;
+            while nerve(i) {
+                i += 1;
+            }
+            if i > from {
+                self.write_walls(from..i, live, tau, route, false);
+            }
+            i += 1;
         }
-        // Vessels stay whatever the nerves do
-        let nerve = |k: usize| self.lines.lines.iter().find(|l| k >= l.first && k < l.first + l.len).is_some_and(|l| self.atlas.parts[l.part].flow >= 5);
-        let is: Vec<bool> = if route { (0..self.lines.nodes.len()).map(nerve).collect() } else { vec![] };
-        let m = self.lines.mesh(self.lo, self.ext, self.atlas.man.lines.tau_max, &|k| if route && !is[k] { 1.0 } else { live(k) }, tau, route);
-        let s = self.atlas.keys.len() - 1;
-        self.gpu.write_vertices(s, 0, [bytemuck::cast_slice(&m.a), bytemuck::cast_slice(&m.b), bytemuck::cast_slice(&m.c), bytemuck::cast_slice(&m.d)]);
     }
 
     /// Parts the route runs through, for the interface to reveal

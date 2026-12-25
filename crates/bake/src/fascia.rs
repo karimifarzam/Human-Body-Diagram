@@ -80,25 +80,34 @@ const HAND: [&str; 14] = [
 ];
 
 /// A surface to look things up on
-struct Shell {
-    pos: Vec<Vec3>,
-    nrm: Vec<Vec3>,
-    tri: Vec<[u32; 3]>,
+pub struct Shell {
+    pub pos: Vec<Vec3>,
+    pub nrm: Vec<Vec3>,
+    pub tri: Vec<[u32; 3]>,
     /// sum of the normals on both sides of an edge
     edge: HashMap<(u32, u32), Vec3>,
     bvh: Bvh,
 }
 
 /// The closest place on a surface: how far, on which triangle, and the shares of its corners
-struct Near {
-    d: f32,
-    at: Vec3,
-    tri: usize,
-    w: [f32; 3],
+pub struct Near {
+    pub d: f32,
+    pub at: Vec3,
+    pub tri: usize,
+    pub w: [f32; 3],
+}
+
+/// The finished surface, for what runs on it
+pub struct Sheet {
+    /// in steps of 4 mm, with the bones that move it and the fascia each place belongs to
+    pub coarse: Shell,
+    pub bones: Vec<Vec<(usize, f32)>>,
+    pub of: Vec<&'static str>,
+    pub fine: Shell,
 }
 
 impl Shell {
-    fn new(pos: Vec<Vec3>, tri: Vec<[u32; 3]>) -> Shell {
+    pub fn new(pos: Vec<Vec3>, tri: Vec<[u32; 3]>) -> Shell {
         let nrm = flat(&pos, geom::normals(&pos, &tri));
         let bvh = Bvh::new(tri.iter().map(|t| t.map(|i| pos[i as usize].into())).collect());
         let mut edge: HashMap<(u32, u32), Vec3> = HashMap::with_capacity(tri.len() * 3 / 2);
@@ -113,7 +122,7 @@ impl Shell {
         Shell { pos, nrm, tri, edge, bvh }
     }
 
-    fn near(&self, p: Vec3, limit: f32) -> Option<Near> {
+    pub fn near(&self, p: Vec3, limit: f32) -> Option<Near> {
         let (d, at, k) = self.bvh.closest(p.into(), limit)?;
         let (at, tri) = (Vec3::from(at), k as usize);
         let [a, b, c] = self.tri[tri].map(|i| self.pos[i as usize]);
@@ -148,7 +157,7 @@ fn flat(pos: &[Vec3], nrm: Vec<Vec3>) -> Vec<Vec3> {
 }
 
 /// Everything that passes `f`, folded onto the left half of the body, and the part each triangle came from
-fn fold(parts: &[Part], f: impl Fn(&Part) -> bool) -> (Vec<[Vec3A; 3]>, Vec<(u32, u32)>) {
+pub fn fold(parts: &[Part], f: impl Fn(&Part) -> bool) -> (Vec<[Vec3A; 3]>, Vec<(u32, u32)>) {
     let (mut tri, mut own) = (vec![], vec![]);
     for (i, p) in parts.iter().enumerate().filter(|x| f(x.1)) {
         for (k, t) in p.tri.iter().enumerate() {
@@ -356,7 +365,7 @@ impl<const K: usize> Slow<K> {
     }
 }
 
-pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) {
+pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
     let has = |n: &str, l: &[&str]| l.iter().any(|w| n.contains(w));
     // ---- What the sheet lies on, and the skin it lies under ----
     let firm = |p: &Part| {
@@ -631,6 +640,8 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) {
             ..Default::default()
         });
     }
+    let of = score.chunks(k).map(|m| SHEETS[best(m)].0).collect();
+    Sheet { coarse, bones, of, fine }
 }
 
 /// The way along the fibres is counted in fours, or a leg would not fit the packed range

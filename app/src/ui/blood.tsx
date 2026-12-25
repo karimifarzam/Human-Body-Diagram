@@ -4,7 +4,7 @@ import { focusVessel, theDirector } from '../actions.ts'
 import { WAYS } from './ideas.ts'
 import { BLOOD_SPEED, breathsFor, ecg, litresPerMinute, phaseAt, phases, PULSE_SPEED, RATES, strokeVolume, VEIN_SPEED } from '../flow/heart.ts'
 import { set, use } from '../store.ts'
-import { Choice, Fact, Go, plot, Range, SideChoice, Track, useFrame } from './bits.tsx'
+import { Choice, Fact, Go, Links, plot, Range, SideChoice, Track, useFrame } from './bits.tsx'
 import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 
 const Pace = () => {
@@ -74,14 +74,19 @@ export function BloodDetails() {
   const { atlas } = d.stage
   const e = vessel === null ? null : atlas.entities[vessel]
   const far = d.route?.metres ?? 0
+  const lymph = !!d.route?.lymph
+  const back = lymph || e?.kind === 'Vein'
+  const via = d.route?.via ?? []
   return (
     <div className="details">
       {e && (
         <>
-          <p className="say">{far <= 0.02 ? 'Close beside the heart.'
+          <p className="say">{lymph ? <>{far <= 0.02 ? 'Lymph joins the blood again here' : <>{Math.round(far * 100)} cm from the great veins of the neck, where lymph joins the blood again</>}. No heart drives it: the vessels squeeze by themselves, every movement kneads them, and valves keep the lymph from sinking back.</>
+            : far <= 0.02 ? 'Close beside the heart.'
             : e.kind === 'Vein' ? <>{Math.round(far * 100)} cm from the heart. Blood here is on its way back and arrives in about {seconds(far / VEIN_SPEED)}.</>
               : <>{Math.round(far * 100)} cm from the heart. The pulse gets here in {Math.round((far / PULSE_SPEED) * 1000)} milliseconds; the blood itself takes about {seconds(far / BLOOD_SPEED)}.</>}</p>
           {atlas.paired(e) && <div className="view-row"><SideChoice value={side} onChange={(s) => focusVessel(e, s)} /></div>}
+          {via.length > 0 && <Links title={lymph ? 'On the way to the neck' : back ? 'On the way to the heart' : 'On the way from the heart'}>{(back ? [...via].reverse() : via).map((x) => <Go key={x.index} onClick={() => focusVessel(x, side)}>{x.title}</Go>)}</Links>}
         </>
       )}
       <section className="rate">

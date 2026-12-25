@@ -2,7 +2,7 @@
 import { Drawer } from '@base-ui/react/drawer'
 import { useEffect, useState, type ReactNode } from 'react'
 
-export function Sheet({ open, peek, label, children, id }: { open: boolean; peek: number; label: string; children: ReactNode; id: string }) {
+export default function Sheet({ open, peek, label, children, id }: { open: boolean; peek: number; label: string; children: ReactNode; id: string }) {
   const low = `${peek}px`
   const stops = [low, 0.55, 0.94]
   // A quick flick down asks to close the sheet; it goes to its lowest stop instead

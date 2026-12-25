@@ -2,7 +2,7 @@
 import { Slider } from '@base-ui/react/slider'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { theDirector } from '../actions.ts'
 import type { Side } from '../body/atlas.ts'
 
@@ -61,7 +61,7 @@ export function Range({ label, value, min = 0, max = 100, step = 1, onChange, te
       <Slider.Control className="range-control">
         <Slider.Track className="range-track">
           {from === undefined ? <Slider.Indicator className="range-fill" style={tone ? { background: tone } : undefined} /> : <><i className="range-fill part" style={across(from, value)} /><i className="range-rest" style={{ left: at(from) }} /></>}
-          <Slider.Thumb className="range-thumb" aria-label={label} getAriaValueText={text ? () => text : undefined}>{tag && <output className="range-tag">{tag}</output>}</Slider.Thumb>
+          <Slider.Thumb className="range-thumb" aria-label={label} aria-valuetext={text}>{tag && <output className="range-tag">{tag}</output>}</Slider.Thumb>
         </Slider.Track>
       </Slider.Control>
     </Slider.Root>
@@ -190,4 +190,17 @@ export function plot(f: (t: number) => number, n = 200, lo = 0, hi = 1): string 
     d += `${i ? 'L' : 'M'}${(t * 1000).toFixed(1)} ${(100 - ((f(t) - lo) / (hi - lo)) * 100).toFixed(1)}`
   }
   return d
+}
+
+/** A titled list of places to go; long ones start folded */
+export function Links({ title, children }: { title: string; children: ReactNode[] }) {
+  const [all, setAll] = useState(false)
+  const many = children.length > 7
+  return (
+    <section className="links">
+      <h2>{title}</h2>
+      {many && !all ? children.slice(0, 6) : children}
+      {many && !all && <button className="more" onClick={() => setAll(true)}>Show {children.length - 6} more</button>}
+    </section>
+  )
 }

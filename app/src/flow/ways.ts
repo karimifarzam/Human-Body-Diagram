@@ -1,0 +1,141 @@
+// The tree behind the vessels: how blood gets from the heart to a place, and how lymph gets from there to
+// the veins of the neck. Read from the same centrelines that the engine draws.
+import { inside, type Atlas, type Side } from '../body/atlas.ts'
+
+/** A point on a way: where it is with the body at rest, how far along, and the part it lies on */
+export interface Stop { at: [number, number, number]; metres: number; part: number }
+
+/** Bytes a point takes in each stream of the centrelines: place and width, bones, distance, the point before it */
+export const LINES = [8, 8, 4, 4]
+
+export class Ways {
+  private atlas: Atlas
+  private n: number
+  private place: Uint16Array
+  private far: Uint16Array
+  /** how many points back the way from the heart, or to the neck, goes on; 0 at its end */
+  private back: Int32Array
+  /** stored part of every point */
+  private part: Int32Array
+  private first = new Map<number, number[]>()
+
+  /** `bytes`: the centrelines once unpacked */
+  constructor(bytes: Uint8Array, atlas: Atlas) {
+    this.atlas = atlas
+    const { points, list } = atlas.man.lines
+    const own = bytes.slice()
+    this.n = points
+    this.place = new Uint16Array(own.buffer, 0, points * 4)
+    this.far = new Uint16Array(own.buffer, points * 16, points * 2)
+    this.back = new Int32Array(own.buffer, points * 20, points)
+    this.part = new Int32Array(points)
+    let at = 0
+    for (const [part, length] of list) {
+      this.first.set(part, [...(this.first.get(part) ?? []), at, at + length - 1])
+      this.part.fill(part, at, (at += length))
+    }
+  }
+
+  private at(k: number, flip: boolean): [number, number, number] {
+    const { lo, hi } = this.atlas.man
+    const [x, y, z] = [0, 1, 2].map((c) => lo[c] + (this.place[k * 4 + c] / 65535) * (hi[c] - lo[c]))
+    return [flip ? -x : x, y, z]
+  }
+
+  private twin = (k: number) => this.atlas.man.parts[this.part[k]].x
+
+  /** The point before this one, on the side the way is on. `null` at the heart, or where lymph joins the blood. */
+  private before(k: number, flip: boolean): [number, boolean] | null {
+    const { parts } = this.atlas.man
+    if (!this.back[k]) return null
+    const here = this.at(k, flip), up = k - this.back[k]
+    if (flip && this.twin(up) === undefined) {
+      // Stored apart for left and right from here on: carry on along the vessels of this side
+      const flow = parts[this.part[up]].f
+      let best = up, least = Infinity
+      for (let i = 0; i < this.n; i++) {
+        if (this.twin(i) !== undefined || parts[this.part[i]].f !== flow) continue
+        const [x, y, z] = this.at(i, false)
+        const gap = Math.hypot(x - here[0], y - here[1], z - here[2]) - (this.place[i * 4 + 3] / 65535) * this.atlas.man.lines.rMax
+        if (gap < least) [best, least] = [i, gap]
+      }
+      return [best, false]
+    }
+    // A vessel of the right side alone may come from one that is stored for the left and mirrored
+    if (this.twin(k) === undefined && this.twin(up) !== undefined) {
+      const gap = (f: boolean) => Math.hypot(...this.at(up, f).map((v, c) => v - here[c]))
+      return [up, gap(true) + 1e-6 < gap(false)]
+    }
+    return [up, flip]
+  }
+
+  /** From the heart to the far end of a vessel, or for lymph from where it joins the blood */
+  to(part: number): Stop[] {
+    const src = this.atlas.source[part], ends = this.first.get(src)
+    if (!ends) return []
+    let next: [number, boolean] | null = [ends.reduce((a, b) => (this.far[b * 2] >= this.far[a * 2] ? b : a)), src !== part]
+    const way: Stop[] = []
+    while (next && way.length < 6000) {
+      const [k, flip] = next
+      way.push({ at: this.at(k, flip), metres: 0, part: flip ? this.twin(k)! : this.part[k] })
+      next = this.before(k, flip)
+    }
+    way.reverse()
+    for (let i = 1; i < way.length; i++) way[i].metres = way[i - 1].metres + Math.hypot(...way[i].at.map((v, c) => v - way[i - 1].at[c]))
+    return way
+  }
+
+  /**
+   * What reaches the heart or the neck only past some lymph nodes, or along some vessels: the share of every
+   * vessel on that side whose lymph takes that way. `parts` are the nodes or vessels.
+   */
+  past(parts: number[], sides: Side[]): Map<number, number> {
+    const { atlas } = this, { system } = atlas
+    const boxes = parts.filter((i) => system[i] === 'lymph' && !this.first.has(atlas.source[i])).map((i) => atlas.box(i))
+    const vessels = new Set(parts.filter((i) => this.first.has(atlas.source[i])))
+    const known = new Map<number, boolean>()
+    const out = new Map<number, number>()
+    const hit = (k: number, flip: boolean) => {
+      if (vessels.has(flip ? this.twin(k)! : this.part[k])) return true
+      const p = this.at(k, flip)
+      return boxes.some((b) => inside(b, p))
+    }
+    const passes = (k: number, flip: boolean): boolean => {
+      const seen: number[] = []
+      let next: [number, boolean] | null = [k, flip], yes = false
+      while (next) {
+        const key = next[0] * 2 + (next[1] ? 1 : 0)
+        if (known.has(key)) {
+          yes = known.get(key)!
+          break
+        }
+        seen.push(key)
+        if (seen.length > 6000) break
+        if (hit(...next)) {
+          yes = true
+          break
+        }
+        next = this.before(...next)
+      }
+      for (const key of seen) known.set(key, yes)
+      return yes
+    }
+    const flows = new Set(parts.map((i) => system[i]))
+    for (const [part, ends] of this.first) {
+      const raw = atlas.man.parts[part]
+      if (!flows.has(raw.s)) continue
+      for (const flip of raw.x === undefined ? [false] : [false, true]) {
+        const id = flip ? raw.x! : part, side = atlas.sideOf[id]
+        if (side && !sides.includes(side === 1 ? 'l' : 'r')) continue
+        let all = 0, some = 0
+        for (let i = 0; i < ends.length; i += 2) for (let k = ends[i]; k < ends[i + 1]; k++) {
+          const a = this.at(k, flip), length = Math.hypot(...this.at(k + 1, flip).map((v, c) => v - a[c]))
+          all += length
+          if (passes(k, flip)) some += length
+        }
+        if (some) out.set(id, some / all)
+      }
+    }
+    return out
+  }
+}

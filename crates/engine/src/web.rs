@@ -90,9 +90,18 @@ impl Body {
         let step = async |drew: bool| {
             let [quick, slow] = crate::gpu::STEPS;
             done.set(done.get() + if drew { 5 } else { 1 });
-            let _ = progress.call1(&JsValue::NULL, &(done.get() as f64 / (quick + slow * 5) as f64).into());
-            // WebGL has done its pipelines by the time it returns, so there it is enough to let the page draw now and then
-            if !gl || drew || js_sys::Date::now() - rested.get() > 24.0 {
+            let share = done.get() as f64 / (quick + slow * 5) as f64;
+            if !gl {
+                // The browser works on its own through what it is given, and says when it has come this far
+                let progress = progress.clone();
+                q0.on_submitted_work_done(move || {
+                    let _ = progress.call1(&JsValue::NULL, &share.into());
+                });
+                return;
+            }
+            let _ = progress.call1(&JsValue::NULL, &share.into());
+            // WebGL has done its pipelines by the time it returns, so it is enough to let the page draw now and then
+            if drew || js_sys::Date::now() - rested.get() > 24.0 {
                 caught_up(&d, &q0).await;
                 rested.set(js_sys::Date::now());
             }
@@ -123,12 +132,35 @@ impl Body {
         self.e.quality = Quality { error_px, lights, ..self.e.quality };
     }
 
-    pub fn chunk(&mut self, system: usize, level: usize, bytes: &[u8]) {
-        self.e.chunk(system, level, bytes);
+    /// Some of one stream of a geometry pack, from its entry `first` on; see `Engine::put`
+    pub fn put(&mut self, system: usize, level: usize, stream: usize, first: usize, bytes: &[u8]) {
+        self.e.put(system, level, stream, first, bytes);
+    }
+    /// All of a pack has been handed over: draw with it
+    pub fn complete(&mut self, system: usize, level: usize) {
+        self.e.complete(system, level);
     }
 
+    /// The centrelines of vessels and nerves. `weave` gives them their walls.
     pub fn lines(&mut self, bytes: &[u8]) {
         self.e.lines(bytes);
+    }
+    /// Build the walls along the next `points` or so. `false` when all are there.
+    pub fn weave(&mut self, points: usize) -> bool {
+        self.e.weave(points)
+    }
+
+    /// Bring out the grain of tissue, a third at a time. `false` when it is there.
+    pub fn grain(&mut self) -> bool {
+        let more = self.e.gpu.grain();
+        if !more {
+            self.e.touch();
+        }
+        more
+    }
+    /// Get one more thing ready that the first picture did without. `false` when nothing is left.
+    pub fn prepare(&mut self) -> bool {
+        self.e.gpu.prepare()
     }
 
     /// Draw if anything changed. `false` means the picture is finished and nothing was drawn.
@@ -212,10 +244,6 @@ impl Body {
     /// Target x, y, z and span that show such a box beside the interface
     pub fn fit(&self, e: &[f32], yaw: f32, pitch: f32, margin: f32) -> Vec<f32> {
         self.e.cam.fit(std::array::from_fn(|i| e[i]), yaw, pitch, margin).to_vec()
-    }
-    /// Vessels from the heart to a part. Five numbers per point: x, y, z, distance, part
-    pub fn route(&self, part: usize) -> Vec<f32> {
-        self.e.route(part).into_iter().flatten().collect()
     }
 
     // ---- Asking about the body ----

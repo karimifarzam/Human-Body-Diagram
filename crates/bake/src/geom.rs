@@ -189,7 +189,7 @@ pub struct Fibre {
 /// tendons exactly as fascicles do.
 pub fn fibre(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, s0: &[u32], s1: &[u32], rep: Vec2) -> Fibre {
     let nv = pos.len();
-    let w = Cot::new(pos, tri, adj);
+    let w = Cot::new(pos, tri, adj, None);
     let mut fixed = vec![f32::NAN; nv];
     for &i in s0 {
         fixed[i as usize] = 0.0;
@@ -235,12 +235,29 @@ pub fn fibre(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, s0: &[u32], s1: &[u32], 
 /// texture spring from each vertex and must sum to zero. As every loop around a source counts a whole
 /// number of them, the texture closes without a seam. Across and along come out equally scaled.
 pub fn stream(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, b: &[f32]) -> Vec<[Vec2; 3]> {
-    let w = Cot::new(pos, tri, adj);
+    let w = Cot::new(pos, tri, adj, None);
     let mut x = vec![0.0; pos.len()];
     w.solve(adj, &vec![f32::NAN; pos.len()], b, &mut x, 6000);
     let low = x.iter().copied().fold(f32::MAX, f32::min);
     let phi = w.conjugate(tri, &x);
     tri.iter().zip(&phi).map(|(t, u)| std::array::from_fn(|k| Vec2::new(u[k], x[t[k] as usize] - low))).collect()
+}
+
+/// Rain falls evenly on a surface and runs off through the places that are `fixed`: how high it stands
+/// everywhere (`NAN` marks what is not fixed). `ease` says how readily each triangle lets it pass.
+pub fn drain(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, ease: &[f32], fixed: &[f32]) -> Vec<f32> {
+    let w = Cot::new(pos, tri, adj, Some(ease));
+    let mut rain = vec![0.0; pos.len()];
+    for t in tri {
+        let [a, b, c] = t.map(|i| pos[i as usize]);
+        // in square centimetres, so that the numbers stay near one
+        let s = (b - a).cross(c - a).length() * 0.5e4 / 3.0;
+        t.iter().for_each(|&i| rain[i as usize] += s);
+    }
+    let mut x: Vec<f32> = fixed.iter().map(|f| if f.is_nan() { 0.0 } else { *f }).collect();
+    rain.iter_mut().zip(fixed).filter(|(_, f)| !f.is_nan()).for_each(|(r, _)| *r = 0.0);
+    w.solve(adj, fixed, &rain, &mut x, 9000);
+    x
 }
 
 /// Cotangent weights of a mesh
@@ -252,16 +269,17 @@ struct Cot {
 }
 
 impl Cot {
-    fn new(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj) -> Cot {
+    fn new(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, ease: Option<&[f32]>) -> Cot {
         let nv = pos.len();
         let mut w: HashMap<(u32, u32), f32> = HashMap::with_capacity(tri.len() * 2);
-        for t in tri {
+        for (f, t) in tri.iter().enumerate() {
+            let ease = ease.map_or(1.0, |e| e[f]);
             for k in 0..3 {
                 let (i, j, o) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
                 let a = pos[i as usize] - pos[o as usize];
                 let b = pos[j as usize] - pos[o as usize];
                 let cot = (a.dot(b) / a.cross(b).length().max(1e-12)).clamp(0.03, 12.0);
-                *w.entry((i.min(j), i.max(j))).or_default() += 0.5 * cot;
+                *w.entry((i.min(j), i.max(j))).or_default() += 0.5 * cot * ease;
             }
         }
         let row: Vec<f32> = (0..nv).flat_map(|i| adj.of(i).iter().map(move |&j| (i as u32, j))).map(|(i, j)| w[&(i.min(j), i.max(j))]).collect();

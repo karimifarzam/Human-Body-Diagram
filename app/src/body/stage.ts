@@ -2,6 +2,7 @@
 // picture as sharp as the device can afford, and turns gestures into camera moves.
 import type { Body } from '../engine/webgpu/engine.js'
 import type { Kind } from '../early.ts'
+import { LINES, Ways } from '../flow/ways.ts'
 import { early } from '../start.ts'
 import { Atlas, type Content, type Manifest } from './atlas.ts'
 import { address, read } from './files.ts'
@@ -31,6 +32,20 @@ export function guessTier(): Tier {
   return (nav.hardwareConcurrency ?? 4) >= 8 && (nav.deviceMemory ?? 8) >= 8 ? 2 : 1
 }
 
+/** Bytes a vertex takes in the streams of a pack: position, skin, surface, shade */
+const MESH = [8, 8, 8, 4]
+/** How much is handed to the graphics chip in one frame */
+const SLICE = 1.5e6
+
+/** The next frame, or soon after for a page that is not being drawn */
+const frame = () => new Promise<void>((r) => {
+  const late = setTimeout(r, 100)
+  requestAnimationFrame(() => {
+    clearTimeout(late)
+    r()
+  })
+})
+
 /** Neither WebGPU nor WebGL 2 would start */
 export class NoGraphics extends Error {}
 
@@ -46,6 +61,8 @@ export class Stage {
   readonly canvas: HTMLCanvasElement
   readonly body: Body
   readonly atlas: Atlas
+  /** where vessels lead, once they have arrived */
+  ways: Ways | null = null
   /** joint name to slot */
   readonly dofs = new Map<string, number>()
   readonly gpu: Kind
@@ -159,25 +176,57 @@ export class Stage {
     const { man } = this.atlas
     const i = man.systems.findIndex((s) => s.key === system)
     if (i < 0) return
-    const d = man.systems[i].levels[level]
-    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, streams: [[d.verts, 8], [d.verts, 8], [d.verts, 8], [d.verts, 4], [d.indices, 0]] })
+    const { levels } = man.systems[i], d = levels[level]
+    const base = levels.slice(0, level).reduce((n, l) => n + l.verts, 0)
+    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, count: d.verts, strides: MESH, corners: { count: d.indices, old: d.old, base } })
+    // A big pack goes to the graphics chip over several frames, so that none of them has to wait for it
+    let from = 0, sent = 0
+    for (let stream = 0; stream < 5; stream++) {
+      const stride = MESH[stream] ?? 4, end = stream < 4 ? from + d.verts * stride : bytes.length
+      for (let at = from; at < end; at += SLICE) {
+        if (sent >= SLICE) {
+          await frame()
+          sent = 0
+        }
+        if (this.gone) return
+        const slice = bytes.subarray(at, Math.min(end, at + SLICE))
+        this.body.put(i, level, stream, (at - from) / stride, slice)
+        sent += slice.length
+      }
+      from = end
+    }
     if (this.gone) return
-    this.body.chunk(i, level, bytes)
+    this.body.complete(i, level)
     this.level[i] = Math.max(this.level[i], level)
     this.wake()
   }
 
   async fetchLines(): Promise<void> {
     const l = this.atlas.man.lines
-    const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, streams: [[l.points, 8], [l.points, 8], [l.points, 4], [l.points, 4]] })
+    const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, count: l.points, strides: LINES })
     if (this.gone) return
     this.body.lines(bytes)
+    this.ways = new Ways(bytes, this.atlas)
+    while (!this.gone && this.body.weave(3000)) await frame()
     this.wake()
+  }
+
+  /** Bring out the grain of tissue, which the first picture did without */
+  async grain(): Promise<void> {
+    while (!this.gone && this.body.grain()) await frame()
+    this.wake()
+  }
+
+  /** Get ready, a bit at a time, what else the first picture did without */
+  async prepare(): Promise<void> {
+    while (!this.gone && this.body.prepare()) await new Promise((r) => setTimeout(r, 30))
   }
 
   /** Settles when what has been brought in so far is on the screen */
   async drawn(): Promise<void> {
-    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r))
+    // The clock is running, and its turn in the next frame comes before this one
+    this.wake()
+    await frame()
     await this.body.drawn()
   }
 

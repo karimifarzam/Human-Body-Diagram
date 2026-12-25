@@ -9,6 +9,7 @@ Descriptions come from data/descriptions.txt, then from the Wikipedia extracts t
 Z-Anatomy, which keep a link to their article.
 """
 import csv
+import unicodedata
 import glob
 import json
 import re
@@ -99,8 +100,11 @@ for row in csv.reader(open(ta2, encoding="utf-8-sig")):
     f = row[0].split(";") if row else []
     if len(f) < 3 or not f[2].strip():
         continue
+    # Latin has no accents: a spelling checker put them there. A second name follows without a mark.
+    la = "".join(c for c in unicodedata.normalize("NFD", f[2].strip()) if not unicodedata.combining(c))
+    la = re.split(r" (?=nodi )", la)[0]
     for en in f[1].split("/"):
-        latin.setdefault(re.sub(r"\s+", " ", en.strip().lower()), f[2].strip())
+        latin.setdefault(re.sub(r"\s+", " ", en.strip().lower()), la)
 
 
 def tries(n):
@@ -172,6 +176,8 @@ for line in open(f"{repo}/data/descriptions.txt", encoding="utf-8"):
         continue
     names, text = line.strip().split(": ", 1)
     for n in split(names):
+        # Structures that some people lack are in brackets in the atlas
+        n = f"({n})" if f"({n})" in ids else n
         if n not in ids and n not in groups:
             problems.append(f"description of unknown structure: {n}")
         written[n] = text

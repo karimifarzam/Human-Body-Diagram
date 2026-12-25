@@ -19,23 +19,31 @@ interface RawPart {
   b?: string
   p?: string
   q?: unknown
+  /** what runs along it, for vessels and nerves: a flow group of the model builder */
+  f?: number
 }
 
 export interface Level {
   file: string
   bytes: number
+  /** vertices that come with this level, and those of coarser levels that it uses */
   verts: number
+  old: number
   indices: number
   sizes: number[]
 }
 
 export interface Manifest {
   count: number
+  /** the box that places are measured in */
+  lo: number[]
+  hi: number[]
   systems: { key: string; levels: Level[] }[]
   parts: RawPart[]
   groups: string[][]
   dofs: { name: string; min: number; max: number }[]
-  lines: { file: string; points: number; sizes: number[] }
+  /** `list`: part and number of points of each line, one after another */
+  lines: { file: string; points: number; sizes: number[]; list: [number, number][]; rMax: number; tauMax: number }
 }
 
 export interface MuscleText {
@@ -83,6 +91,9 @@ const KINDS: Record<string, Kind> = {
   muscle: 'Muscle', fascia: 'Tendon and fascia', deep: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
 }
 
+/** Flow group of the lymph vessels */
+const LYMPH = 7
+
 const FINGERS = ['thumb', 'index finger', 'middle finger', 'ring finger', 'little finger']
 const TOES = ['big toe', 'second toe', 'third toe', 'fourth toe', 'little toe']
 const ORDER = ['first', 'second', 'third', 'fourth', 'fifth']
@@ -99,7 +110,7 @@ export function readable(n: string): string {
   if (HEADS.has(n)) return HEADS.get(n)!
   if (RENAMED[n]) return RENAMED[n]
   let s = n.replace(/\*/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')
-  const whole = /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/.exec(s)
+  const whole = s[0] === '(' && /^\(([^()]*(?:\([^()]*\)[^()]*)*)\)$/.exec(s)
   if (whole) s = whole[1]
   s = s.replace(/\b(first|second|third|fourth|fifth) finger of (hand|foot)/, (_, k: string, w: string) => (w === 'hand' ? FINGERS : TOES)[ORDER.indexOf(k)])
   s = s.replace(/ \((Posteroventral part|Middle anterior part|Middle posterior part|Posterior dorsal part|Lateral part)\)/, (_, p: string) => `, ${p.toLowerCase()}`)
@@ -107,6 +118,9 @@ export function readable(n: string): string {
 }
 
 export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/** Whether a place lies in a box, or just outside it */
+export const inside = (b: number[], p: number[], slack = 0.002) => [0, 1, 2].every((c) => Math.abs(p[c] - b[c]) < b[c + 3] + slack)
 
 export class Atlas {
   readonly entities: Entity[] = []
@@ -215,10 +229,13 @@ export class Atlas {
       if (!this.movers.has(k)) this.movers.set(k, [])
       this.movers.get(k)!.push(e.index)
     }
+    const muscles = new Map<string, number>(), known = new Map<string, Entity | undefined>()
+    parts.forEach((p, i) => p.s === 'muscle' && !muscles.has(p.n) && muscles.set(p.n, i))
     for (const p of parts) {
       if (p.s !== 'patch' || !p.b) continue
       const bone = p.b.replace(/\.[lr]$/, '')
-      const m = this.muscleNamed(p.n)
+      if (!known.has(p.n)) known.set(p.n, this.muscleNamed(p.n, muscles))
+      const m = known.get(p.n)
       if (!m) continue
       if (!this.attached.has(bone)) this.attached.set(bone, [])
       const list = this.attached.get(bone)!
@@ -229,7 +246,11 @@ export class Atlas {
   private add(title: string, name: string, kind: Kind, ids: number[], more: Partial<Entity>) {
     let slug = slugOf(title)
     if (this.bySlug.has(slug)) slug += '-' + slugOf(kind)
-    const size = Math.max(0, ...ids.map((i) => Math.hypot(...this.raw(i).h)))
+    let size = 0
+    for (const i of ids) {
+      const [x, y, z] = this.raw(i).h
+      size = Math.max(size, Math.sqrt(x * x + y * y + z * z))
+    }
     const e: Entity = {
       index: this.entities.length, slug, title, name, kind, also: [], size,
       left: ids.filter((i) => this.sideOf[i] !== 2), right: ids.filter((i) => this.sideOf[i] === 2), ...more,
@@ -249,13 +270,37 @@ export class Atlas {
     return this.byName.get(n) ?? this.bySlug.get(slugOf(n))
   }
 
-  private muscleNamed(n: string): Entity | undefined {
-    const i = this.man.parts.findIndex((p) => p.s === 'muscle' && (p.n === n || n.includes(p.n)))
-    return i >= 0 ? this.entities[this.owner[i]] : this.named(n)
+  /** The muscle an attachment on a bone belongs to: `muscles` lists the first part of each name */
+  private muscleNamed(n: string, muscles: Map<string, number>): Entity | undefined {
+    for (const [name, i] of muscles) if (n.includes(name)) return this.entities[this.owner[i]]
+    return this.named(n)
   }
 
   of(part: number): Entity | undefined {
     return this.entities[this.owner[part]]
+  }
+
+  /** What a vessel carries; nothing for everything that is no vessel */
+  carries(e: Entity): 'blood' | 'lymph' | undefined {
+    const f = Math.max(-1, ...e.left.concat(e.right).map((i) => this.raw(i).f ?? -1))
+    return e.kind === 'Artery' || e.kind === 'Vein' ? 'blood' : e.kind === 'Lymph' && f === LYMPH ? 'lymph' : undefined
+  }
+
+  /** The box around a lymph node, or a group of them, with the body at rest: its middle, then half its size */
+  box(i: number): [number, number, number, number, number, number] {
+    const { c, h } = this.raw(i)
+    return [this.source[i] === i ? c[0] : -c[0], c[1], c[2], h[0], h[1], h[2]]
+  }
+
+  /** Lymph nodes that a way leads through */
+  nodesOn(way: [number, number, number][]): number[] {
+    const out: number[] = []
+    this.system.forEach((k, i) => {
+      if (k !== 'lymph' || this.raw(i).f !== undefined) return
+      const b = this.box(i)
+      if (way.some((p) => inside(b, p))) out.push(i)
+    })
+    return out
   }
 
   paired(e: Entity): boolean {

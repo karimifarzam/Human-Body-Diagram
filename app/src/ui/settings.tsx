@@ -18,7 +18,8 @@ function Toggle({ name, on, change }: { name: string; on: boolean; change(v: boo
   )
 }
 
-export function Settings() {
+/** `open`: from the start, for a person who has pressed the button already */
+export default function Settings({ open }: { open: boolean }) {
   const theme = use((s) => s.theme)
   const labels = use((s) => s.labels)
   const deep = use((s) => s.deep)
@@ -27,7 +28,7 @@ export function Settings() {
   const gpu = theDirector()?.stage.gpu
   return (
     <>
-      <Popover.Root>
+      <Popover.Root defaultOpen={open}>
         <Popover.Trigger className="icon-button" aria-label="Settings"><SettingsIcon /></Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={10} collisionPadding={12}>
@@ -68,6 +69,9 @@ function Credits() {
       <p>Joint movement follows published ranges and rhythms. How hard each muscle works is a teaching estimate, set by hand for each movement, not a measurement of a person. How much a muscle shortens is measured on this model. Heart output, pulse and nerve speeds are typical adult values.</p>
       <h2>What was added by hand</h2>
       <p>These were missing from the source model and were drawn along the course given in anatomy textbooks: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through the brain and cord, and the last branch from each nerve into its muscle.</p>
+      <p>The fascia is a sheet made for this app: laid over the muscles and divided into the regions that textbooks name.</p>
+      <p>The source model had lymph nodes but no lymph vessels. All vessels, trunks and ducts were drawn for this app along their textbook course. The fine net under the skin shows which way lymph runs, not the exact vessels of a person. The nodes were given typical sizes, and 44 of the 468 were moved to the vessel they are named after.</p>
+      <p>Which way the blood runs was worked out from the width of the vessels, with some branches set by hand.</p>
       <p>This is a learning tool, not medical advice.</p>
     </div>
   )
