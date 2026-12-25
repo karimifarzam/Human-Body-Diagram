@@ -52,8 +52,7 @@ export interface Early {
 declare const PLAN: Plan
 
 const box = document.querySelector<HTMLElement>('.loading')!
-const [front, fill, still] = ['.front', '.fill', '.fill img'].map((q) => box.querySelector<HTMLElement>(q)!)
-const number = front.querySelector('span')!
+const front = box.querySelector<HTMLElement>('.front')!, still = box.querySelector('img')!, number = front.querySelector('span')!
 
 let chosen = false
 try {
@@ -64,10 +63,9 @@ try {
 const named = /^#(?:(female)\b|case\?(?:.*&)?body=(fe)?male\b)/.exec(location.hash)
 const her = named ? !!(named[1] ?? named[2]) : chosen
 
-const stills = box.querySelectorAll('img')
-stills.forEach((x) => (x.fetchPriority = 'high'))
-stills[1].onload = () => (box.dataset.still = '')
-stills.forEach((x) => (x.src = PLAN.still[her ? 'female' : 'male']))
+still.fetchPriority = 'high'
+still.onload = () => (box.dataset.still = '')
+still.src = PLAN.still[her ? 'female' : 'male']
 
 /** Weight and share done. Weights are bytes; work that is not a download weighs as much as the bytes that take as long. */
 let jobs: Record<string, [number, number]> = {}
@@ -82,32 +80,34 @@ const mark = (job: string, share: number, ms = 350) => {
   if (now <= known) return
   known = now
   pace = ms
-  // Not for every bit that arrives
-  drawing ||= window.setTimeout(draw, performance.now() - drawn < 90 ? 90 : 0)
+  // Not for every bit that arrives, which would make it stutter
+  drawing ||= window.setTimeout(draw, Math.max(0, drawn + 200 - performance.now()))
 }
 
 /** Where the front stands, from 0 to 1. The skeleton leaves a little room below its feet and above its head. */
 const FEET = 97, HEAD = 94
+const y = (share: number) => `translateY(${FEET - HEAD * share}%)`
 const at = () => {
-  const y = new DOMMatrix(getComputedStyle(front).transform).f / (front.offsetHeight || 1)
-  return Math.min(1, Math.max(0, (FEET - y * 100) / HEAD))
+  const now = new DOMMatrix(getComputedStyle(front).transform).f / (front.offsetHeight || 1)
+  return Math.min(1, Math.max(0, (FEET - now * 100) / HEAD))
 }
 
 /** On the way: to what is known to be done, and then on its own a little further, ever more slowly. The browser
- *  moves it by itself, so it goes on while the page is busy with starting the renderer. */
-let drawing = 0, drawn = -1e3, pace = 0, moves: Animation[] = []
+ *  moves it by itself, so it goes on while the page is busy with starting the renderer. Safari only does so for
+ *  smooth curves, not for steps. */
+let drawing = 0, drawn = -1e3, pace = 0, move: Animation | undefined
 const draw = () => {
   drawing = 0
   drawn = performance.now()
   const from = at(), to = Math.max(from, known), far = known < 1 ? Math.max(to, Math.min(0.985, known + (1 - known) * 0.24)) : 1
   const on = 200 + (far - to) * 40000, time = pace + on
-  const old = moves
-  moves = [front, fill, still].map((el) => el.animate(
-    [[from, 0, 'cubic-bezier(0.3, 0.6, 0.4, 1)'], [to, pace / time, 'cubic-bezier(0.2, 0.5, 0.5, 1)'], [far, 1, 'linear']]
-      .map(([x, offset, easing]) => ({ offset: offset as number, easing: easing as string, transform: `translateY(${(el === still ? -1 : 1) * (FEET - HEAD * (x as number))}%)` })),
-    { duration: time, fill: 'forwards' },
-  ))
-  old.forEach((m) => m.cancel())
+  const old = move
+  move = front.animate([
+    { transform: y(from), offset: 0, easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' },
+    { transform: y(to), offset: pace / time, easing: 'cubic-bezier(0.2, 0.5, 0.5, 1)' },
+    { transform: y(far), offset: 1 },
+  ], { duration: time, fill: 'forwards' })
+  old?.cancel()
 }
 
 let telling = 0
@@ -189,6 +189,7 @@ const begin = (likely: Kind, sure: Promise<Kind>): Promise<Kind> => {
   known = 0
   waiting.clear()
   pace = 350
+  clearTimeout(drawing)
   draw()
   telling = window.setInterval(() => tell(), 80)
   const kind = sure.then((k) => {
@@ -254,7 +255,7 @@ const early: Early = {
   again(kind) {
     // The picture that was lost may have shown anything: no skeleton this time
     delete box.dataset.still
-    moves.forEach((m) => m.cancel())
+    move?.cancel()
     box.hidden = false
     delete box.dataset.done
     clearInterval(telling)

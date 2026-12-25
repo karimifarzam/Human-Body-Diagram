@@ -93,8 +93,6 @@ export class Director {
     const s = this.stage
     // Whoever chose the woman last time, or follows a link to her, sees her from the start
     const her = s.atlas.sex === 'female'
-    const shape = her ? s.fetchShape() : undefined
-    shape?.catch(() => {})
     if (view) this.look(view)
     else {
       // The interface is built once the body is there. Until then the start page knows how much room there is.
@@ -102,11 +100,12 @@ export class Director {
       s.home(0, 0.5, 0.04)
     }
     this.draw(true)
-    await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
-    if (shape) {
-      await shape
+    if (her) {
+      // Before there is anything to draw, or the man's bones would show first
+      await s.fetchShape()
       s.begin()
     }
+    await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
     // The graphics driver gets ready for the first picture, and does not say how long it will be
     early.mark('picture', 0.4)
     early.mark('picture', 0.9, 2500)

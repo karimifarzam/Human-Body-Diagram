@@ -11,7 +11,7 @@
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none }
       html[data-look='light'], html[data-look='light'] body { background: #f2f2f2 }
       /* The skeleton stands where the body will, and fills from the feet up. The room it has is what the interface leaves; see app.css */
-      .loading { --t: 54px; --r: 0px; --b: 204px; --l: 0px; position: fixed; z-index: 1; inset: calc(env(safe-area-inset-top, 0px) + var(--t)) calc(env(safe-area-inset-right, 0px) + var(--r)) calc(env(safe-area-inset-bottom, 0px) + var(--b)) calc(env(safe-area-inset-left, 0px) + var(--l)); container-type: size; pointer-events: none; color: #f2f2f2; transition: opacity 0.35s 0.15s }
+      .loading { --t: 54px; --r: 0px; --b: 204px; --l: 0px; position: fixed; inset: calc(env(safe-area-inset-top, 0px) + var(--t)) calc(env(safe-area-inset-right, 0px) + var(--r)) calc(env(safe-area-inset-bottom, 0px) + var(--b)) calc(env(safe-area-inset-left, 0px) + var(--l)); container-type: size; overflow: hidden; pointer-events: none; color: #f2f2f2; transition: opacity 0.35s 0.15s }
       @media (min-width: 880px) { .loading { --t: 58px; --r: 388px; --b: 163px; --l: 80px } }
       @media (min-width: 880px) and (max-width: 1240px) { .loading { --r: 348px; --b: 142px } }
       @media (min-width: 880px) and (max-height: 700px) { .loading { --b: 131px } }
@@ -21,11 +21,11 @@
       .loading[hidden] { display: none }
       .loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.3s }
       .loading[data-still] img { opacity: 1 }
-      .loading[data-still] > img { opacity: 0.2 }
-      .fill, .front { position: absolute; inset: 0; transform: translateY(97%) }
-      .fill { overflow: hidden }
-      .fill img { transform: translateY(-97%) }
-      .front p { position: absolute; left: 50%; top: 0; width: 37cqh; margin: 0; translate: -50%; border-top: 1px solid; font: 500 15px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums }
+      .front { position: absolute; top: 0; left: 50%; width: 37cqh; height: 100%; margin-left: -18.5cqh; transform: translateY(97%) }
+      /* What is still to come lies under a shade in the colour of the page. It is all that moves. */
+      .front::before { content: ''; position: absolute; inset: auto 0 100%; height: 100%; background: rgb(0 0 0 / 0.8) }
+      html[data-look='light'] .front::before { background: rgb(242 242 242 / 0.8) }
+      .front p { margin: 0; border-top: 1px solid; font: 500 15px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums }
       .front span { position: absolute; left: calc(100% + 10px); top: -8px }
       .loading[data-done] { opacity: 0 }
       .loading[data-done] .front { opacity: 0; transition: opacity 0.12s }
@@ -35,7 +35,7 @@
   </head>
   <body>
     <canvas id="stage" role="img" aria-label="The human body in three dimensions. Drag to turn, pinch or scroll to zoom, tap a part to name it."></canvas>
-    <div class="loading" role="progressbar" aria-label="Loading the body" aria-valuemin="0" aria-valuemax="100"><img alt=""><div class="fill"><img alt=""></div><div class="front"><p><span>0%</span></p></div></div>
+    <div class="loading" role="progressbar" aria-label="Loading the body" aria-valuemin="0" aria-valuemax="100"><img alt=""><div class="front"><p><span>0%</span></p></div></div>
     <!-- src/early.ts -->
     <div id="root"></div>
     <noscript><p style="position:relative;margin:0;padding:32px 24px;color:#fff;font:17px/1.5 system-ui,sans-serif">The body is drawn with JavaScript, which is switched off in this browser. An AI assistant that is to show a medical report on it finds out how in <a href="agents.md" style="color:inherit">agents.md</a>.</p></noscript>
