@@ -15,7 +15,7 @@ import { bringTexts } from './texts.ts'
 import { App } from './ui/app.tsx'
 
 early.mark('app', 1)
-createRoot(document.getElementById('root')!).render(<App />)
+void early.styled.then(() => createRoot(document.getElementById('root')!).render(<App />))
 
 let following = false
 
@@ -37,7 +37,6 @@ async function boot(view?: Float32Array) {
   // Lets tests and the console reach the renderer
   Object.assign(window, { __stage: stage, __director: director })
   if (get().quality !== 'auto') stage.setTier(get().quality === 'fine' ? 2 : 0)
-  set({ loaded: 1 })
   await director.open(view)
   if (stage.gone || following) return
   following = true

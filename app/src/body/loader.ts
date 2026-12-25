@@ -15,7 +15,8 @@ export class Loader {
 
   constructor() {
     try {
-      this.worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' })
+      // The start page has one going already
+      this.worker = early.worker() ?? new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' })
       this.worker.onmessage = (e: MessageEvent<{ id: number; out?: Uint8Array<ArrayBuffer>; error?: string }>) => {
         const { id, out, error } = e.data
         const job = this.jobs.get(id)
@@ -41,7 +42,20 @@ export class Loader {
     this.jobs.clear()
   }
 
+  private soon = new Map<string, Promise<Uint8Array<ArrayBuffer>>>()
+  /** Unpack something already that will be asked for in a moment */
+  ahead(spec: PackSpec) {
+    const job = this.load(spec)
+    job.catch(() => {})
+    this.soon.set(spec.url, job)
+  }
+
   async load(spec: PackSpec): Promise<Uint8Array<ArrayBuffer>> {
+    const soon = this.soon.get(spec.url)
+    if (soon) {
+      this.soon.delete(spec.url)
+      return soon
+    }
     const full = { ...spec, url: new URL(spec.url, document.baseURI).href }
     // The start page may have asked for it already. If that went wrong, ask again.
     const got = await early.take(address(spec.url))?.then((r) => r.arrayBuffer()).catch(() => undefined)

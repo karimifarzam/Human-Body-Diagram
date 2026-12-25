@@ -60,7 +60,7 @@ function Modes() {
 }
 
 /** Which of the two bodies is on show. Hers is on its way as soon as someone reaches for the switch. */
-function Bodies() {
+function Bodies({ ready }: { ready: boolean }) {
   const coming = use((s) => s.coming)
   const body = use((s) => (s.coming ? 'female' : s.body))
   const missed = use((s) => s.missed)
@@ -70,7 +70,7 @@ function Bodies() {
     return () => clearTimeout(t)
   }, [missed])
   return (
-    <div className="bodies" data-coming={coming || undefined} onPointerEnter={() => void theDirector()?.stage.fetchHer().catch(() => {})}>
+    <div className="bodies" inert={!ready} data-coming={coming || undefined} onPointerEnter={() => void theDirector()?.stage.fetchHer().catch(() => {})}>
       <Choice<Sex> small label="Body" value={body} onChange={(b) => void showBody(b, true)} options={[{ value: 'male', name: 'Male' }, { value: 'female', name: 'Female' }]} />
       <p role="status">{missed && 'The female body did not arrive. Check the connection and try again.'}</p>
     </div>
@@ -134,26 +134,26 @@ export function App() {
     document.documentElement.dataset.look = theme
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'light' ? '#f2f2f2' : '#000000')
   }, [theme])
-  useRoom([layout, mode, ready, e?.index, loaded === 2, round, !!report])
+  useRoom([layout, mode, ready, e?.index, loaded === 1, round, !!report])
   useKeys()
   return (
-    <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 2 || undefined}>
+    <div className="app" data-mode={mode} data-wide={wide || undefined} data-ready={loaded === 1 || undefined}>
       <Labels />
       {report && <Suspense><Callouts few={!wide} /></Suspense>}
       <i className="scrim" />
       <header className="top" data-dock="top" data-pad="4">
         {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}<span>Human body</span></p>}
-        {ready && <Bodies />}
+        <Bodies ready={ready} />
         {wide && <Modes />}
         <div className="top-end">
           <SearchButton short={!wide} />
           <button className="icon-button" aria-label="See the whole body" onClick={() => (mode === 'move' ? theDirector()?.frameMovement() : theDirector()?.stage.home())}><WholeIcon /></button>
-          <SettingsButton ready={loaded === 2} />
+          <SettingsButton ready={loaded === 1} />
         </div>
       </header>
       {ready && (wide ? <Wide key={round} mode={mode} low={layout === 'low'} /> : <Narrow key={round} mode={mode} />)}
       {failed && <Failed why={failed} />}
-      {(loaded === 2 || search) && <Suspense><SearchDialog /></Suspense>}
+      {(loaded === 1 || search) && <Suspense><SearchDialog /></Suspense>}
       {asking && <Suspense><Ask /></Suspense>}
       <div id="sheets" />
     </div>

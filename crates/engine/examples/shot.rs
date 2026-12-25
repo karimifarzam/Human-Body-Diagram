@@ -142,10 +142,15 @@ fn main() {
     }
     e.exposure = num("ev", 1.0);
     e.cam.size = glam::Vec2::new(w as f32, h as f32);
+    // Room left on each side: left, top, right, bottom
+    let inset: Vec<f32> = list("inset").iter().map(|x| x.parse().unwrap()).collect();
+    if inset.len() == 4 {
+        e.cam.set_inset(glam::Vec4::from_slice(&inset), true);
+    }
     let (c, r) = if lo.x < hi.x { ((lo + hi) * 0.5, (hi - lo).length() * 0.5) } else { (Vec3::new(0.0, 0.875, -0.01), 0.9) };
     let fit = list("fit");
     if !fit.is_empty() {
-        let ids: Vec<usize> = (0..e.atlas.parts.len()).filter(|&i| { let d = &parts[e.atlas.parts[i].src]; fit.iter().any(|f| d["n"] == **f || d["s"] == **f || f.strip_suffix(".l").is_some_and(|n| d["n"] == *n && e.atlas.parts[i].centre.x > -0.01)) }).collect();
+        let ids: Vec<usize> = (0..e.atlas.man.count).filter(|&i| { let d = &parts[e.atlas.parts[i].src]; fit.iter().any(|f| d["n"] == **f || d["s"] == **f || f.strip_suffix(".l").is_some_and(|n| d["n"] == *n && e.atlas.parts[i].centre.x > -0.01)) }).collect();
         let (yaw, pitch) = (num("yaw", 20.0).to_radians(), num("pitch", 4.0).to_radians());
         e.settle();
         let v = e.cam.fit(e.extent(&ids, yaw, pitch), yaw, pitch, num("margin", 1.06));

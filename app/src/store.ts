@@ -11,8 +11,8 @@ export type Around = 'solid' | 'clear' | 'hidden'
 export type Theme = 'dark' | 'light'
 
 export interface State {
-  /** 0 before the renderer runs, 1 while the first picture is on its way, then 2. early.ts draws the bar. */
-  loaded: 0 | 1 | 2
+  /** 1 once the first picture is there. Until then early.ts shows how it comes along. */
+  loaded: 0 | 1
   failed: string | null
   /** goes up each time a lost picture has been drawn again */
   round: number

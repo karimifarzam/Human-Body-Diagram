@@ -13,5 +13,14 @@ codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
 
+# Everything but the engine itself is built small: it is downloaded before the first picture, and little of it runs in
+# every frame. The two below only run at the start.
+[profile.web.package."*"]
+opt-level = "s"
+[profile.web.package.naga]
+opt-level = "z"
+[profile.web.package.serde_json]
+opt-level = "z"
+
 [profile.dev]
 opt-level = 2

@@ -96,7 +96,11 @@ export class Director {
     const shape = her ? s.fetchShape() : undefined
     shape?.catch(() => {})
     if (view) this.look(view)
-    else this.stage.home(0, 0.5, 0.04)
+    else {
+      // The interface is built once the body is there. Until then the start page knows how much room there is.
+      s.setInset(early.room(), true)
+      s.home(0, 0.5, 0.04)
+    }
     this.draw(true)
     await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
     if (shape) {
@@ -109,7 +113,7 @@ export class Director {
     if (!document.hidden) await s.drawn()
     if (s.gone) return
     early.end()
-    set({ loaded: 2 })
+    set({ loaded: 1 })
     // The skeleton is there. Muscles wrap it from the deepest layer outward.
     const muscles = s.fetch('muscle', 0)
     await s.grain()

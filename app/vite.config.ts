@@ -76,8 +76,14 @@ function earlyStart(marks: Record<string, string>): Plugin {
             sent: brotliCompressSync(program, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length,
           }
         }
+        // The styles would hold up both the first paint and the script below: it asks for them itself
+        let css: string | undefined
+        html = html.replace(/\s*<link rel="stylesheet"[^>]* href="([^"]+)"[^>]*>/, (_, href: string) => ((css = href), ''))
+        const worker = Object.keys(bundle ?? {}).find((f) => /unpack\.worker-[^/]*\.js$/.test(f))
+        if (bundle && !(css && worker)) throw new Error('The styles or the unpacker are not in the bundle')
+        const still = (name: string) => `${base}figures/${name}.webp${marks[`figures/${name}.webp`] ?? ''}`
         const index = (name: string) => file(name, marks[`atlas/${name}`] ? {} : { cache: 'no-cache' })
-        const plan: Plan = { files: [await index('atlas.bin'), await index('content.bin'), ...await simplest('bone', 'joint')], hers: [await file(man.shape.file, { priority: 'low' })], next: (await simplest('muscle')).map(([url]) => url), engine: { webgpu: await engine('webgpu'), webgl: await engine('webgl') } }
+        const plan: Plan = { css, still: { male: still('start'), female: still('female-start') }, worker: worker && base + worker, files: [await index('atlas.bin'), await index('content.bin'), ...await simplest('bone', 'joint')], hers: [await file(man.shape.file, { priority: 'low' })], next: (await simplest('muscle')).map(([url]) => url), engine: { webgpu: await engine('webgpu'), webgl: await engine('webgl') } }
         const { code } = await transformWithOxc(await readFile(join(root, 'src/early.ts'), 'utf8'), 'early.ts')
         return html.replace('<!-- src/early.ts -->', () => `<script>\n{\nconst PLAN = ${JSON.stringify(plan)}\n${code.replace(/^export .*$/gm, '').replace(/^\/\/.*$/gm, '').trim()}\n}\n</script>`)
       },

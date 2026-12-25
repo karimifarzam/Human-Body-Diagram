@@ -5,6 +5,7 @@ import type { Kind } from '../early.ts'
 import { LINES, Ways } from '../flow/ways.ts'
 import { early } from '../start.ts'
 import { Atlas, type Content, type Manifest, type Sex } from './atlas.ts'
+import type { PackSpec } from './unpack.ts'
 import { address, fixed, read, readPack } from './files.ts'
 import { Loader } from './loader.ts'
 
@@ -47,6 +48,13 @@ const frame = () => new Promise<void>((r) => {
     r()
   })
 })
+
+/** What to ask the loader for: one system at a level of detail */
+function specOf(man: Manifest, i: number, level: number): PackSpec {
+  const { levels } = man.systems[i], d = levels[level]
+  const base = levels.slice(0, level).reduce((n, l) => n + l.verts, 0)
+  return { url: BASE + d.file, sizes: d.sizes, count: d.verts, strides: MESH, corners: { count: d.indices, old: d.old, base } }
+}
 
 /** Neither WebGPU nor WebGL 2 would start */
 export class NoGraphics extends Error {}
@@ -105,11 +113,15 @@ export class Stage {
   static async open(canvas: HTMLCanvasElement, tier: Tier, sex: Sex): Promise<Stage> {
     const loader = new Loader()
     const files = Promise.all([readIndex<Manifest>('atlas.bin'), readIndex<Content>('content.bin')])
-    files.catch(() => {})
+    // The shapes of the first picture are unpacked while the renderer starts
+    files.then(([[man]]) => ['bone', 'joint'].forEach((k) => loader.ahead(specOf(man, man.systems.findIndex((s) => s.key === k), 0)))).catch(() => {})
     const start = async (kind: Kind) => {
-      const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
-      const got = await early.take(kind)?.catch(() => undefined)
-      await mod.default(got && { module_or_path: got })
+      const ours = async () => {
+        const mod = kind === 'webgpu' ? await import('../engine/webgpu/engine.js') : await import('../engine/webgl/engine.js')
+        await mod.default()
+        return mod
+      }
+      const mod = (await early.program(kind)?.catch(() => undefined)) ?? await ours()
       const [[, bytes]] = await files
       try {
         return (await mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share))) as Body
@@ -183,9 +195,8 @@ export class Stage {
     const { systems } = this.man
     const i = systems.findIndex((s) => s.key === system)
     if (i < 0) return
-    const { levels } = systems[i], d = levels[level]
-    const base = levels.slice(0, level).reduce((n, l) => n + l.verts, 0)
-    const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, count: d.verts, strides: MESH, corners: { count: d.indices, old: d.old, base } })
+    const d = systems[i].levels[level]
+    const bytes = await this.loader.load(specOf(this.man, i, level))
     // A big pack goes to the graphics chip over several frames, so that none of them has to wait for it
     let from = 0, sent = 0
     for (let stream = 0; stream < 5; stream++) {

@@ -1,10 +1,11 @@
-"""The small cut-out figures in the row of body systems.
+"""The small cut-out figures in the row of body systems, and the skeletons that stand in for the body while it loads.
 
     figures.py <atlas dir> <figures dir> [figure ...]
 
 There is one for every system, and another for the woman's body, such as `skin` and `female-skin`. The atlas dir is app/public/atlas, the figures dir app/public/figures. Needs Pillow, numpy and a graphics
 driver (a software one will do), and first `cargo build --release -p engine --features native --example shot`.
 Each figure is drawn on black and on white; the difference between the two gives its transparency.
+`start` and `female-start` are framed as `Director.open` frames the first picture, so that one gives way to the other.
 """
 import os, subprocess, sys, tempfile
 import numpy as np
@@ -29,10 +30,25 @@ FIGURES = {
 }
 
 
+# The still is this high, as high as the room that the body has, and shows the middle of it. The window goes on around it.
+TALL, WIDE, AROUND = 960, 352, 264
+
+
 def draw(name, atlas, folder):
     her = name.startswith("female-")
     y, half, more = BODIES["female-" if her else ""]
+    if name.endswith("start"):
+        size = TALL + 2 * AROUND
+        what = [*more, f"w={size}", f"h={size}", f"inset={','.join([str(AROUND)] * 4)}", "show=bone,joint", "level=0", "fit=bone", "margin=1.06", "yaw=28.648", "pitch=2.292"]
+        side = (size - WIDE) // 2
+        im = cut_out(name, atlas, folder, what)[AROUND : AROUND + TALL, side : side + WIDE]
+        return image(im)
     what = [*more, f"y={y}", f"span={half * W / H:.4f}", *FIGURES[name.removeprefix("female-")]]
+    return image(cut_out(name, atlas, folder, what).reshape(H, K, W, K, 4).mean((1, 3)))
+
+
+def cut_out(name, atlas, folder, what):
+    "colours times transparency, and transparency"
     shots = []
     for bg in (0, 1):
         path = os.path.join(folder, f"{name}-{bg}.png")
@@ -43,7 +59,10 @@ def draw(name, atlas, folder):
     alpha = np.clip(1 - ((b - a) / (high - low)).mean(2), 0, 1)
     alpha = np.clip((alpha - 0.04) / 0.92, 0, 1)[..., None]
     colour = np.where(alpha > 0.02, (a - low * (1 - alpha)) / np.maximum(alpha, 0.02), 0)
-    im = np.dstack([np.clip(colour, 0, 1) * alpha, alpha]).reshape(H, K, W, K, 4).mean((1, 3))
+    return np.dstack([np.clip(colour, 0, 1) * alpha, alpha])
+
+
+def image(im):
     rgb = im[..., :3] / np.maximum(im[..., 3:], 1e-3)
     return Image.fromarray((np.dstack([np.clip(rgb, 0, 1), im[..., 3]]) * 255 + 0.5).astype(np.uint8), "RGBA")
 
@@ -51,6 +70,6 @@ def draw(name, atlas, folder):
 if __name__ == "__main__":
     atlas, out, *names = sys.argv[1:]
     with tempfile.TemporaryDirectory() as folder:
-        for name in names or [body + system for body in BODIES for system in FIGURES]:
-            draw(name, atlas, folder).save(os.path.join(out, f"{name}.webp"), quality=86, method=6)
+        for name in names or [body + system for body in BODIES for system in [*FIGURES, "start"]]:
+            draw(name, atlas, folder).save(os.path.join(out, f"{name}.webp"), quality=78 if name.endswith("start") else 86, alpha_quality=80, method=6)
             print(name)
