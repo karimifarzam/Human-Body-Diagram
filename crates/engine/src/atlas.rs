@@ -241,8 +241,8 @@ impl Atlas {
                 ranges: p.r.map(|r| [place(0, r[0]), place(1, r[1]), place(2, r[2])]),
                 flow: p.f.unwrap_or(-1),
                 sex: p.w,
-                // Her skin between the legs is stored like the skin around it, so that they always meet
-                own: p.w == 1 && p.m != SKIN,
+                // Her skin between the legs, and the fat below, are stored like those around them, so that they always meet
+                own: p.w == 1 && p.m != SKIN && p.m != FAT,
                 outer: p.m == SKIN || p.m == FAT,
                 sheet: matches!(p.m, SKIN | FILM | FAT),
                 home: if p.r.is_some() { of(&p.s) } else { tube },

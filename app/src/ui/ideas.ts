@@ -1,10 +1,12 @@
 // Where to start in each system: structures worth a look, and why.
 import type { System } from '../body/systems.ts'
 
-export const IDEAS: Record<System, { title: string; say: string; list: [name: string, why: string][] }> = {
+/** `hers`: how the female body differs there, said first when that one is on show */
+export const IDEAS: Record<System, { title: string; say: string; hers?: string; list: [name: string, why: string][] }> = {
   skin: {
     title: 'What the surface tells',
     say: 'Pick a landmark, or drag the depth line down to go inside.',
+    hers: 'This body is about 12 cm shorter than the male one, with narrower shoulders and hips that are just as wide.',
     list: [
       ['Carotid triangle', 'Where you feel the pulse in the neck'],
       ['Cubital fossa', 'The crook of the elbow, where blood is drawn'],
@@ -18,6 +20,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   fat: {
     title: 'Between skin and fascia',
     say: 'Fat sits in small chambers here, between walls of fibre that tie the skin down. It stores energy, holds warmth and takes knocks. Veins, nerves and lymph vessels run through it.',
+    hers: 'Women carry more of this layer than men, above all at the hips, the thighs and the breasts.',
     list: [
       ['Adipose tissue of breast', 'Most of the breast, around its glands'],
       ['Heel fat pad', 'Closed chambers that take the shock of every step'],
@@ -47,6 +50,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   muscle: {
     title: 'Under the surface',
     say: 'Pick a muscle you cannot see from outside, or tap anything on the body.',
+    hers: 'Women have about a third less muscle than men. The gap is widest in the arms and shoulders.',
     list: [
       ['Levator scapulae', 'Lifts the shoulder blade, under trapezius'],
       ['Psoas major', 'From the spine through the pelvis to the thigh'],
@@ -61,6 +65,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   bone: {
     title: 'The frame',
     say: 'Pick a bone to move it at its joint and see what is attached to it, or tap any bone.',
+    hers: 'The pelvis is as wide as in the male body, though the body is 12 cm shorter. Its inlet is rounder and the arch below the pubic bones wider, which leaves room for a birth.',
     list: [
       ['Atlas (C1)', 'The ring that carries the skull'],
       ['Hyoid bone', 'Hangs in the throat and touches no other bone'],
@@ -89,6 +94,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   vessel: {
     title: 'The way around',
     say: 'Pick a vessel, or open Blood to watch the heart drive it.',
+    hers: 'The womb and the ovaries have vessels of their own. Those of the ovaries spring from the aorta, up near the kidneys.',
     list: [
       ['Left coronary artery', 'Feeds the heart itself'],
       ['Internal carotid artery', 'The main supply of the brain'],
@@ -117,6 +123,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   organ: {
     title: 'The workings',
     say: 'Pick an organ, or tap one on the body.',
+    hers: 'Womb, tubes, ovaries and vagina lie between the bladder and the rectum.',
     list: [
       ['Liver', 'The largest gland, under the right ribs'],
       ['Stomach', 'Mixes a meal for two to four hours'],
@@ -135,6 +142,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
   lymph: {
     title: 'The way back',
     say: 'What leaks out of the blood returns through these vessels, past nodes that check it for germs. Pick a vessel, a group of nodes or an organ of defence.',
+    hers: 'A net of vessels gathers the lymph of the breast. About three quarters of it goes to the armpit.',
     list: [
       ['Thoracic duct', 'Returns the lymph of three quarters of the body'],
       ['Superficial lymphatic vessels of lower limb', 'From the foot up to the groin'],
@@ -151,7 +159,7 @@ export const IDEAS: Record<System, { title: string; say: string; list: [name: st
 /** Where the blood can be followed to, and the vessel that leads there */
 export const WAYS: [string, string][] = [
   ['Left coronary artery', 'Heart muscle'], ['Internal carotid artery', 'Brain'], ['Left renal artery', 'Kidney'], ['Common hepatic artery', 'Liver'],
-  ['Radial artery', 'Wrist pulse'], ['Femoral artery', 'Thigh'], ['Dorsalis pedis artery', 'Top of the foot'],
+  ['Radial artery', 'Wrist pulse'], ['Femoral artery', 'Thigh'], ['Dorsalis pedis artery', 'Top of the foot'], ['Uterine artery', 'Womb'],
 ]
 
 /** Offered before anything is typed */

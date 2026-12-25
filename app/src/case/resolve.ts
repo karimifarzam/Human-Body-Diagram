@@ -145,7 +145,8 @@ export function patches(atlas: Atlas, { parts, spot }: Pick<Item, 'parts' | 'spo
 }
 
 /** The part that a finding of a known size sits on, and its middle on the body at rest, on the side where it is */
-export function middle(atlas: Atlas, { parts, spot }: Pick<Item, 'parts' | 'spot'>): { part: number; at: Vec } {
+export function middle(atlas: Atlas, { parts: all, spot }: Pick<Item, 'parts' | 'spot'>): { part: number; at: Vec } {
+  const parts = atlas.flesh(all)
   const flip = (part: number, [x, y, z]: Vec): Vec => [atlas.source[part] === part ? x : -x, y, z]
   const p = patches(atlas, { parts, spot })[0]
   if (p?.r) return { part: p.part, at: flip(p.part, p.at) }
@@ -154,8 +155,8 @@ export function middle(atlas: Atlas, { parts, spot }: Pick<Item, 'parts' | 'spot
     return { part: p.part, at: flip(p.part, [0, 1, 2].map((i) => c[i] + h[i] * n[i] * 0.55) as Vec) }
   }
   // Of a group, the member nearest to the middle of them all
-  const all = parts.map((i) => ({ i, c: flip(i, atlas.raw(i).c as Vec) }))
-  const mid = [0, 1, 2].map((k) => all.reduce((s, a) => s + a.c[k], 0) / all.length)
-  const best = all.reduce((a, b) => (Math.hypot(...b.c.map((v, k) => v - mid[k])) < Math.hypot(...a.c.map((v, k) => v - mid[k])) ? b : a))
+  const each = parts.map((i) => ({ i, c: flip(i, atlas.raw(i).c as Vec) }))
+  const mid = [0, 1, 2].map((k) => each.reduce((s, a) => s + a.c[k], 0) / each.length)
+  const best = each.reduce((a, b) => (Math.hypot(...b.c.map((v, k) => v - mid[k])) < Math.hypot(...a.c.map((v, k) => v - mid[k])) ? b : a))
   return { part: best.i, at: best.c }
 }

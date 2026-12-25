@@ -64,6 +64,7 @@ Segment VII of liver: Segmentum posterius laterale dextrum hepatis (VII)
 Segment VIII of liver: Segmentum posterius mediale dextrum hepatis (VIII)
 Fat body of orbit: Corpus adiposum orbitae
 Perirenal fat capsule: Capsula adiposa perirenalis
+Dartos fascia: Tunica dartos
 Membranous layer of subcutaneous tissue of abdomen: Stratum membranosum telae subcutaneae abdominis
 Canal of cervix: Canalis cervicis uteri
 Ovarian ligament: Ligamentum ovarii proprium

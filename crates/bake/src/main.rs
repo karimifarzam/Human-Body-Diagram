@@ -14,6 +14,7 @@ mod pads;
 mod geom;
 mod rig;
 mod shape;
+mod threads;
 mod woman;
 
 use bvh::Bvh;
@@ -70,7 +71,7 @@ pub struct Part {
     pub piece: String,
     /// `woman::HERS` or `woman::HIS` for what only one of the two bodies has. Hers lie where they are in her.
     pub sex: u8,
-    /// for her own patch of skin: places and normals in the man's body, from which it is carried like the skin around it
+    /// for her own skin and the fat below it: places and normals in the man's body, from which both are carried like what is around them
     home: Option<(Vec<Vec3>, Vec<Vec3>)>,
     /// corners along a cut, which both sides keep, and those on the flat faces of it
     seam: Vec<bool>,
@@ -431,10 +432,12 @@ fn main() {
     cover.settle(&mut parts, &rg);
     cover.lend(&mut parts);
     lap("skin settled");
-    fat::build(&mut parts, &cover, &sheet, woman::Outline::read(dir).as_ref());
+    let source = woman::Source::read(dir);
+    let layer = fat::build(&mut parts, &cover, &sheet, source.as_ref());
+    threads::lay(&mut parts, &layer, &cover, &sheet, &rg, source.as_ref());
     pads::build(&mut parts, &cover, &sheet, &rg);
     lap("fat");
-    let her = woman::join(&mut parts, dir, &rg, &jb);
+    let her = source.map(|s| woman::join(&mut parts, s, &layer, &rg, &jb));
     lap("the woman's own parts");
 
     // ---- Levels of detail as nested vertex subsets ----
@@ -455,6 +458,9 @@ fn main() {
     }
     if a.iter().any(|x| x == "--stray") {
         stray(&parts, her.as_ref());
+        if let Some(w) = &her {
+            folded(&parts, w);
+        }
         return lap("measured");
     }
     lap("levels of detail");
@@ -1618,7 +1624,7 @@ fn lods_joined(parts: &mut [Part], s: usize, her: Option<&woman::Woman>) {
         idx.extend(p.tri.iter().filter(|t| !wall(t)).flatten().map(|v| v + base));
     }
     let hers: Vec<Vec3> = if her.is_none() { vec![] } else { pos.iter().zip(attr.chunks(9)).map(|(p, a)| Vec3::from(*p) + Vec3::from_slice(&a[6..])).collect() };
-    let lock: Vec<bool> = pos.iter().map(|p| her.is_some_and(|w| s == sys("skin") && w.on_edge((*p).into()))).collect();
+    let lock: Vec<bool> = pos.iter().map(|p| her.is_some_and(|w| (s == sys("skin") || s == sys("fat")) && w.on_edge((*p).into()))).collect();
     // The fascia is smooth to begin with, and its texture runs on evenly
     let film = s == sys("fascia") || s == sys("fat");
     let dw = HER_SHARE / extent(pos.iter());
@@ -1641,6 +1647,40 @@ fn lods_joined(parts: &mut [Part], s: usize, her: Option<&woman::Woman>) {
             p.lod[l] = if o.is_empty() { vec![] } else { meshopt::optimize_vertex_cache(&o, p.pos.len()) };
         }
     }
+}
+
+/// Where a surface that is smooth in him has a sharp fold in her, as where neighbours go by different fields
+fn folded(parts: &[Part], w: &woman::Woman) {
+    let mut sum: Vec<(usize, &str, Vec3)> = parts
+        .par_iter()
+        .filter(|p| !p.tri.is_empty() && p.sex == 0)
+        .filter_map(|p| {
+            let place: Vec<Vec3> = (0..p.pos.len() as u32).map(|v| w.place(p, v)).collect();
+            let mut side: HashMap<(woman::Key, woman::Key), [Vec3; 2]> = HashMap::new();
+            let (mut n, mut at) = (0, Vec3::ZERO);
+            for t in &p.tri {
+                let face = |q: &[Vec3]| (q[t[1] as usize] - q[t[0] as usize]).cross(q[t[2] as usize] - q[t[0] as usize]);
+                let (his, hers) = (face(&p.pos), face(&place));
+                if his.length() < 1e-9 || hers.length() < 1e-10 {
+                    continue;
+                }
+                let own = [his.normalize(), hers.normalize()];
+                for k in 0..3 {
+                    let (a, b) = (woman::key(p.pos[t[k] as usize]), woman::key(p.pos[t[(k + 1) % 3] as usize]));
+                    if let Some(o) = side.insert((a.min(b), a.max(b)), own) {
+                        if o[0].dot(own[0]) > 0.5 && o[1].dot(own[1]) < -0.2 {
+                            n += 1;
+                            at = place[t[k] as usize];
+                        }
+                    }
+                }
+            }
+            (n > 0).then_some((n, p.name.as_str(), at))
+        })
+        .collect();
+    sum.sort_by(|a, b| b.0.cmp(&a.0));
+    println!("  folded in her: {} edges", sum.iter().map(|x| x.0).sum::<usize>());
+    sum.iter().take(25).for_each(|x| println!("    {} {} near {:.3}", x.0, x.1, x.2));
 }
 
 /// How far the levels of detail stray from the full surface, in him and in her: half of all corners, one
@@ -2040,7 +2080,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
             if !p.lines.is_empty() {
                 o["f"] = json!(if flow::flows(p) || p.name == flow::TWIG { flow::group(p) as i32 } else { -1 });
             }
-            if fat::holds(p) {
+            if threads::holds(p) {
                 o["t"] = json!(1);
             }
             if p.cover > 0.0 {

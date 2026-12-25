@@ -208,11 +208,11 @@ export function Suggestions() {
   const system = use((s) => s.shown.at(-1) ?? 'muscle')
   const atlas = useAtlas()
   if (!atlas) return null
-  const { title, say, list } = IDEAS[system]
+  const { title, say, hers, list } = IDEAS[system]
   return (
     <section className="suggestions">
       <h2>{title}</h2>
-      <p className="say">{say}</p>
+      <p className="say">{atlas.sex === 'female' && hers ? `${hers} ${say}` : say}</p>
       <ul>
         {list.map(([n, why]) => {
           const e = atlas.named(n)

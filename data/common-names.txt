@@ -324,6 +324,8 @@ Subcutaneous fat of thigh: thigh fat
 Subcutaneous fat of arm: upper arm fat
 Subcutaneous fat of loin: love handles; flank fat
 Subcutaneous fat of front of neck: double chin
+Subcutaneous fat of mons pubis and labia majora: mons pubis; pubic mound; labial fat
+Dartos fascia: dartos; dartos muscle; superficial fascia of penis; superficial fascia of scrotum
 Membranous layer of subcutaneous tissue of abdomen: Scarpa's fascia; membranous layer
 Heel fat pad: heel pad; heel cushion
 Buccal fat pad: cheek fat; buccal fat; Bichat's fat pad

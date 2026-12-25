@@ -365,7 +365,8 @@ export class Atlas {
   /** The same where the part lies in this body */
   room(i: number): number[] {
     const b = this.box(i)
-    if (!this.carry || this.raw(i).w) return b
+    // Her own skin, and the fat below it, are stored like those around them
+    if (!this.carry || (this.raw(i).w && this.raw(i).s !== 'skin' && this.raw(i).s !== 'fat')) return b
     let out = this.rooms.get(i)
     if (!out) {
       const skin = this.system[i] === 'skin' ? 1 : 0
@@ -397,6 +398,12 @@ export class Atlas {
     const ids = !this.paired(e) || side === 'both' ? [...e.left, ...e.right] : side === 'l' ? e.left : [...e.left.filter((i) => this.sideOf[i] === 0), ...e.right]
     const some = ids.filter((i) => (this.system[i] === 'fascia') === sheet)
     return some.length ? some : ids
+  }
+
+  /** The same parts without the fat around them, unless that is all there is. For the breast: its gland. */
+  flesh(parts: number[]): number[] {
+    const own = parts.filter((i) => this.system[i] !== 'fat')
+    return own.length ? own : parts
   }
 
   /** Muscles lying over an entity, largest share first */

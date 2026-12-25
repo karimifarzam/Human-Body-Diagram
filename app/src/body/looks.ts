@@ -63,8 +63,8 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
   if (s.deep && solid.has('muscle')) ['deep', 'pad'].forEach((x) => solid.add(x))
   const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
   const picked = focus.size + cast.size > 0
-  // The breast as a whole is shown with the gland inside its fat
-  const inside = s.focus.some((i) => atlas.system[i] === 'organ')
+  // Fat turns to glass around a gland that is picked along with it
+  const flesh = new Set(atlas.flesh(s.focus))
   // A joint in hand is seen between its bones, not in thin air
   const bones = picked && s.around === 'solid' && s.shown.every((k) => k === 'joint')
   out.fill(0)
@@ -76,7 +76,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       continue
     }
     if (focus.has(i)) {
-      out[at + (sys === 'fat' && inside ? 1 : 0)] = 1
+      out[at + (flesh.has(i) ? 0 : 1)] = 1
       out[at + 2] = 1
       continue
     }

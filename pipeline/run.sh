@@ -2,8 +2,10 @@
 # From the source models to the files the app loads.
 #   pipeline/run.sh <work dir> [--fast]
 # The work dir is the one pipeline/fetch.sh filled; it receives raw/ and out/.
-# Needs Python with bpy, numpy and scipy (name it in $PYTHON), and Rust.
+# Needs Python with bpy, numpy, scipy and trimesh (name it in $PYTHON), and Rust.
 # --fast casts fewer rays for the baked shade, for trying things out.
+# The woman's body is made from the man's once, into raw/woman.json and what goes with it. Delete that file to
+# make it again, as after a change to the man's shape or to pipeline/female.
 set -euo pipefail
 work=$(cd "$1" && pwd)
 fast=${2:-}
@@ -17,6 +19,14 @@ if [ ! -f "$work/raw/raw.json" ]; then
 fi
 $py -I pipeline/skin.py "$work/raw"
 cargo build --release -p bake
+if [ ! -f "$work/raw/woman.json" ]; then
+  mkdir -p "$work/male"
+  ./target/release/bake "$work/raw" "$work/male" --shape
+  for step in match form pelvis bones muscles skin groin room groin parts export; do
+    echo "her body: $step"
+    WORK="$work" $py "pipeline/female/$step.py"
+  done
+fi
 ./target/release/bake "$work/raw" "$work/out" $fast
 $py -I pipeline/content.py . "$work/raw" "$work/out" "$work/TA2.csv" "$work/out"
 # Static hosts do not all compress JSON, so it ships compressed

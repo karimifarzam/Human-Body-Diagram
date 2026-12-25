@@ -58,7 +58,7 @@ pub fn group(p: &Part) -> usize {
     }
 }
 
-/// Drop points that add neither bend nor taper.
+/// Drop points that add neither bend nor taper, in her as in him.
 pub fn thin(l: &[Pt], tol: f32) -> Vec<Pt> {
     fn go(l: &[Pt], a: usize, b: usize, tol: f32, keep: &mut [bool]) {
         if b <= a + 1 {
@@ -68,7 +68,8 @@ pub fn thin(l: &[Pt], tol: f32) -> Vec<Pt> {
         let mut m = (0f32, a);
         for i in a + 1..b {
             let t = ((l[i].p - l[a].p).dot(d) / d.length_squared().max(1e-12)).clamp(0.0, 1.0);
-            let e = (l[a].p + d * t).distance(l[i].p) + 0.7 * (l[a].r + (l[b].r - l[a].r) * t - l[i].r).abs();
+            let off = |f: fn(&Pt) -> f32| (f(&l[a]) + (f(&l[b]) - f(&l[a])) * t - f(&l[i])).abs();
+            let e = (l[a].p + d * t).distance(l[i].p) + 0.7 * off(|q| q.r) + 0.012 * off(|q| q.cover);
             if e > m.0 {
                 m = (e, i);
             }

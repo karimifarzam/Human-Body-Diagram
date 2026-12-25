@@ -8,3 +8,4 @@ app/public/agents.md
 app/public/names/
 .DS_Store
 *.log
+__pycache__/

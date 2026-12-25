@@ -1,7 +1,7 @@
 //! The woman's body. What she shares with the man is carried from its place in him to its place in her by
 //! two smooth fields, one for all that lies inside and one for the skin. What only she has is stored as it
 //! lies in her. `pipeline/female` works out both.
-use crate::{Part, Skin, classify::{mat, sys}, even, flow, rig::Rig, top4, weights};
+use crate::{Part, Skin, classify::{mat, sys}, even, fat::Fat, flow, rig::Rig, top4, weights};
 use crate::bvh::Bvh;
 use glam::{Vec2, Vec3};
 use rayon::prelude::*;
@@ -146,7 +146,7 @@ fn by_skin(p: &Part, i: usize) -> f32 {
 
 pub struct Woman {
     pub field: Field,
-    /// Places along the edge of the skin that is another in her: these stay at every level of detail
+    /// Places along the edge of the skin that is another in her, and of the fat below: these stay at every level of detail
     pub edge: HashSet<Key>,
 }
 
@@ -195,15 +195,37 @@ pub struct Outline {
 const ACROSS: Vec3 = Vec3::new(0.906308, 0.0, -0.422618);
 const OUT: Vec3 = Vec3::new(0.422618, 0.0, 0.906308);
 
-impl Outline {
-    pub fn read(dir: &str) -> Option<Outline> {
+/// What pipeline/female hands over: the fields that turn his body into hers, and the parts only she has
+pub struct Source {
+    file: File,
+    v: Vec<f32>,
+    t: Vec<u32>,
+    l: Vec<f32>,
+    field: Field,
+}
+
+impl Source {
+    pub fn read(dir: &str) -> Option<Source> {
         let file: File = serde_json::from_slice(&std::fs::read(format!("{dir}/woman.json")).ok()?).unwrap();
-        let v = crate::read_f32(&format!("{dir}/woman_v.f32"));
-        let all: Vec<Vec2> = file
+        let raw: Vec<i32> = std::fs::read(format!("{dir}/woman_field.i32")).unwrap().chunks_exact(4).map(|c| i32::from_le_bytes(c.try_into().unwrap())).collect();
+        let n = file.grid.n.iter().product::<usize>();
+        let q = [0, 1].map(|f| raw[f * n * 3..(f + 1) * n * 3].chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>());
+        let field = Field { n: file.grid.n, lo: file.grid.lo.into(), hi: file.grid.hi.into(), step: file.grid.step, q };
+        Some(Source { v: crate::read_f32(&format!("{dir}/woman_v.f32")), t: crate::read_u32(&format!("{dir}/woman_t.u32")), l: crate::read_f32(&format!("{dir}/woman_l.f32")), file, field })
+    }
+
+    /// How far apart the two fields take a place
+    pub fn apart(&self, p: Vec3) -> f32 {
+        self.field.shift(p, false).distance(self.field.shift(p, true))
+    }
+
+    pub fn outline(&self) -> Outline {
+        let all: Vec<Vec2> = self
+            .file
             .parts
             .iter()
             .filter(|it| it.n.starts_with("Glandular tissue of breast") || it.n.starts_with("Suspensory ligaments of breast"))
-            .flat_map(|it| (it.v[0]..it.v[0] + it.v[1]).map(|k| flat(Vec3::from_slice(&v[k * 16..]))))
+            .flat_map(|it| (it.v[0]..it.v[0] + it.v[1]).map(|k| flat(Vec3::from_slice(&self.v[k * 16..]))))
             .collect();
         let (lo, hi) = all.iter().fold((Vec2::MAX, Vec2::MIN), |b, q| (b.0.min(*q), b.1.max(*q)));
         let mid = (lo + hi) * 0.5;
@@ -221,9 +243,11 @@ impl Outline {
             r = round(&r, &|x| x.iter().sum::<f32>() / x.len() as f32, 3);
         }
         r.iter_mut().for_each(|x| *x += 0.003);
-        Some(Outline { mid, r })
+        Outline { mid, r }
     }
+}
 
+impl Outline {
     /// The place on the outline in the direction of this one, and how far this one is beyond it
     pub fn edge(&self, p: Vec3) -> (Vec3, f32) {
         let q = flat(p) - self.mid;
@@ -247,14 +271,8 @@ fn flat(p: Vec3) -> Vec2 {
 }
 
 /// Marks what a woman does not have and adds what only she does, at the end of the list
-pub fn join(parts: &mut Vec<Part>, dir: &str, rg: &Rig, jb: &[Bvh]) -> Option<Woman> {
-    let file: File = serde_json::from_slice(&std::fs::read(format!("{dir}/woman.json")).ok()?).unwrap();
-    let (v, t, l) = (crate::read_f32(&format!("{dir}/woman_v.f32")), crate::read_u32(&format!("{dir}/woman_t.u32")), crate::read_f32(&format!("{dir}/woman_l.f32")));
-    let raw: Vec<i32> = std::fs::read(format!("{dir}/woman_field.i32")).unwrap().chunks_exact(4).map(|c| i32::from_le_bytes(c.try_into().unwrap())).collect();
-    let n = file.grid.n.iter().product::<usize>();
-    let q = [0, 1].map(|f| raw[f * n * 3..(f + 1) * n * 3].chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect::<Vec<_>>());
-    let field = Field { n: file.grid.n, lo: file.grid.lo.into(), hi: file.grid.hi.into(), step: file.grid.step, q };
-
+pub fn join(parts: &mut Vec<Part>, source: Source, fat: &Fat, rg: &Rig, jb: &[Bvh]) -> Woman {
+    let Source { file, v, t, l, field } = source;
     let his: HashSet<&str> = file.own.iter().chain(&file.male).map(|s| s.as_str()).collect();
     for n in &his {
         assert!(parts.iter().any(|p| p.name == *n), "no {n}");
@@ -313,6 +331,8 @@ pub fn join(parts: &mut Vec<Part>, dir: &str, rg: &Rig, jb: &[Bvh]) -> Option<Wo
         }
         if p.mat == mat::SKIN {
             edge.extend(p.pos.iter().zip(&p.seam).filter(|x| *x.1).map(|x| key(*x.0)));
+            parts.push(mound(&p, &col(6), fat, &field));
+            edge.extend(fat.rim.values().map(|r| key(r.0)));
             p.home = Some((std::mem::take(&mut p.pos), col(6)));
         }
         p.pos = col(3);
@@ -322,7 +342,34 @@ pub fn join(parts: &mut Vec<Part>, dir: &str, rg: &Rig, jb: &[Bvh]) -> Option<Wo
         parts.push(p);
     }
     println!("  hers alone: {} parts, his alone: {}", parts.iter().filter(|p| p.sex == HERS).count(), parts.iter().filter(|p| p.sex == HIS).count());
-    Some(Woman { field, edge })
+    Woman { field, edge }
+}
+
+/// The fat below her own skin between the legs, which goes on from the fat around it: that of the mound in front
+/// and of the folds on both sides
+fn mound(skin: &Part, nrm: &[Vec3], fat: &Fat, field: &Field) -> Part {
+    let at: Vec<(Vec3, f32)> = skin.pos.iter().zip(nrm).zip(&skin.seam).map(|((p, n), &s)| if s { *fat.rim.get(&key(*p)).expect("no fat at the edge of her skin") } else { (*p - *n * 0.0014, 1.0) }).collect();
+    let pos: Vec<Vec3> = at.iter().map(|a| a.0).collect();
+    Part {
+        name: "Subcutaneous fat of mons pubis and labia majora".into(),
+        side: skin.side.clone(),
+        path: vec!["Subcutaneous tissue".into(), "Regions of human body".into()],
+        sys: sys("fat"),
+        mat: mat::FAT,
+        mirrored: skin.mirrored,
+        sex: HERS,
+        pos: at.iter().map(|a| a.0 + field.mixed(a.0, a.1)).collect(),
+        home: Some((pos, nrm.to_vec())),
+        nrm: skin.nrm.clone(),
+        mask: vec![0.0; at.len()],
+        uv: at.iter().map(|a| Vec2::new(a.1, 14.0)).collect(),
+        dense: vec![0.12; at.len()],
+        tri: skin.tri.clone(),
+        skin: skin.skin.clone(),
+        seam: skin.seam.clone(),
+        flat: vec![false; at.len()],
+        ..Default::default()
+    }
 }
 
 impl Woman {

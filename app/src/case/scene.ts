@@ -34,11 +34,13 @@ const NETS = ['lymph', 'artery', 'vein', 'nerve']
 const FRAME = ['bone', 'joint', 'muscle']
 /** How solid something is that a finding shows through, the rest of a network, and what is gone */
 const THIN = 0.42, NET = 0.3, TRACE = 0.13
+/** The same for fat around a gland that the report speaks of */
+const VEIL = 0.16
 /** Glass around a report is thinner than elsewhere, because it is seen from nearby */
 const GLASS = 0.6
 
 const rgb = (hex: number): Vec => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
-const kinds = (d: Director, items: Item[]) => new Set(items.flatMap((i) => i.parts.map((p) => d.stage.atlas.system[p])))
+const kinds = (d: Director, items: Item[]) => new Set(items.flatMap((i) => d.stage.atlas.flesh(i.parts).map((p) => d.stage.atlas.system[p])))
 
 /** What the case is about, rather than what stands around it */
 const main = (items: Item[]) => {
@@ -66,6 +68,7 @@ export class ReportScene implements Guest {
   private beads: Bead[] = []
   /** drawn thin: a finding lies inside or behind */
   private thin = new Set<number>()
+  private veil = new Set<number>()
   /** where the label of each item points: on the part itself, in the body at rest */
   private pins: { part: number; at: Vec }[]
 
@@ -78,6 +81,10 @@ export class ReportScene implements Guest {
       const was = this.of.get(p)
       // What fills a whole part says more than a spot on it
       if (!was || ((was.spot || was.size) && !i.spot && !i.size)) this.of.set(p, i)
+    }
+    for (const { parts } of report.items) {
+      const flesh = new Set(atlas.flesh(parts))
+      parts.forEach((p) => flesh.has(p) || this.veil.add(p))
     }
     for (const item of report.items) if (item.size && this.beads.length < 8) {
       for (const parts of item.side === 'both' ? [item.parts.filter((p) => atlas.sideOf[p] !== 2), item.parts.filter((p) => atlas.sideOf[p] === 2)] : [item.parts]) {
@@ -94,7 +101,7 @@ export class ReportScene implements Guest {
           parts.forEach((p) => this.of.get(p) === item && this.of.delete(p))
         }
         this.beads.push({ item, at: [x, y, z], r, on: part })
-        if (inside > 0) parts.forEach((p) => this.thin.add(p))
+        if (inside > 0 || parts.some((p) => this.veil.has(p))) parts.forEach((p) => this.thin.add(p))
       }
     }
     // What is only there for orientation must not hide what the report is about
@@ -189,7 +196,7 @@ export class ReportScene implements Guest {
     for (const [p, i] of this.of) {
       const held = finding !== null && !!this.report.items[finding]?.parts.includes(p)
       const gone = this.gone(i) && !i.spot && !i.size && !chosen?.has(p)
-      const solid = gone ? (held ? 0.3 : TRACE) : this.thin.has(p) ? (held && !this.report.items[finding!].size ? 0.75 : THIN) : 1
+      const solid = gone ? (held ? 0.3 : TRACE) : this.veil.has(p) ? VEIL : this.thin.has(p) ? (held && !this.report.items[finding!].size ? 0.75 : THIN) : 1
       // An outline needs a firm edge
       l.set([solid, 0, solid > 0.5 && (held || l[p * 4 + 2]) ? 1 : 0, 0], p * 4)
     }

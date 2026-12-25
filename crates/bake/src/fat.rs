@@ -5,13 +5,13 @@
 //! In the woman the fascia goes with the field for all inside and the skin with its own, and what lies
 //! between goes by both. How much by which is worked out here, for the fat and for all that runs in it.
 use crate::{
-    Part, SYS,
+    Part,
     bvh::Bvh,
     classify::{mat, sys},
     cover::Cover,
     fascia::{Sheet, step},
-    flow, geom,
-    woman::Outline,
+    geom,
+    woman::{HIS, Key, Outline, Source, key},
 };
 use glam::{Vec2, Vec3, Vec3A};
 use rayon::prelude::*;
@@ -58,14 +58,6 @@ const PIECES: [Piece; 27] = [
     piece("Subcutaneous fat of toes", &["Dorsal surfaces of digits of foot", "Plantar surfaces of digits of foot"], 1.1, 0.7),
 ];
 
-/// Whether a vessel or nerve runs in the fat for most of its way, so that it is seen once the skin is off.
-/// Those of the parts between the legs, which have no fat around them, are left out.
-pub fn holds(p: &Part) -> bool {
-    let steps = || p.lines.iter().flat_map(|l| l.windows(2)).map(|w| (w[0].p.distance(w[1].p), w[0].cover.min(w[1].cover)));
-    let (all, some) = steps().fold((0.0, 0.0), |(a, s), (d, c)| (a + d, s + d * step(0.4, 0.6, c)));
-    some > 0.5 * all && !(p.name.contains("penis") || p.name.contains("pudendal"))
-}
-
 /// Rows of a wall from the surface of the fat down to the fascia, as shares of the way
 pub const ROWS: usize = 4;
 const DOWN: [f32; ROWS] = [0.0, 0.34, 0.67, 1.0];
@@ -73,7 +65,7 @@ const DOWN: [f32; ROWS] = [0.0, 0.34, 0.67, 1.0];
 const LEAST: f32 = 0.55;
 
 /// How much something goes by the field for the skin that lies at this share of the way from the fascia to it
-fn by_skin(share: f32) -> f32 {
+pub fn by_skin(share: f32) -> f32 {
     step(0.0, LEAST + 0.02, share)
 }
 
@@ -97,17 +89,20 @@ pub fn walled(mut tri: Vec<u32>, column: &HashMap<u32, [u32; ROWS]>, level: usiz
     tri
 }
 
+/// The skin between the legs, which is another in each body
+const BETWEEN: &str = "Urogenital region";
+
 pub struct Fat {
-    skin: Bvh,
-    tri: Vec<[u32; 3]>,
+    pub skin: Bvh,
     /// its outer surface, and how high that is above the fascia below each corner of the skin
-    top: Bvh,
-    high: Vec<f32>,
-    /// small lumps that vessels lead to and that stay in place
-    nodes: Bvh,
+    pub top: Bvh,
+    pub high: Vec<f32>,
+    /// where the fat ends below each corner of the edge of the skin between the legs, and how much it goes by the
+    /// field for the skin there
+    pub rim: HashMap<Key, (Vec3, f32)>,
 }
 
-pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option<&Outline>) {
+pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&Source>) -> Fat {
     let n = cover.pos.len();
     let of: Vec<Option<usize>> = cover.of.iter().map(|(i, _)| PIECES.iter().position(|p| p.above.contains(&parts[*i].name.as_str()))).collect();
     let taken: HashSet<&str> = cover.of.iter().map(|(i, _)| parts[*i].name.as_str()).collect();
@@ -184,7 +179,7 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option
     });
     cover.ease(&mut top, &depth.iter().map(|d| (d * 0.6).clamp(0.0004, 0.0015)).collect::<Vec<_>>());
     let mut piece: Vec<Option<usize>> = cover.from.iter().zip(&use_tri).map(|(&f, &u)| of[f as usize].filter(|_| u)).collect();
-    if let Some(line) = breast {
+    if let Some(line) = her.map(|w| w.outline()) {
         // The fat of the breast reaches as far as her gland, which is further than the region of the skin
         let near = |v: u32| Outline::faces(cover.pos[v as usize], cover.nrm[v as usize]);
         let was = Bvh::new(cover.tri.iter().map(|t| t.map(|i| top[i as usize].into())).collect());
@@ -223,7 +218,21 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option
     };
     let foot: Vec<Vec3> = top.par_iter().map(|p| sheet.fine.near(*p, 0.2).unwrap().at).collect();
     let high: Vec<f32> = top.iter().zip(&foot).map(|(a, b)| a.distance(*b)).collect();
-    let share: Vec<f32> = (0..n).map(|v| by_skin(high[v] / room[v].max(1e-5))).collect();
+    let mut share: Vec<f32> = (0..n).map(|v| by_skin(high[v] / room[v].max(1e-5))).collect();
+    if let Some(w) = her {
+        // Where there is next to no fat this jumps from corner to corner, which would fold the surface wherever the
+        // two fields lie apart. So it goes down no faster than the surface can follow.
+        let apart: Vec<f32> = top.par_iter().map(|p| w.apart(*p)).collect();
+        for _ in 0..80 {
+            let old = share.clone();
+            share.par_iter_mut().enumerate().for_each(|(i, s)| {
+                for &j in cover.adj.of(i) {
+                    let j = j as usize;
+                    *s = s.max(old[j] - 0.35 * top[i].distance(top[j]) / apart[i].max(apart[j]).max(1e-4));
+                }
+            });
+        }
+    }
 
     // ---- Region by region ----
     let mut made = vec![];
@@ -277,7 +286,7 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option
             let out = (out - across * out.dot(across)).normalize_or(Vec3::X);
             let out = if up.x == 0.0 { Vec3::NEG_X } else { out };
             let at = |r: f32| (1.0 - r) * high[v as usize] / room[v as usize].max(1e-5);
-            let c = DOWN.map(|r| put(&mut p, up.lerp(low, r), out, v, by_skin(at(r)), true));
+            let c = DOWN.map(|r| put(&mut p, up.lerp(low, r), out, v, share[v as usize] * by_skin(at(r)) / by_skin(at(0.0)).max(1e-3), true));
             p.column.insert(to[&v], c);
         }
         let flat = walled(p.tri.iter().flatten().copied().collect(), &p.column, 0);
@@ -286,22 +295,49 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, breast: Option
     }
     let all: usize = made.iter().map(|p| p.tri.len()).sum();
     made.push(membrane(parts, cover, &use_tri, &top, &foot));
+    let between = |t: usize| parts[cover.of[cover.from[t] as usize].0].name == BETWEEN;
+    let edge: HashSet<u32> = (0..cover.tri.len()).filter(|&t| !between(t)).flat_map(|t| cover.tri[t]).collect();
+    let inner: Vec<[u32; 3]> = (0..cover.tri.len()).filter(|&t| between(t)).map(|t| cover.tri[t]).collect();
+    let rim: HashMap<Key, (Vec3, f32)> = inner.iter().flatten().filter(|v| edge.contains(v)).map(|&v| (key(cover.pos[v as usize]), (top[v as usize], share[v as usize]))).collect();
+    made.push(dartos(cover, &inner, &edge, &top));
     println!("  fat: {} regions, {} triangles, {} of them walls", made.len(), all, all - kept.len());
 
-    // ---- What runs in it lies near its surface, as the veins of the arm do ----
-    let nodes = Bvh::new(parts.iter().filter(|p| p.sys == sys("lymph") && !p.tri.is_empty()).flat_map(|p| p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize])))).collect());
-    let fat = Fat { skin: shell, tri: cover.tri.clone(), top: Bvh::new(kept.iter().map(|t| t.map(|i| top[i as usize].into())).collect()), high, nodes };
-    // The vessels and nerves that do not come up into the fat, as thin strips: each joins its own kind
-    let deep = ["artery", "vein", "nerve", "lymph"].map(|s| {
-        let own = parts.iter().filter(|p| SYS[p.sys] == s && !RUNS.iter().any(|r| p.name.starts_with(r.0)));
-        (sys(s), Bvh::new(own.flat_map(|p| p.lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0].p, w[1].p, w[1].p + Vec3::splat(1e-5)].map(Vec3A::from)))).collect()))
-    });
-    let moved: Vec<(usize, usize, f32)> = parts.par_iter_mut().filter(|p| matches!(SYS[p.sys], "artery" | "vein" | "nerve" | "lymph") && !p.lines.is_empty()).map(|p| {
-        let ends = &deep.iter().find(|d| d.0 == p.sys).unwrap().1;
-        fat.thread(p, ends, cover, sheet)
-    }).collect();
-    println!("  fat: {} points of vessels and nerves run in it, {} of them brought nearer to its surface by up to {:.1} mm", moved.iter().map(|m| m.0).sum::<usize>(), moved.iter().map(|m| m.1).sum::<usize>(), moved.iter().map(|m| m.2).fold(0.0, f32::max) * 1e3);
     parts.extend(made);
+    Fat { skin: shell, top: Bvh::new(kept.iter().map(|t| t.map(|i| top[i as usize].into())).collect()), high, rim }
+}
+
+/// Penis and scrotum have no fat under their skin. A sheet of fibres and smooth muscle takes its place.
+fn dartos(cover: &Cover, tri: &[[u32; 3]], edge: &HashSet<u32>, top: &[Vec3]) -> Part {
+    let far = geom::dijkstra(&cover.pos, &cover.adj, &tri.iter().flatten().filter(|v| edge.contains(v)).copied().collect::<Vec<_>>());
+    let mut p = Part {
+        name: "Dartos fascia".into(),
+        side: "l".into(),
+        path: vec!["Subcutaneous tissue".into(), "Regions of human body".into()],
+        sys: sys("fat"),
+        mat: mat::FILM,
+        mirrored: true,
+        sex: HIS,
+        ..Default::default()
+    };
+    let mut to: HashMap<u32, u32> = HashMap::new();
+    for t in tri {
+        p.tri.push(t.map(|v| {
+            *to.entry(v).or_insert_with(|| {
+                let v = v as usize;
+                // It begins where the fat ends
+                let q = top[v].lerp(cover.pos[v] - cover.nrm[v] * 0.0007, step(0.0, 0.010, far[v]));
+                p.pos.push(q);
+                p.nrm.push(cover.nrm[v]);
+                p.uv.push(Vec2::new(4.0 + (q.x + 0.5 * q.z) / 0.045, 0.5 + (0.90 - q.y) / 0.18));
+                p.dense.push(0.50);
+                p.mask.push(0.45);
+                p.skin.push(cover.skin[v]);
+                p.pos.len() as u32 - 1
+            })
+        }));
+    }
+    p.flat = vec![false; p.pos.len()];
+    p
 }
 
 /// Below the navel a sheet of fibres runs through the fat of the belly. It ends on the fascia of the thigh.
@@ -352,179 +388,4 @@ fn membrane(parts: &[Part], cover: &Cover, used: &[bool], top: &[Vec3], foot: &[
     p.nrm.iter_mut().zip(&p.pos).filter(|x| x.1.x == 0.0).for_each(|(n, _)| *n = Vec3::new(0.0, n.y, n.z).normalize_or(Vec3::Z));
     p.flat = vec![false; p.pos.len()];
     p
-}
-
-/// What runs in the fat, though the source has it dip under the fascia here and there: its name, or how that
-/// begins, and between which heights. Beyond them it lies deep.
-const RUNS: [(&str, f32, f32); 56] = [
-    ("Cephalic vein", 0.0, 1.40),
-    ("Basilic vein", 0.0, 1.19),
-    ("Median cubital vein", 0.0, 9.0),
-    ("Median antebrachial vein", 0.0, 9.0),
-    ("Dorsal venous network of hand", 0.0, 9.0),
-    ("Dorsal digital veins of hand", 0.0, 9.0),
-    ("Great saphenous vein", 0.0, 0.84),
-    ("Small saphenous vein", 0.0, 0.44),
-    ("Dorsal venous arch of foot", 0.0, 9.0),
-    ("Dorsal metatarsal veins", 0.0, 9.0),
-    ("Dorsal digital veins of foot", 0.0, 9.0),
-    ("Superficial epigastric vein", 0.85, 9.0),
-    ("Superficial circumflex iliac vein", 0.85, 9.0),
-    ("External pudendal veins", 0.0, 9.0),
-    ("External jugular vein", 1.45, 9.0),
-    ("Anterior jugular vein", 1.44, 9.0),
-    ("Superficial temporal veins", 1.58, 9.0),
-    ("Occipital vein", 1.56, 9.0),
-    ("Posterior auricular vein", 1.56, 9.0),
-    ("Superficial temporal artery", 1.58, 9.0),
-    ("Frontal branch of superficial temporal artery", 0.0, 9.0),
-    ("Occipital artery", 1.57, 9.0),
-    ("Superficial epigastric artery", 0.86, 9.0),
-    ("Superficial external pudendal artery", 0.0, 9.0),
-    ("Medial antebrachial cutaneous nerve", 0.0, 1.19),
-    ("Anterior branch of medial antebrachial cutaneous nerve", 0.0, 9.0),
-    ("Posterior branch of medial antebrachial cutaneous nerve", 0.0, 9.0),
-    ("Lateral antebrachial cutaneous nerve", 0.0, 1.10),
-    ("Posterior antebrachial cutaneous nerve", 0.0, 1.13),
-    ("Medial brachial cutaneous nerve", 0.0, 1.25),
-    ("Superior lateral brachial cutaneous nerve", 0.0, 1.33),
-    ("Inferior lateral brachial cutaneous nerve", 0.0, 1.22),
-    ("Intercostobrachial nerve", 0.0, 1.27),
-    ("Superficial branch of radial nerve", 0.0, 0.92),
-    ("Dorsal branch of ulnar nerve", 0.0, 0.87),
-    ("Dorsal digital branches of radial nerve", 0.0, 9.0),
-    ("Dorsal digital branches of ulnar nerve", 0.0, 9.0),
-    ("Lateral femoral cutaneous nerve", 0.0, 0.84),
-    ("Anterior cutaneous branches of femoral nerve", 0.0, 0.74),
-    ("Saphenous nerve", 0.0, 0.46),
-    ("Infrapatellar branch of saphenous nerve", 0.0, 9.0),
-    ("Medial crural cutaneous branches of saphenous nerve", 0.0, 9.0),
-    ("Sural nerve", 0.0, 0.27),
-    ("Sural communicating branch of common fibular nerve", 0.0, 0.36),
-    ("Superficial fibular nerve", 0.0, 0.18),
-    ("Medial dorsal cutaneous nerve of foot", 0.0, 9.0),
-    ("Intermediate dorsal cutaneous nerve of foot", 0.0, 9.0),
-    ("Dorsal digital branches of superficial fibular nerve", 0.0, 9.0),
-    ("Dorsal digital branches of deep fibular nerve", 0.0, 0.06),
-    ("Superficial lymphatic vessels", 0.0, 9.0),
-    ("Posterior superficial lymphatic vessels", 0.0, 9.0),
-    ("Lateral mammary", 0.0, 9.0),
-    ("Medial mammary", 0.0, 9.0),
-    ("Mammary branches", 0.0, 9.0),
-    ("Mental nerve", 0.0, 0.0),
-    ("Perforating veins", 0.0, 0.0),
-];
-
-/// How steeply what runs in the fat climbs into it
-const SLOPE: f32 = 0.7;
-
-impl Fat {
-    /// How much a place goes by the field for the skin
-    fn share(&self, p: Vec3, sheet: &Sheet) -> f32 {
-        let q = Vec3::new(p.x.abs(), p.y, p.z);
-        let on = sheet.fine.near(q, 0.1).unwrap().at;
-        self.skin.closest(on.into(), 0.08).map_or(0.0, |s| by_skin((sheet.over(q) / on.distance(s.1.into()).max(1e-4)).max(0.0)))
-    }
-
-    /// Where a point of a vessel goes, and how much it goes by the field for the skin. `high` says how sure
-    /// it is that it belongs into the fat: then it is lifted from under the fascia too.
-    fn lift(&self, p: Vec3, r: f32, high: f32, cover: &Cover, sheet: &Sheet) -> (Vec3, f32) {
-        let m = Vec3::new(if p.x < 0.0 { -1.0 } else { 1.0 }, 1.0, 1.0);
-        let q = p * m;
-        let h = sheet.over(q);
-        if h < 0.0002 && high == 0.0 || h < -0.016 {
-            return (p, 0.0);
-        }
-        let on = sheet.fine.near(q, 0.1).unwrap().at;
-        let Some((_, at, t)) = self.skin.closest(on.into(), 0.08) else { return (p, 0.0) };
-        let at = Vec3::from(at);
-        // outside the skin, as around an ear
-        if h > 0.0 {
-            let near = self.skin.closest(q.into(), 0.08).unwrap();
-            if (q - Vec3::from(near.1)).dot(cover.nrm[self.tri[near.2 as usize][0] as usize]) > 0.0 {
-                return (p, 1.0);
-            }
-        }
-        let room = on.distance(at).max(1e-4);
-        let up = (at - on) / room;
-        // Half of it looks out of the fat
-        let top = self.top.nearest((on + up * 1e-5).into(), up.into(), room + 0.0005).map_or_else(|| self.tri[t as usize].iter().map(|&v| self.high[v as usize]).sum::<f32>() / 3.0, |h| h.t);
-        let want = top + 0.35 * r + 0.0001;
-        let calm = step(0.004, 0.016, self.nodes.distance(q.into(), 0.02));
-        let much = calm * (step(0.10, 0.45, h / room)).max(high * step(-0.016, -0.006, h));
-        if h > want {
-            return (p, by_skin(h / room));
-        }
-        let to = q.lerp(on + up * want, much);
-        (to * m, by_skin((sheet.over(to) / room).max(0.0)))
-    }
-
-    fn thread(&self, p: &mut Part, ends: &Bvh, cover: &Cover, sheet: &Sheet) -> (usize, usize, f32) {
-        let run = RUNS.iter().find(|r| p.name.starts_with(r.0) && r.2 > r.1);
-        let mut sum = (0, 0, 0f32);
-        for l in &mut p.lines {
-            // Where it joins a deep vessel it stays with that
-            let mut far = vec![1f32; l.len()];
-            for back in [false, true] {
-                let at = |i: usize| if back { l.len() - 1 - i } else { i };
-                if ends.distance(l[at(0)].p.into(), 0.004) < 0.0035 + l[at(0)].r {
-                    let mut s = 0.0;
-                    for i in 0..l.len() {
-                        s += if i > 0 { l[at(i)].p.distance(l[at(i - 1)].p) } else { 0.0 };
-                        far[at(i)] = far[at(i)].min(step(0.0, 0.025, s));
-                    }
-                }
-            }
-            let sure = |p: Vec3, far: f32| run.map_or(0.0, |r| far * step(r.1 - 0.02, r.1 + 0.01, p.y) * step(r.2 + 0.02, r.2 - 0.02, p.y));
-            let there: Vec<(Vec3, f32)> = l.iter().zip(&far).map(|(q, f)| self.lift(q.p, q.r, sure(q.p, *f), cover, sheet)).collect();
-            if there.iter().all(|t| t.1 == 0.0) {
-                continue;
-            }
-            let mut out: Vec<flow::Pt> = vec![];
-            let mut was: Vec<Vec3> = vec![];
-            for i in 0..l.len() {
-                let (a, to) = (l[i], there[i]);
-                out.push(flow::Pt { p: to.0, cover: to.1, ..a });
-                was.push(a.p);
-                // Long straight stretches get points between, where they would cut through the fat
-                if let Some(b) = l.get(i + 1) {
-                    let n = (a.p.distance(b.p) / 0.006).ceil().min(12.0) as usize;
-                    let mid: Vec<flow::Pt> = (1..n)
-                        .map(|k| {
-                            let f = k as f32 / n as f32;
-                            let (r, at) = (a.r + (b.r - a.r) * f, a.p.lerp(b.p, f));
-                            let (p, s) = self.lift(at, r, sure(at, far[i] + (far[i + 1] - far[i]) * f), cover, sheet);
-                            flow::Pt { p, r, cover: s, skin: flow::blend(&a.skin, &b.skin, f), ..a }
-                        })
-                        .collect();
-                    let line = |f: f32| there[i].0.lerp(there[i + 1].0, f);
-                    let steep = (there[i].0.distance(a.p) - there[i + 1].0.distance(b.p)).abs() > SLOPE * a.p.distance(b.p);
-                    if steep || mid.iter().enumerate().any(|(k, q)| q.p.distance(line((k + 1) as f32 / n as f32)) > 0.0004) {
-                        was.extend((1..n).map(|k| a.p.lerp(b.p, k as f32 / n as f32)));
-                        out.extend(mid);
-                    }
-                }
-            }
-            // It climbs into the fat at a slant, never in one step
-            let up: Vec<f32> = out.iter().zip(&was).map(|(q, w)| q.p.distance(*w)).collect();
-            let mut most = up.clone();
-            for back in [false, true] {
-                let at = |i: usize| if back { up.len() - 1 - i } else { i };
-                for i in 1..up.len() {
-                    most[at(i)] = most[at(i)].min(most[at(i - 1)] + SLOPE * was[at(i)].distance(was[at(i - 1)]));
-                }
-            }
-            for i in 0..out.len() {
-                if most[i] < up[i] - 1e-5 {
-                    out[i].p = was[i].lerp(out[i].p, most[i] / up[i]);
-                    out[i].cover = self.share(out[i].p, sheet).min(out[i].cover);
-                }
-                sum.0 += (out[i].cover > 0.0) as usize;
-                sum.1 += (most[i] > 0.0003) as usize;
-                sum.2 = sum.2.max(most[i]);
-            }
-            *l = out;
-        }
-        sum
-    }
 }

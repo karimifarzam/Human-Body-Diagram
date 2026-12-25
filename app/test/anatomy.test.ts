@@ -59,7 +59,7 @@ test('suggestions lead somewhere', () => {
     for (const a of on) assert.ok(a.named(n)!.left.some((i) => HOME[a.system[i]] === s.key || (s.key === 'fat' && inFat(a, i))), `${n} belongs to ${s.key}`)
   }
   for (const n of TRY) assert.ok(atlas.named(n), n)
-  for (const [n] of WAYS) assert.equal(atlas.named(n)?.kind, 'Artery', n)
+  for (const [n] of WAYS) assert.equal((atlas.named(n) ?? her.atlas.named(n))?.kind, 'Artery', n)
   for (const [n] of PICKS) assert.ok(hasSignal(atlas, atlas.named(n)!), n)
 })
 
