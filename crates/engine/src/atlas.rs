@@ -188,14 +188,18 @@ pub struct Part {
     pub sex: u8,
     /// stored as it lies in the woman's body rather than in the man's
     pub own: bool,
-    /// goes by the field for the skin
+    /// goes by the field for the skin: wholly, or, for fat and for what runs in it, as each corner says
     pub outer: bool,
+    /// one region of a surface that runs on in its neighbours
+    pub sheet: bool,
     /// the system it stands among, which shades it
     pub home: usize,
 }
 
-/// Material of skin, hair and nails
+/// Material of skin, hair and nails, of fascia, and of the fat between the two
 const SKIN: u8 = 10;
+const FILM: u8 = 20;
+pub const FAT: u8 = 23;
 
 /// Balls that can stand for findings of a known size, such as a nodule. Their parts come after all others.
 pub const BEADS: usize = 8;
@@ -213,7 +217,7 @@ impl Atlas {
         let mut keys: Vec<String> = man.systems.iter().map(|s| s.key.clone()).collect();
         let tube = keys.len();
         keys.push("tubes".into());
-        let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1, sex: 0, own: false, outer: false, home: 0 };
+        let blank = Part { sys: 0, mat: 0, centre: Vec3::ZERO, radius: 0.0, half: Vec3::ZERO, src: 0, mirror: None, ranges: None, flow: -1, sex: 0, own: false, outer: false, sheet: false, home: 0 };
         let mut parts = vec![blank.clone(); man.count];
         parts.extend((man.count..man.count + BEADS).map(|src| Part { sys: tube, mat: 11, src, ..blank.clone() }));
         let mut end = vec![[0u32; 3]; keys.len()];
@@ -239,7 +243,8 @@ impl Atlas {
                 sex: p.w,
                 // Her skin between the legs is stored like the skin around it, so that they always meet
                 own: p.w == 1 && p.m != SKIN,
-                outer: p.m == SKIN,
+                outer: p.m == SKIN || p.m == FAT,
+                sheet: matches!(p.m, SKIN | FILM | FAT),
                 home: if p.r.is_some() { of(&p.s) } else { tube },
             };
             if let Some(m) = p.x {

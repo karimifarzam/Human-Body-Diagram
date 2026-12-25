@@ -15,6 +15,8 @@ pub struct Pt {
     pub p: Vec3,
     pub r: f32,
     pub skin: Skin,
+    /// how much it goes by the woman's skin rather than by what lies inside her, see `fat.rs`
+    pub cover: f32,
     /// metres from the heart (blood vessels), the motor cortex (nerves) or the end of the duct (lymph)
     pub tau: f32,
     /// upstream point, as an index into the concatenation of all lines (-1 at a root)
@@ -208,7 +210,7 @@ pub fn solve(parts: &mut [Part], her: Option<&Woman>) {
     for (i, p) in parts.iter().enumerate() {
         if flows(p) && p.sex != if her.is_some() { HIS } else { HERS } {
             let (g, done) = (group(p), her.is_some() && p.sex != HERS);
-            let place = |q: &Pt| Pt { p: her.map_or(q.p, |w| w.place(p, q.p)), ..*q };
+            let place = |q: &Pt| Pt { p: her.map_or(q.p, |w| w.thread(p, q)), ..*q };
             lines.extend(p.lines.iter().filter(|l| l.len() > 1).map(|l| Line { part: i, group: g, pts: l.iter().map(place).collect(), done }));
         }
     }

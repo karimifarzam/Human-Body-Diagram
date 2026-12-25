@@ -1,13 +1,13 @@
 //! The woman's body. What she shares with the man is carried from its place in him to its place in her by
 //! two smooth fields, one for all that lies inside and one for the skin. What only she has is stored as it
 //! lies in her. `pipeline/female` works out both.
-use crate::{Part, Skin, classify::{SYS, mat, sys}, even, flow, rig::Rig, top4, weights};
+use crate::{Part, Skin, classify::{mat, sys}, even, flow, rig::Rig, top4, weights};
 use crate::bvh::Bvh;
 use glam::{Vec2, Vec3};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 #[path = "../../engine/src/grid.rs"]
 mod grid;
@@ -49,8 +49,8 @@ struct File {
     grid: Grid,
 }
 
-type Key = [u32; 3];
-fn key(p: Vec3) -> Key {
+pub type Key = [u32; 3];
+pub fn key(p: Vec3) -> Key {
     p.to_array().map(|x| (x + 0.0).to_bits())
 }
 
@@ -86,6 +86,10 @@ impl Field {
             s += Vec3::from(q[self.at([i[0] + o[0], i[1] + o[1], i[2] + o[2]])].map(|x| x as f32)) * w;
         }
         s * self.step * Vec3::new(if p.x < 0.0 { -1.0 } else { 1.0 }, 1.0, 1.0)
+    }
+
+    fn mixed(&self, p: Vec3, skin: f32) -> Vec3 {
+        if skin == 0.0 || skin == 1.0 { self.shift(p, skin == 1.0) } else { self.shift(p, false).lerp(self.shift(p, true), skin) }
     }
 
     /// Both fields as the app gets them: an even stretch along the axes, and what is left in whole steps, each
@@ -131,43 +135,19 @@ impl Field {
     }
 }
 
+/// How much a corner goes by the field for the skin: 1 in the skin, 0 inside, and anything in the fat between
+fn by_skin(p: &Part, i: usize) -> f32 {
+    match p.mat {
+        mat::SKIN => 1.0,
+        mat::FAT => p.uv[i].x,
+        _ => 0.0,
+    }
+}
+
 pub struct Woman {
     pub field: Field,
     /// Places along the edge of the skin that is another in her: these stay at every level of detail
     pub edge: HashSet<Key>,
-}
-
-/// Regions of the skin are weighted one by one. Where they meet, they have to move alike.
-pub fn share_weights(parts: &mut [Part], s: usize) {
-    let mut m: HashMap<Key, Vec<(usize, usize)>> = HashMap::new();
-    for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.sys == s && !p.skin.is_empty()) {
-        for (k, v) in p.pos.iter().enumerate() {
-            m.entry(key(*v)).or_default().push((i, k));
-        }
-    }
-    let mut worst = 0f32;
-    for at in m.values().filter(|a| a.len() > 1) {
-        let mut sum: Vec<(usize, f32)> = vec![];
-        for &(i, k) in at {
-            let s = parts[i].skin[k];
-            for (j, w) in s.j.iter().zip(s.w).filter(|x| x.1 > 0.0) {
-                match sum.iter_mut().find(|x| x.0 == *j as usize) {
-                    Some(x) => x.1 += w,
-                    None => sum.push((*j as usize, w)),
-                }
-            }
-        }
-        let n = at.len() as f32;
-        for &(i, k) in at {
-            let s = parts[i].skin[k];
-            worst = worst.max(sum.iter().map(|(j, w)| (w / n - s.j.iter().zip(s.w).filter(|x| *x.0 as usize == *j).map(|x| x.1).sum::<f32>()).abs()).fold(0.0, f32::max));
-        }
-        let one = top4(sum);
-        for &(i, k) in at {
-            parts[i].skin[k] = one;
-        }
-    }
-    println!("  {}: weights along the seams differed by up to {worst:.2}", SYS[s]);
 }
 
 /// Weights of the skin nearby, so that what lies under it goes along
@@ -223,7 +203,8 @@ pub fn join(parts: &mut Vec<Part>, dir: &str, rg: &Rig, jb: &[Bvh]) -> Option<Wo
     }
     let cover: Vec<(Vec3, Skin)> = parts.iter().filter(|p| p.mat == mat::SKIN && !p.skin.is_empty() && !p.name.contains("Hairs") && !p.name.contains("lashes")).flat_map(|p| p.pos.iter().copied().zip(p.skin.iter().copied())).collect();
     let mut edge = HashSet::new();
-    for it in file.parts {
+    // The fat of her breast is that between her skin and her fascia, as everywhere
+    for it in file.parts.into_iter().filter(|it| it.n != "Adipose tissue of breast") {
         let at = |k: usize| &v[(it.v[0] + k) * 16..(it.v[0] + k + 1) * 16];
         let col = |o: usize| (0..it.v[1]).map(|k| Vec3::from_slice(&at(k)[o..])).collect::<Vec<_>>();
         let mut p = Part {
@@ -289,13 +270,18 @@ impl Woman {
     }
 
     /// How far a corner of this part is from where it lies in her
-    pub fn shift(&self, p: &Part, v: Vec3) -> Vec3 {
-        if p.sex > 0 { Vec3::ZERO } else { self.field.shift(v, p.mat == mat::SKIN) }
+    pub fn shift(&self, p: &Part, i: u32) -> Vec3 {
+        if p.sex > 0 { Vec3::ZERO } else { self.field.mixed(p.pos[i as usize], by_skin(p, i as usize)) }
     }
 
     /// Where a corner of this part lies in her
-    pub fn place(&self, p: &Part, v: Vec3) -> Vec3 {
-        v + self.shift(p, v)
+    pub fn place(&self, p: &Part, i: u32) -> Vec3 {
+        p.pos[i as usize] + self.shift(p, i)
+    }
+
+    /// Where a point of a vessel or nerve lies in her
+    pub fn thread(&self, p: &Part, q: &flow::Pt) -> Vec3 {
+        if p.sex > 0 { q.p } else { q.p + self.field.mixed(q.p, q.cover) }
     }
 
     /// The fields as a file, with what is needed to read it
@@ -303,13 +289,14 @@ impl Woman {
         let f = &self.field;
         let mut used = [vec![false; f.q[0].len()], vec![false; f.q[1].len()]];
         for p in parts.iter().filter(|p| p.sex != HIS) {
-            let u = &mut used[(p.mat == mat::SKIN) as usize];
-            for q in p.pos.iter().chain(p.lines.iter().flatten().map(|q| &q.p)) {
+            for (q, skin) in p.pos.iter().enumerate().map(|(i, q)| (q, by_skin(p, i))).chain(p.lines.iter().flatten().map(|q| (&q.p, q.cover))) {
                 // normals are carried along two short ways across the surface
                 for d in [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, -Vec3::X, -Vec3::Y, -Vec3::Z] {
                     let (i, _) = f.cell(*q + d * 0.002);
                     for k in 0..8usize {
-                        u[f.at([i[0] + (k >> 2), i[1] + ((k >> 1) & 1), i[2] + (k & 1)])] = true;
+                        let at = f.at([i[0] + (k >> 2), i[1] + ((k >> 1) & 1), i[2] + (k & 1)]);
+                        used[0][at] |= skin < 1.0;
+                        used[1][at] |= skin > 0.0;
                     }
                 }
             }

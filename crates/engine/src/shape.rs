@@ -164,15 +164,22 @@ impl Engine {
     /// Where a place that the atlas gives for a part lies in the body shown, at rest
     pub fn shaped(&self, i: usize, p: Vec3) -> Vec3 {
         let q = &self.atlas.parts[i];
-        self.carried(p, q.own, q.outer)
+        self.carried(p, q.own, q.outer as u8 as f32)
     }
 
-    fn carried(&self, p: Vec3, own: bool, outer: bool) -> Vec3 {
+    /// The same for a node of a vessel or nerve, which may lie anywhere between the fascia and the skin
+    pub(crate) fn threaded(&self, i: usize, p: Vec3, skin: f32) -> Vec3 {
+        self.carried(p, self.atlas.parts[i].own, skin)
+    }
+
+    fn carried(&self, p: Vec3, own: bool, skin: f32) -> Vec3 {
         let k = if own { self.share - 1.0 } else { self.share };
-        match &self.shape {
-            Some(s) if self.share > 0.0 && k != 0.0 => p + s.shift(p, outer) * k,
-            _ => p,
+        let Some(s) = &self.shape else { return p };
+        if self.share == 0.0 || k == 0.0 {
+            return p;
         }
+        let d = if skin == 0.0 || skin == 1.0 { s.shift(p, skin == 1.0) } else { s.shift(p, false).lerp(s.shift(p, true), skin) };
+        p + d * k
     }
 
     /// How much larger things are at such a place than the atlas has them
@@ -192,7 +199,7 @@ impl Engine {
         for (v, p) in self.pivot.iter_mut().zip(&self.atlas.parts) {
             *v = p.centre;
         }
-        let mut r = rig(&self.atlas, &|p| self.carried(p, false, false));
+        let mut r = rig(&self.atlas, &|p| self.carried(p, false, 0.0));
         std::mem::swap(&mut r.pose, &mut self.rig.pose);
         self.rig = r;
         self.measure();

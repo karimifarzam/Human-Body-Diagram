@@ -48,14 +48,20 @@ fn part(i: u32, k: u32) -> vec4f {
   return textureLoad(parts, vec2u((i & 255u) * 4u + k, i >> 8u), 0);
 }
 
-// How far a place of the man's body is from where it lies in the woman's; see shape.rs
-fn shift(p: vec3f, skin: bool) -> vec3f {
+// How far a place of the man's body is from where it lies in the woman's; see shape.rs. `skin` is 0 inside,
+// 1 for the skin, and in between for what lies between the two.
+fn shift(p: vec3f, skin: f32) -> vec3f {
   let q = vec3f(abs(p.x), p.yz);
   let n = vec3f(textureDimensions(shape)) * vec3f(1.0, 1.0, 0.5);
-  let g = clamp((q - F.shape[0].xyz) * F.shape[1].xyz, vec3f(0.0), n.zyx - 1.0);
-  let at = (g.zyx + vec3f(0.5, 0.5, select(0.5, n.z + 0.5, skin))) / vec3f(n.xy, n.z * 2.0);
-  let k = select(2u, 4u, skin);
-  let d = textureSampleLevel(shape, rep, at, 0.0).xyz + q * F.shape[k].xyz + F.shape[k + 1u].xyz;
+  let g = clamp((q - F.shape[0].xyz) * F.shape[1].xyz, vec3f(0.0), n.zyx - 1.0).zyx + 0.5;
+  var d = vec3f(0.0);
+  if (skin < 1.0) {
+    d = (textureSampleLevel(shape, rep, g / vec3f(n.xy, n.z * 2.0), 0.0).xyz + q * F.shape[2].xyz + F.shape[3].xyz) * (1.0 - skin);
+  }
+  if (skin > 0.0) {
+    let at = vec3f(g.xy, g.z + n.z);
+    d += (textureSampleLevel(shape, rep, at / vec3f(n.xy, n.z * 2.0), 0.0).xyz + q * F.shape[4].xyz + F.shape[5].xyz) * skin;
+  }
   return vec3f(select(d.x, -d.x, p.x < 0.0), d.yz);
 }
 
@@ -87,7 +93,8 @@ fn joint(j: u32, o: u32, t: u32) -> Dual {
   return Dual(J[(j + o) * 2u], J[(j + o) * 2u + 1u]);
 }
 
-struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32, least: f32 }
+// `least` is how far it is drawn outward on screen, `lean` how far it is drawn in front of what lies below
+struct Posed { p: vec3f, n: vec3f, rest: vec3f, id: u32, least: f32, lean: f32 }
 
 fn pose(v: In) -> Posed {
   var p = F.lo.xyz + vec3f(v.pos.xyz) / 65535.0 * F.ext.xyz;
@@ -95,17 +102,20 @@ fn pose(v: In) -> Posed {
   let rest = p;
   var id = v.pos.w;
   let own = part(id, 3u);
-  // The twin, the track, and whether this is stored as it lies in the woman's body
+  // The twin, the track, whether this is stored as it lies in the woman's body, and whether its corners
+  // say themselves how much they go by the field for the skin: those of fat, or those of a tube
   let code = u32(own.x);
   let slot = (code >> 13u) & 127u;
   let mirrored = v.half == 1u;
   if (F.shape[0].w > 0.0) {
-    let k = F.shape[0].w - f32(code >> 20u);
+    let k = F.shape[0].w - f32((code >> 20u) & 1u);
     if (k != 0.0) {
       // The surface turns as two short ways across it do. On the smooth skin these are as long as a cell
       // of the grid, whose edges would show otherwise.
-      let skin = u32(part(id, 0u).w + 0.5) == 10u;
-      let u = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.8), n)) * select(0.003, 0.008, skin);
+      var skin = select(0.0, 1.0, u32(part(id, 0u).w + 0.5) == 10u);
+      if ((code & (1u << 21u)) != 0u) { skin = f32(v.uv.x) / 1024.0; }
+      if ((code & (1u << 22u)) != 0u) { skin = v.aux.z; }
+      let u = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.8), n)) * mix(0.003, 0.008, skin);
       let w = cross(n, u);
       let here = shift(p, skin);
       n = normalize(cross(u + k * (shift(p + u, skin) - here), w + k * (shift(p + w, skin) - here)));
@@ -140,12 +150,19 @@ fn pose(v: In) -> Posed {
   p += 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p) + 2.0 * (q.w * t.xyz - t.w * q.xyz + cross(q.xyz, t.xyz));
   n += 2.0 * cross(q.xyz, cross(q.xyz, n) + q.w * n);
   // Thin nerves and vessels must not break into dots, nor small nodes vanish, when seen from afar
-  return Posed(p, n, rest, id, max(-d.x, 0.0) * F.opt.z * max(1.0, F.size.y * 0.001));
+  let px = F.opt.z * max(1.0, F.size.y * 0.001);
+  var least = max(-d.x, 0.0) * px;
+  // Fat and what runs near its surface: moved toward the eye they keep their place on screen, and no
+  // gap opens where two faces meet at an edge
+  var lean = 0.0;
+  if ((code & (1u << 21u)) != 0u) { lean = least; least = 0.0; }
+  if ((code & (1u << 22u)) != 0u) { lean = 2.6 * px * smoothstep(0.5, 1.0, v.aux.z); }
+  return Posed(p, n, rest, id, least, lean);
 }
 
 @vertex fn vs(v: In) -> Body {
   let s = pose(v);
-  let p = s.p + s.n * s.least;
+  let p = s.p + s.n * s.least + normalize(F.eye.xyz - s.p) * s.lean;
   var o: Body;
   o.clip = F.vp * vec4f(p, 1.0);
   o.wpos = p;
@@ -162,7 +179,7 @@ fn pose(v: In) -> Posed {
   let s = pose(v);
   let grow = s.least + F.opt.z * select(0.4, 1.2, F.pulse.w > 1.0);
   var o: Body;
-  o.clip = F.vp * vec4f(s.p + s.n * grow, 1.0);
+  o.clip = F.vp * vec4f(s.p + s.n * grow + normalize(F.eye.xyz - s.p) * s.lean, 1.0);
   o.wpos = s.p;
   o.rest = s.rest;
   o.n = s.n;
@@ -215,6 +232,7 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   let gu = grad_u(v.wpos, v.uv.x, n0);
   let gv = grad_u(v.wpos, v.uv.y, n0);
   let du = dpdx(v.uv); let dv = dpdy(v.uv);
+  let rx = dpdx(v.rest); let ry = dpdy(v.rest);
   switch mat {
     case 1u, 14u: {
       // Muscle: fascicles, thin fascia film, tendon fraying into the belly
@@ -273,6 +291,30 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       s.n = ridge(n0, mix(ga + gb, gu * (f.g - 0.5) * 3.2, strap) * 0.0050);
       s.n = bump(s.n, cb.gba, 0.10);
       s.rough = 0.35 + 0.12 * (cb.r - 0.5) - 0.06 * strap; s.sss = 0.5;
+    }
+    case 23u: {
+      // Fat: lobules, each made of smaller ones, in thin bags of white fibre. Where it is only a film the
+      // fibre shows and the fat lies in it in islands; in palm, sole and scalp the bags are tight and thick.
+      let tight = v.aux.w; let cut = smoothstep(0.3, 0.9, mask);
+      let k = mix(20.0, 27.0, tight);
+      let at = v.rest + (cb.gba - 0.5) * 0.0030 + (ca.gba - 0.5) * 0.0060;
+      let lobe = textureSampleGrad(cells, rep, at * k, rx * k, ry * k);
+      let wall = smoothstep(mix(0.10, 0.26, tight) + 0.05 * (ca.r - 0.5), 0.0, lobe.r);
+      let seam = smoothstep(0.16, 0.0, ce.r) * mix(0.30, 0.45, tight);
+      let gold = base * mix(vec3f(1.05, 0.93, 0.74), vec3f(0.98, 1.02, 1.12), smoothstep(0.32, 0.68, ca.r)) * (0.90 + 0.20 * cb.r);
+      let bag = vec3f(0.74, 0.64, 0.50) * (0.90 + 0.20 * cb.r);
+      let full = smoothstep(0.10, 0.95, v.uv.y / mix(3.4, 2.4, tight) + 0.55 * (ca.r - 0.5) + 0.30 * (lobe.r - 0.35));
+      let film = mix(vec3f(0.66, 0.44, 0.27), vec3f(0.76, 0.62, 0.42), smoothstep(0.3, 0.7, cb.r));
+      s.c = mix(film, gold, full);
+      s.c = mix(s.c, bag, clamp(max(wall * mix(0.55, 0.88, tight), seam) + 0.10 * tight, 0.0, 0.95));
+      // Here and there a small vessel follows the fibres
+      s.c = mix(s.c, vec3f(0.42, 0.10, 0.07), 0.42 * smoothstep(0.045, 0.0, lobe.r) * smoothstep(0.56, 0.66, ca.r));
+      // The relief gives way where a pixel covers more than a lobule, as at a glancing angle
+      let wide = max(length(rx), length(ry)) * k * 7.0;
+      let round = (1.0 - lobe.r) * (1.0 - 0.7 * cut) * (0.35 + 0.65 * full) / (1.0 + 5.0 * wide * wide);
+      s.n = bump(n0, vec3f(0.5) + (lobe.gba - 0.5) * round, mix(0.90, 0.65, tight));
+      s.n = bump(bump(s.n, ce.gba, 0.20 * (1.0 - 0.5 * cut) / (1.0 + 30.0 * wide * wide)), cb.gba, 0.06);
+      s.rough = 0.33 + 0.10 * (cb.r - 0.5) + 0.08 * tight; s.sss = 0.9;
     }
     case 4u, 5u: {
       s.c = base * (0.86 + 0.28 * cb.r);

@@ -9,6 +9,8 @@ pub struct Node {
     pub j: [u8; 4],
     pub w: [f32; 4],
     pub tau: f32,
+    /// how far it goes by the field for the skin, not by the one for all inside, see `shape.rs`
+    pub skin: f32,
     /// upstream node, or usize::MAX at a source
     pub up: usize,
 }
@@ -77,6 +79,7 @@ impl Lines {
                     j: bytes[b..b + 4].try_into().unwrap(),
                     w: std::array::from_fn(|k| bytes[b + 4 + k] as f32 / 255.0),
                     tau: u16at(c) / 65535.0 * d.tau_max,
+                    skin: u16at(c + 2) / 65535.0,
                     up: if up == 0 { usize::MAX } else { (i as i32 - up) as usize },
                 }
             })
@@ -133,7 +136,7 @@ impl Lines {
                 m.a.push([x.x as u16, x.y as u16, x.z as u16, l.part as u16]);
                 m.b.push([q.j[0], q.j[1], q.j[2], q.j[3], w[0], w[1], w[2], w[3]]);
                 m.c.push([n[0] as u16, n[1] as u16, turn, far]);
-                m.d.push([(o.live * 255.0) as u8, 235, 0, 60]);
+                m.d.push([(o.live * 255.0) as u8, 235, (q.skin * 255.0 + 0.5) as u8, 60]);
             }
         };
         let dir = |i: usize| {

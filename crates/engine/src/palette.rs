@@ -20,6 +20,7 @@ pub fn colour(name: &str, mat: u8, flow: i32, id: usize) -> Vec3 {
         3 => 0xD9C3B4,
         18 => 0xC9BFB0,
         20 => 0xE2D5C6,
+        23 => 0xEFC468,
         4 => if flow == 1 { 0x4A5C94 } else { 0xA8261F },
         5 => if flow == 3 { 0xBE2F28 } else if flow == 4 { 0x5A4E96 } else { 0x3E569C },
         6 => 0xE9CC6A,

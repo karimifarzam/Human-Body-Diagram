@@ -4,8 +4,10 @@
 //!     bake <raw dir> <out dir> --shape    only the finished surfaces, for pipeline/female.py
 mod bvh;
 mod classify;
+mod cover;
 mod cut;
 mod fascia;
+mod fat;
 mod flow;
 mod lymph;
 mod geom;
@@ -72,6 +74,8 @@ pub struct Part {
     /// corners along a cut, which both sides keep, and those on the flat faces of it
     seam: Vec<bool>,
     flat: Vec<bool>,
+    /// fat: below each corner of its surface that may come to lie on a border, the corners of the wall there
+    column: HashMap<u32, [u32; fat::ROWS]>,
     pos: Vec<Vec3>,
     tri: Vec<[u32; 3]>,
     nrm: Vec<Vec3>,
@@ -379,6 +383,27 @@ fn main() {
     lap("fascia");
     lymph::build(&mut parts, &sheet);
     lap("lymph vessels");
+    // Skin goes along with the fascia below, and so do the veins and nerves between them
+    parts.par_iter_mut().for_each(|p| {
+        let key = SYS[p.sys];
+        if key == "skin" && !p.tri.is_empty() {
+            // Ears have none
+            let rest = Skin { j: [rg.idx[if p.name == "Urogenital region" { "pelvis" } else { "skull" }] as u8, 0, 0, 0], w: [1.0, 0.0, 0.0, 0.0] };
+            let own = |q: &Vec3, n: &Vec3| sheet.carry(*q, *n, &rg).filter(|_| p.name != "Urogenital region");
+            let to: Vec<Option<Skin>> = p.pos.iter().zip(&p.nrm).map(|(q, n)| own(q, n).or_else(|| sheet.carry(*q, Vec3::ZERO, &rg).filter(|_| q.y < 1.4))).collect();
+            p.skin = to.into_iter().map(|k| k.unwrap_or(rest)).collect();
+        } else if matches!(key, "artery" | "vein" | "nerve") {
+            for q in p.lines.iter_mut().flatten() {
+                let d = sheet.over(q.p);
+                if d > -0.0005 && d < 0.05 {
+                    if let Some(k) = sheet.carry(q.p, Vec3::ZERO, &rg) {
+                        q.skin = k;
+                    }
+                }
+            }
+        }
+    });
+    lap("carried by the fascia");
     let gone: Vec<bool> = parts.iter().map(|p| p.sys == sys("deep") && fascia::REPLACED.contains(&p.name.as_str())).collect();
     let mut k = gone.iter();
     parts.retain(|_| !k.next().unwrap());
@@ -400,12 +425,16 @@ fn main() {
         shape::dump(out, &parts, &rg);
         return lap("written for pipeline/female");
     }
-    woman::share_weights(&mut parts, sys("skin"));
+    let mut cover = cover::Cover::new(&parts, sys("skin"));
+    cover.settle(&mut parts, &rg);
+    lap("skin settled");
+    fat::build(&mut parts, &cover, &sheet);
+    lap("fat");
     let her = woman::join(&mut parts, dir, &rg, &jb);
     lap("the woman's own parts");
 
     // ---- Levels of detail as nested vertex subsets ----
-    let whole = [sys("skin"), sys("fascia"), sys("brain")];
+    let whole = [sys("skin"), sys("fascia"), sys("fat"), sys("brain")];
     parts.par_iter_mut().filter(|p| !p.tri.is_empty() && (!whole.contains(&p.sys) || p.sex == woman::HERS)).for_each(|p| lods(p, her.as_ref()));
     for s in whole {
         lods_joined(&mut parts, s, her.as_ref());
@@ -432,7 +461,7 @@ fn main() {
         let mut t: Vec<[Vec3A; 3]> = vec![];
         for p in parts.iter().filter(|p| f(p) && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }) {
             for c in p.lod[1].chunks(3) {
-                let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]).map(|q| w.map_or(q, |w| w.place(p, q)));
+                let q = [c[0], c[1], c[2]].map(|i| w.map_or(p.pos[i as usize], |w| w.place(p, i)));
                 t.push(q.map(|v| v.into()));
                 if p.mirrored {
                     t.push([q[0] * mx, q[2] * mx, q[1] * mx].map(|v| v.into()));
@@ -845,6 +874,20 @@ pub fn top4(mut v: Vec<(usize, f32)>) -> Skin {
         k.w[i] = w / s;
     }
     k
+}
+
+/// The four that matter, for a surface that runs from the trunk to a limb: ribs and vertebrae stand in for
+/// each other, but none of the limb's share may be lost, or the surface would step.
+pub fn few(mut v: Vec<(usize, f32)>, rg: &rig::Rig) -> Skin {
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let (mut limb, mut trunk): (Vec<_>, Vec<_>) = v.into_iter().partition(|x| !matches!(classify::zone(&rg.joints[x.0].name).1, 0 | 10));
+    limb.truncate(if trunk.is_empty() { 4 } else { 3 });
+    let all: f32 = trunk.iter().map(|x| x.1).sum();
+    trunk.truncate(4 - limb.len());
+    let kept: f32 = trunk.iter().map(|x| x.1).sum::<f32>().max(1e-9);
+    trunk.iter_mut().for_each(|x| x.1 *= all / kept);
+    limb.extend(trunk);
+    top4(limb)
 }
 
 /// Joints able to move a point, judged by distance and anatomical neighbourhood, out of those in `zones`.
@@ -1537,13 +1580,13 @@ fn lods(p: &mut Part, her: Option<&woman::Woman>) {
             .iter()
             .flat_map(|&v| {
                 let (n, t) = (p.nrm[v as usize], if uv { p.uv[v as usize] } else { Vec2::ZERO });
-                let d = her.map_or(Vec3::ZERO, |w| w.shift(p, p.pos[v as usize]));
+                let d = her.map_or(Vec3::ZERO, |w| w.shift(p, v));
                 [n.x, n.y, n.z, p.mask[v as usize], t.x, t.y, d.x, d.y, d.z]
             })
             .collect();
         let dw = HER_SHARE / extent(pos.iter());
         let mut lock: Vec<bool> = own.iter().map(|&v| !p.seam.is_empty() && p.seam[v as usize]).collect();
-        let hers: Vec<Vec3> = her.filter(|_| p.sex == 0).map_or(vec![], |w| own.iter().map(|&v| w.place(p, p.pos[v as usize])).collect());
+        let hers: Vec<Vec3> = her.filter(|_| p.sex == 0).map_or(vec![], |w| own.iter().map(|&v| w.place(p, v)).collect());
         let out = simplify(&idx, &pos, &attr, &[nw, nw, nw, nw * 1.2, uw, uw, dw, dw, dw], &mut lock, 48, e, &hers);
         if out.len() >= 24 {
             prev = out.iter().map(|&v| own[v as usize]).collect();
@@ -1563,15 +1606,17 @@ fn lods_joined(parts: &mut [Part], s: usize, her: Option<&woman::Woman>) {
             attr.extend(p.nrm[k].to_array());
             attr.push(p.mask[k]);
             attr.extend(p.uv.get(k).copied().unwrap_or_default().to_array());
-            attr.extend(her.map_or(Vec3::ZERO, |w| w.shift(p, p.pos[k])).to_array());
+            attr.extend(her.map_or(Vec3::ZERO, |w| w.shift(p, k as u32)).to_array());
             owner.push((n as u32, k as u32));
         }
-        idx.extend(p.tri.iter().flatten().map(|v| v + base));
+        // Walls follow from the borders that are left
+        let wall = |t: &[u32; 3]| !p.column.is_empty() && p.flat[t[0] as usize];
+        idx.extend(p.tri.iter().filter(|t| !wall(t)).flatten().map(|v| v + base));
     }
     let hers: Vec<Vec3> = if her.is_none() { vec![] } else { pos.iter().zip(attr.chunks(9)).map(|(p, a)| Vec3::from(*p) + Vec3::from_slice(&a[6..])).collect() };
     let lock: Vec<bool> = pos.iter().map(|p| her.is_some_and(|w| s == sys("skin") && w.on_edge((*p).into()))).collect();
     // The fascia is smooth to begin with, and its texture runs on evenly
-    let film = s == sys("fascia");
+    let film = s == sys("fascia") || s == sys("fat");
     let dw = HER_SHARE / extent(pos.iter());
     for l in 0..3 {
         let nw = [0.00004, 0.0003, 0.0009][l];
@@ -1588,6 +1633,7 @@ fn lods_joined(parts: &mut [Part], s: usize, her: Option<&woman::Woman>) {
                 p.lod[l] = if l < 2 { p.tri.iter().flatten().copied().collect() } else { vec![] };
                 continue;
             }
+            let o = if p.column.is_empty() { o } else { fat::walled(o, &p.column, l) };
             p.lod[l] = if o.is_empty() { vec![] } else { meshopt::optimize_vertex_cache(&o, p.pos.len()) };
         }
     }
@@ -1599,7 +1645,7 @@ fn stray(parts: &[Part], her: Option<&woman::Woman>) {
     for (s, key) in SYS.iter().enumerate() {
         for (who, w) in [("him", None), ("her", her)] {
             let of: Vec<&Part> = parts.iter().filter(|p| p.sys == s && !p.tri.is_empty() && p.sex != if w.is_some() { woman::HIS } else { woman::HERS }).collect();
-            let at = |p: &Part, v: u32| w.map_or(p.pos[v as usize], |w| w.place(p, p.pos[v as usize]));
+            let at = |p: &Part, v: u32| w.map_or(p.pos[v as usize], |w| w.place(p, v));
             for l in 0..3 {
                 let mesh = |of: &[&Part]| Bvh::new(of.iter().flat_map(|q| q.lod[l].chunks(3).map(|c| [c[0], c[1], c[2]].map(|v| at(q, v).into()))).collect());
                 // Next to its border a region of skin may give way to its neighbour
@@ -1908,7 +1954,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
                 a.push([v[0], v[1], v[2], (q.r / rmax * 65535.0) as u16]);
                 let w = w8(q.skin.w);
                 b.push([q.skin.j[0], q.skin.j[1], q.skin.j[2], q.skin.j[3], w[0], w[1], w[2], w[3]]);
-                tau.push([(q.tau / tmax * 65535.0) as u16, 0]);
+                tau.push([(q.tau / tmax * 65535.0) as u16, (q.cover * 65535.0).round() as u16]);
                 up.push(if q.up < 0 { 0 } else { (a.len() as i32 - 1 - q.up) as u32 });
             }
         }

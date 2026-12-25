@@ -357,9 +357,9 @@ impl Engine {
     fn node(&self, k: usize, part: usize) -> Vec3 {
         let n = &self.lines.nodes[k];
         if self.atlas.parts[part].src != part {
-            self.rig.skin(self.shaped(part, n.p * Vec3::new(-1.0, 1.0, 1.0)), &n.j.map(|j| self.rig.mirror[j as usize] as u8), &n.w)
+            self.rig.skin(self.threaded(part, n.p * Vec3::new(-1.0, 1.0, 1.0), n.skin), &n.j.map(|j| self.rig.mirror[j as usize] as u8), &n.w)
         } else {
-            self.rig.skin(self.shaped(part, n.p), &n.j, &n.w)
+            self.rig.skin(self.threaded(part, n.p, n.skin), &n.j, &n.w)
         }
     }
 
@@ -578,7 +578,7 @@ impl Engine {
                 let p = a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + e * t * t * t;
                 let (j, wt) = match w { Some((j, w)) if t > 0.5 => (j, w), _ => (g.j, g.w) };
                 let r = g.r.clamp(0.0004, 0.0008) * (1.0 - 0.4 * t);
-                self.lines.nodes[first + k] = crate::tubes::Node { p, r, j, w: wt, tau: 0.0, up: if k == 0 { *path.last().unwrap() } else { first + k - 1 } };
+                self.lines.nodes[first + k] = crate::tubes::Node { p, r, j, w: wt, tau: 0.0, skin: g.skin * u, up: if k == 0 { *path.last().unwrap() } else { first + k - 1 } };
                 (lo, hi) = (lo.min(p), hi.max(p));
             }
             path.extend(first..first + len);

@@ -64,6 +64,8 @@ fn slender(mat: u8) -> Option<f32> {
         11 => Some(-0.6),
         // The sheet rides just clear of the muscles, whose outline is coarser from afar
         20 => Some(-0.8),
+        // and the fat clear of the sheet
+        23 => Some(-1.6),
         _ => None,
     }
 }
@@ -541,7 +543,9 @@ impl Engine {
                 Vec4::ZERO,
             ];
             let slot = self.rig.slot[i].unwrap_or(0) % (self.rig.tracks.len() / 2).max(1);
-            self.gpu.part_data[i][3] = Vec4::new((twin + (slot + p.own as usize * 128) * PARTS) as f32, own.x, own.y, own.z);
+            // Of fat, vessels and nerves each corner says itself which of the two fields moves it
+            let bits = slot + ((p.own as usize) << 7) + (((p.mat == atlas::FAT) as usize) << 8) + ((tube as usize) << 9);
+            self.gpu.part_data[i][3] = Vec4::new((twin + bits * PARTS) as f32, own.x, own.y, own.z);
         }
         self.gpu.write_parts(self.atlas.parts.len());
     }
@@ -579,12 +583,14 @@ impl Engine {
             }
             v.push((s, a..a + n));
         };
+        let mut todo = vec![];
+        // One surface cut into regions would show cracks between two that differ in detail
+        let mut whole = [2usize; 32];
         for m in 0..2 {
             for &i in &self.order {
                 let id = if m == 0 { i } else { match self.atlas.parts[i].mirror { Some(x) => x, None => continue } };
                 let (p, k0) = (&self.atlas.parts[i], self.look[id]);
-                let Some(rg) = p.ranges else { continue };
-                if k0.solid <= 0.0 && k0.ghost <= 0.0 {
+                if p.ranges.is_none() || k0.solid <= 0.0 && k0.ghost <= 0.0 {
                     continue;
                 }
                 let mem = &self.mem[p.sys];
@@ -607,33 +613,44 @@ impl Engine {
                 while lod < 2 && !mem.loaded[2 - lod] {
                     lod += 1;
                 }
-                let at = |lod: usize| (mem.i0[2 - lod] as u32 + rg[lod][0], rg[lod][1]);
-                let tube = p.sys + 1 == self.atlas.keys.len();
-                let at = |lod: usize| if tube { (rg[0][0], rg[0][1]) } else { at(lod) };
-                let (a, n) = at(lod);
-                if k0.solid > 0.0 {
-                    let two = !(tube || matches!(p.mat, 0 | 1 | 11 | 16 | 17));
-                    if seen {
-                        push(&mut l.solid[m][two as usize][(k0.solid < 0.999) as usize], p.sys, a, n);
-                    }
-                    if k0.solid > 0.5 {
-                        // Only what stands between a light and the part of the body its map covers
-                        let (a, n) = at(lod.max(1));
-                        let d = at_c - self.lamp.0;
-                        for (k, s) in l.shadow.iter_mut().enumerate().take(lights) {
-                            let ray = f.ldir[k].truncate();
-                            if (d - ray * d.dot(ray)).length() < self.lamp.1 * std::f32::consts::SQRT_2 + rad {
-                                push(&mut s[m], p.sys, a, n);
-                            }
+                if seen && p.sheet {
+                    whole[p.mat as usize] = whole[p.mat as usize].min(lod);
+                }
+                todo.push((m, i, id, seen, lod));
+            }
+        }
+        for (m, i, id, seen, lod) in todo {
+            let (p, k0) = (&self.atlas.parts[i], self.look[id]);
+            let Some(rg) = p.ranges else { continue };
+            let mem = &self.mem[p.sys];
+            let (at_c, rad) = self.sphere(id);
+            let lod = if p.sheet { whole[p.mat as usize] } else { lod };
+            let lod = (lod..3).find(|l| mem.loaded[2 - l]).unwrap_or(2);
+            let tube = p.sys + 1 == self.atlas.keys.len();
+            let at = |lod: usize| if tube { (rg[0][0], rg[0][1]) } else { (mem.i0[2 - lod] as u32 + rg[lod][0], rg[lod][1]) };
+            let (a, n) = at(lod);
+            if k0.solid > 0.0 {
+                let two = !(tube || matches!(p.mat, 0 | 1 | 11 | 16 | 17));
+                if seen {
+                    push(&mut l.solid[m][two as usize][(k0.solid < 0.999) as usize], p.sys, a, n);
+                }
+                if k0.solid > 0.5 {
+                    // Only what stands between a light and the part of the body its map covers
+                    let (a, n) = at(lod.max(1));
+                    let d = at_c - self.lamp.0;
+                    for (k, s) in l.shadow.iter_mut().enumerate().take(lights) {
+                        let ray = f.ldir[k].truncate();
+                        if (d - ray * d.dot(ray)).length() < self.lamp.1 * std::f32::consts::SQRT_2 + rad {
+                            push(&mut s[m], p.sys, a, n);
                         }
                     }
                 }
-                if k0.ghost > 0.0 && seen {
-                    push(&mut l.ghost[m], p.sys, a, n);
-                }
-                if tube && p.flow >= 0 && seen && k0.solid + k0.ghost > 0.0 {
-                    push(&mut l.pulse[m], p.sys, a, n);
-                }
+            }
+            if k0.ghost > 0.0 && seen {
+                push(&mut l.ghost[m], p.sys, a, n);
+            }
+            if tube && p.flow >= 0 && seen && k0.solid + k0.ghost > 0.0 {
+                push(&mut l.pulse[m], p.sys, a, n);
             }
         }
         self.lists = l;

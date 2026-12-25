@@ -68,6 +68,87 @@ fn sheet(n: &str) -> usize {
     SHEETS.iter().position(|s| s.0 == n).unwrap_or_else(|| panic!("no sheet {n}"))
 }
 
+/// Zones of the bones that can move a sheet, see `classify::zone`. Arm and hand hang beside the trunk and
+/// the hip, often closer to them than the bones below.
+fn reach(name: &str) -> &'static [std::ops::RangeInclusive<i32>] {
+    match name {
+        "Deltoid fascia" => &[1..=2],
+        "Axillary fascia" => &[0..=2],
+        "Brachial fascia" => &[2..=3],
+        "Antebrachial fascia" | "Extensor retinaculum of wrist" | "Flexor retinaculum of wrist" => &[2..=5],
+        "Dorsal fascia of hand" | "Palmar aponeurosis" | "Thenar fascia" | "Hypothenar fascia" | "Digital fascia of hand" => &[3..=8],
+        "Gluteal aponeurosis" | "Gluteal fascia" => &[10..=11],
+        "Fascia lata" | "Iliotibial tract" | "Popliteal fascia" => &[10..=12],
+        "Crural fascia" | "Superior extensor retinaculum of ankle" | "Inferior extensor retinaculum of ankle" | "Flexor retinaculum of ankle" => &[11..=13],
+        "Dorsal fascia of foot" | "Plantar aponeurosis" | "Medial and lateral plantar fascia" | "Digital fascia of foot" => &[12..=15],
+        "Perineal fascia" => &[10..=10],
+        _ => &[0..=1, 10..=10],
+    }
+}
+
+/// 1 around the shoulder and the hip, 0 a good way off
+pub fn near_big_joint(p: Vec3, rg: &rig::Rig) -> f32 {
+    let p = Vec3::new(p.x.abs(), p.y, p.z);
+    [("humerus.l", 0.17), ("femur.l", 0.20)].iter().map(|(j, r)| step(*r, r * 0.55, p.distance(rg.joints[rg.idx[*j]].pivot.into()))).fold(0.0, f32::max)
+}
+
+/// The joint on the other side of the body
+pub fn opposite(j: usize, rg: &rig::Rig) -> usize {
+    let n = &rg.joints[j].name;
+    let other = n.strip_suffix(".l").map(|b| format!("{b}.r")).or(n.strip_suffix(".r").map(|b| format!("{b}.l")));
+    other.map_or(j, |n| rg.idx[&n])
+}
+
+/// On the midline both halves of the body meet: no limb may pull it to its side
+pub fn centred(p: Vec3, w: Vec<(usize, f32)>, rg: &rig::Rig) -> Vec<(usize, f32)> {
+    if p.x.abs() > 1e-6 {
+        return w;
+    }
+    let mut m: BTreeMap<usize, f32> = BTreeMap::new();
+    for (j, x) in w {
+        if matches!(crate::classify::zone(&rg.joints[j].name).1, 0 | 1 | 10) {
+            *m.entry(j).or_default() += x * 0.5;
+            *m.entry(opposite(j, rg)).or_default() += x * 0.5;
+        }
+    }
+    let sum: f32 = m.values().sum();
+    if sum < 1e-3 { vec![(rg.idx["pelvis"], 1.0)] } else { m.into_iter().map(|(j, x)| (j, x / sum)).collect() }
+}
+
+/// Spread the hold of the bones over the surface, `rate` of the way to the mean of the neighbours each time
+pub fn spread(adj: &geom::Adj, w: Vec<Vec<(usize, f32)>>, rate: &[f32], times: usize) -> Vec<Vec<(usize, f32)>> {
+    let at: Vec<usize> = (0..w.len()).filter(|&i| rate[i] > 0.0).collect();
+    let mut js: Vec<usize> = at.iter().flat_map(|&i| w[i].iter().chain(adj.of(i).iter().flat_map(|&k| &w[k as usize]))).map(|x| x.0).collect();
+    js.sort_unstable();
+    js.dedup();
+    let n = js.len();
+    let mut m = vec![0f32; w.len() * n];
+    for (i, w) in w.iter().enumerate() {
+        for (j, x) in w {
+            if let Ok(c) = js.binary_search(j) {
+                m[i * n + c] += x;
+            }
+        }
+    }
+    let mut next = vec![0f32; at.len() * n];
+    for _ in 0..times {
+        next.par_chunks_mut(n).zip(&at).for_each(|(o, &i)| {
+            let nb = adj.of(i);
+            let (own, k) = (&m[i * n..(i + 1) * n], rate[i] / nb.len().max(1) as f32);
+            o.iter_mut().zip(own).for_each(|(o, x)| *o = x * (1.0 - rate[i]));
+            for &b in nb {
+                o.iter_mut().zip(&m[b as usize * n..]).for_each(|(o, x)| *o += x * k);
+            }
+        });
+        next.chunks(n).zip(&at).for_each(|(o, &i)| m[i * n..(i + 1) * n].copy_from_slice(o));
+    }
+    let mut w = w;
+    for &i in &at {
+        w[i] = js.iter().zip(&m[i * n..]).filter(|x| *x.1 > 1e-4).map(|(j, x)| (*j, *x)).collect();
+    }
+    w
+}
+
 const EAR: [&str; 16] = [
     "auricle", "Antihelix", "Antitragus", "Auricular tubercle", "antihelix", "Eminentia", "Fossa antihelica", "Helix", "Intertragic", "Scapha", "Tragus", "Triangular fossa", "conchae", "concha",
     "Lobule", "auricular groove",
@@ -329,7 +410,7 @@ fn most(a: f32, b: f32, k: f32) -> f32 {
     -least(-a, -b, k)
 }
 
-fn step(a: f32, b: f32, x: f32) -> f32 {
+pub fn step(a: f32, b: f32, x: f32) -> f32 {
     let x = ((x - a) / (b - a)).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
@@ -405,6 +486,28 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
         Shell::new(pos, tri)
     };
     let some = |f: &dyn Fn(&str) -> bool| Bvh::new(fold(parts, |p| p.sys == sys("skin") && f(&p.name)).0);
+    // Below the armpit the skin of the arm lies on that of the chest. The sheets do not join there: this is
+    // positive in the gap between them, widened by `gap` on both sides
+    let sides = [true, false].map(|arm| {
+        let near = |t: &usize| {
+            let p = skin.pos[skin.tri[*t][0] as usize];
+            p.x > 0.10 && (1.08..1.38).contains(&p.y) && has(&parts[region[*t]].name, &["Anterior region of arm", "Posterior region of arm", "Medial bicipital groove"]) == arm
+        };
+        let c: Vec<[Vec3A; 3]> = (0..skin.tri.len()).filter(near).map(|t| skin.tri[t].map(|i| skin.pos[i as usize].into())).collect();
+        let n: Vec<Vec3A> = c.iter().map(|c| (c[1] - c[0]).cross(c[2] - c[0]).normalize_or_zero()).collect();
+        (Bvh::new(c), n)
+    });
+    let parting = |p: Vec3, gap: f32| -> f32 {
+        let p = Vec3A::from(p);
+        let to = |(b, n): &(Bvh, Vec<Vec3A>)| b.closest(p, 0.014).map(|h| (h.0, (p - h.1).dot(n[h.2 as usize]), n[h.2 as usize]));
+        match (to(&sides[0]), to(&sides[1])) {
+            (Some(a), Some(b)) if a.2.dot(b.2) < -0.3 => {
+                let between = a.1 > a.0 * 0.7 && b.1 > b.0 * 0.7;
+                if between { gap + a.0.min(b.0) } else { gap - a.0.min(b.0) }
+            }
+            _ => -1.0,
+        }
+    };
     let digits = some(&|n| n.contains("digits of") || n.starts_with("Nail plate") || n.starts_with("Perionyx"));
     let face = some(&|n| has(n, &FACE));
     let hand = some(&|n| has(n, &HAND) || n.contains("digits of"));
@@ -463,8 +566,9 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
         // Lids close around the eyeball
         eye.iter().fold(v, |v, e| v.max(e.1 + 0.0005 - p.distance(e.0)))
     };
-    let coarse = surface(0.004, 1.9, sheet_at);
-    let mut fine = surface(FINE, 1.9, sheet_at);
+    let parted = |p: Vec3, gap: f32| if p.x > 0.09 && p.y > 1.08 { sheet_at(p).max(parting(p, gap)) } else { sheet_at(p) };
+    let coarse = surface(0.004, 1.9, |p| parted(p, 0.0045));
+    let mut fine = surface(FINE, 1.9, |p| parted(p, 0.0014));
 
     // ---- Smooth, and lift it off whatever would still show through ----
     let adj = geom::Adj::new(fine.pos.len(), &fine.tri);
@@ -535,8 +639,14 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
     }
 
     // ---- What moves it, and the course of its fibres ----
-    let bones: Vec<Vec<(usize, f32)>> = coarse.pos.par_iter().map(|q| crate::idw(&crate::auto(*q, &crate::EVERY, rg, jb), 3.0)).collect();
+    let best = |m: &[f32]| (0..k).max_by(|&a, &b| m[a].total_cmp(&m[b])).unwrap();
+    let of: Vec<&'static str> = score.chunks(k).map(|m| SHEETS[best(m)].0).collect();
+    let bones: Vec<Vec<(usize, f32)>> = coarse.pos.par_iter().zip(&of).map(|(q, n)| crate::idw(&crate::auto(*q, reach(n), rg, jb), 3.0)).collect();
     let bones = crate::even(&coarse.pos, &coarse.tri, &bones, 6);
+    let bones: Vec<_> = coarse.pos.iter().zip(bones).map(|(p, w)| centred(*p, w, rg)).collect();
+    // Over the shoulder and the hip the change from trunk to limb takes a hand's breadth
+    let rate: Vec<f32> = coarse.pos.iter().map(|p| if p.x == 0.0 { 0.0 } else { 0.8 * near_big_joint(*p, rg) }).collect();
+    let bones = spread(&cadj, bones, &rate, 150);
     let course = geom::stream(&coarse.pos, &coarse.tri, &cadj, &springs(parts, &coarse));
 
     // ---- Carry it all over to the fine surface ----
@@ -553,7 +663,7 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
                     *m.entry(j).or_default() += w * on[i].w[a];
                 }
             }
-            crate::top4(m.into_iter().collect())
+            crate::few(m.into_iter().collect(), rg)
         })
         .collect();
     let uv: Vec<Vec2> = (0..nv).map(|i| (0..3).map(|a| course[on[i].tri][a] * on[i].w[a]).sum()).collect();
@@ -579,7 +689,6 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
 
     // ---- Cut along the borders ----
     let mut out: Vec<Cut> = (0..k).map(|_| Cut::default()).collect();
-    let best = |m: &[f32]| (0..k).max_by(|&a, &b| m[a].total_cmp(&m[b])).unwrap();
     let label: Vec<usize> = marks.par_iter().map(|m| best(m)).collect();
     let src = Source { shell: &fine, uv: &uv, red: &red, dense: &dense, skins: &skins };
     for t in &fine.tri {
@@ -640,8 +749,35 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
             ..Default::default()
         });
     }
-    let of = score.chunks(k).map(|m| SHEETS[best(m)].0).collect();
     Sheet { coarse, bones, of, fine }
+}
+
+impl Sheet {
+    /// The joints that carry what lies on the sheet at this place, or over it on the side that `n` faces
+    pub fn carry(&self, p: Vec3, n: Vec3, rg: &rig::Rig) -> Option<Skin> {
+        let m = Vec3::new(if p.x < 0.0 { -1.0 } else { 1.0 }, 1.0, 1.0);
+        let (p, n) = (p * m, n * m);
+        // Where two folds of skin lie on each other, the closest sheet can be that of the other fold
+        let q = [0.0, 0.004, 0.009, 0.016]
+            .iter()
+            .filter_map(|d| self.coarse.near(p - n * *d, 0.08).map(|q| (d + q.d, q)))
+            .filter(|(_, q)| (0..3).map(|a| self.coarse.nrm[self.coarse.tri[q.tri][a] as usize] * q.w[a]).sum::<Vec3>().dot(n) > 0.1 || n == Vec3::ZERO)
+            .min_by(|a, b| a.0.total_cmp(&b.0))?
+            .1;
+        let mut w: BTreeMap<usize, f32> = BTreeMap::new();
+        for a in 0..3 {
+            for &(j, x) in &self.bones[self.coarse.tri[q.tri][a] as usize] {
+                let j = if m.x < 0.0 { opposite(j, rg) } else { j };
+                *w.entry(j).or_default() += x * q.w[a].max(0.0);
+            }
+        }
+        Some(crate::few(w.into_iter().collect(), rg))
+    }
+
+    /// How far outside the sheet a place is
+    pub fn over(&self, p: Vec3) -> f32 {
+        self.fine.signed(Vec3::new(p.x.abs(), p.y, p.z))
+    }
 }
 
 /// The way along the fibres is counted in fours, or a leg would not fit the packed range

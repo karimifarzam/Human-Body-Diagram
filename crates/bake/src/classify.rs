@@ -2,8 +2,8 @@
 use crate::rig::{self, Rig, SPINE};
 
 /// `fascia` is the sheet under the skin; the ones between the muscles, with bursae and tendon sheaths, are `deep`
-pub const SYS: [&str; 14] =
-    ["bone", "joint", "muscle", "fascia", "deep", "heart", "brain", "organ", "lymph", "skin", "patch", "artery", "vein", "nerve"];
+pub const SYS: [&str; 15] =
+    ["bone", "joint", "muscle", "fascia", "fat", "deep", "heart", "brain", "organ", "lymph", "skin", "patch", "artery", "vein", "nerve"];
 
 pub fn sys(k: &str) -> usize {
     SYS.iter().position(|s| *s == k).unwrap()
@@ -37,6 +37,8 @@ pub mod mat {
     pub const LYMPHATIC: u8 = 21;
     /// Lymph vessels inside the body, with trunks and ducts
     pub const DUCT: u8 = 22;
+    /// Fat between the skin and the fascia
+    pub const FAT: u8 = 23;
 }
 
 const VEINY: [&str; 6] = ["vein", "vena", "sinus", "venous", "veins", "Vein"];
