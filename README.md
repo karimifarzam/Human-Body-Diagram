@@ -36,7 +36,7 @@ VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/project
 
 ![The layer of fat, with the veins of the arms and the fine lymph vessels in it](docs/fat.webp)
 
-**One muscle up close.** Whatever covers the muscle turns to glass, and the places where it starts and ends are marked on the bone. Drag *Contraction* from 0 to 100% and the body makes the movement the muscle is best known for, while the panel says how much shorter the muscle has become.
+**One muscle up close.** It opens from the side that shows most of it. Whatever covers the muscle turns to glass, and the places where it starts and ends are marked on the bone. Drag *Contraction* from 0 to 100% and the body makes the movement the muscle is best known for, while the camera keeps the muscle in sight and the panel says how much shorter it has become.
 
 ![Levator scapulae, a muscle under the trapezius, fully contracted](docs/levator.webp)
 
@@ -44,7 +44,7 @@ VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/project
 
 ![The shoulder joint, turned out to 80 degrees](docs/joint.webp)
 
-**Move.** 57 movements, from a shrug to walking. Each lists the muscles at work, how hard each one works at that moment, and whether it is shortening, lengthening or holding. Pause, drag through the movement, slow it down, or add weight.
+**Move.** 59 movements, from a shrug to walking. Each lists the muscles at work, how hard each one works at that moment, and whether it is shortening, lengthening or holding. Pause, drag through the movement, slow it down, or add weight.
 
 ![Halfway through a squat](docs/squat.webp)
 
@@ -150,11 +150,21 @@ node app/test/poses.ts > poses.json
 cargo run --release -p engine --features native --example strain -- app/public/atlas poses.json
 ```
 
+A third takes every muscle through the movement that the app shows it in, and lists those that do not get shorter. `WOMAN=1` in front of either check runs it in the female body:
+
+```bash
+node app/test/pulls.ts > pulls.json
+```
+
+```bash
+cargo run --release -p engine --features native --example pull -- app/public/atlas pulls.json
+```
+
 Every mode has been walked through in Chromium, with WebGPU and with WebGL, in windows from a 320-pixel phone to a 1920-pixel monitor. That was done on a machine without a graphics card. Frame rates on real phones and computers have not been measured, and Safari and Firefox have not been tried.
 
 ## What is measured and what is estimated
 
-- How much a muscle shortens is measured on this model, along the muscle's track.
+- How much a muscle shortens is measured on this model, along the muscle's track, from the start of the movement it is shown in.
 - How hard each muscle works is a teaching estimate, set by hand for each movement. It is not a recording of a person.
 - Joint ranges and rhythms follow published values. Heart output, pulse and nerve speeds are typical adult values.
 - Some structures are missing from the source model and were drawn along their textbook course: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through brain and cord, and the last branch from each nerve into its muscle. Brows, lashes and the inner walls of lids and nostrils were added too.
@@ -164,7 +174,7 @@ Every mode has been walked through in Chromium, with WebGPU and with WebGL, in w
 - The fat fills the room that the model leaves between the skin and the fascia, which is that of a lean adult. Its deeper pads, the sheet of fibre in the belly's fat, the cartilage of the ear and the bursa at the elbow were added too.
 - The fascia is a sheet made for this app: laid over the muscles and divided into the regions that textbooks name.
 - The source has lymph nodes but no lymph vessels. All vessels, trunks and ducts were drawn along their textbook course. The fine net under the skin shows which way lymph runs, not the exact vessels of a person. The nodes were given typical sizes, and 44 of the 468 were moved to the vessel they are named after.
-- Some flaws of the source model were mended. The thyroid, parathyroid and parotid glands had only an outer face and were given an inner one, the gap between the sigmoid colon and the rectum was closed, and the angular outlines of the limb bones were rounded.
+- Some flaws of the source model were mended. The thyroid, parathyroid and parotid glands had only an outer face and were given an inner one, the gap between the sigmoid colon and the rectum was closed, and the angular outlines of the limb bones were rounded. In about 30 muscles the start and the end, or the areas that mark them on the bones, were the wrong way round or on the wrong side, and were set right after the textbooks. The fibres of the rib, belly and tongue muscles were laid in the direction they really run.
 - The inner ear is missing, because its model may not be used commercially.
 
 This is a learning tool, not medical advice.
