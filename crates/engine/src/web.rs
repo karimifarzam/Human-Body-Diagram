@@ -198,6 +198,23 @@ impl Body {
         self.e.set_tint(part, crate::palette::srgb(rgb));
     }
 
+    /// Its own colour again
+    pub fn untint(&mut self, part: usize) {
+        self.e.untint(part);
+    }
+    /// Places marked on parts, twelve numbers for each: middle and radius of a ball, or a point on a plane
+    /// and 0; direction of the plane, and the part; colour, and the softness of the edge in metres
+    pub fn marks(&mut self, v: &[f32]) {
+        let m: Vec<[Vec4; 3]> = v
+            .chunks_exact(12)
+            .map(|c| {
+                let hex = c[8..11].iter().fold(0, |a, x| a << 8 | (x.clamp(0.0, 1.0) * 255.0).round() as u32);
+                [Vec4::from_slice(c), Vec4::from_slice(&c[4..]), crate::palette::srgb(hex).extend(c[11])]
+            })
+            .collect();
+        self.e.set_marks(&m);
+    }
+
     pub fn theme(&mut self, light: bool) {
         self.e.set_theme(light);
     }
@@ -253,6 +270,10 @@ impl Body {
     }
     pub fn centre(&self, part: usize) -> Vec<f32> {
         self.e.centre(part).to_array().to_vec()
+    }
+    /// Where a point of a part at rest is now
+    pub fn place(&self, part: usize, x: f32, y: f32, z: f32) -> Vec<f32> {
+        self.e.place(part, Vec3::new(x, y, z)).to_array().to_vec()
     }
     pub fn stations(&self, part: usize) -> Vec<f32> {
         self.e.stations(part).iter().flat_map(|p| p.to_array()).collect()

@@ -42,7 +42,7 @@ pub fn colour(name: &str, mat: u8, flow: i32, id: usize) -> Vec3 {
             _ => 0xD8AC9F,
         },
         12 => match () {
-            _ if has(&["colon", "taenia", "appendix"]) => 0xCF9A82,
+            _ if has(&["colon", "taenia", "appendix", "Caecum", "Rectum", "Anal canal"]) => 0xCF9A82,
             _ if has(&["Oesoph"]) => 0xC98272,
             _ => 0xD98F7E,
         },

@@ -1,0 +1,350 @@
+# Groups and places that surgeons, radiologists and pathologists name, put together from the atlas.
+# Checked against: StatPearls "Anatomy, Shoulder and Upper Limb, Axillary Lymph Nodes" (NBK559188) and Radiopaedia
+# for the axilla; the American Academy of Otolaryngology's levels for the neck; the IASLC map for the chest.
+#
+# = Name
+# parts: names from the atlas, each with everything of that name     ... for a group
+# at: name of a bone or muscle, then the place on the left side and its size, in centimetres     ... for a place
+# also: other names
+# d: a description
+
+= Axillary level I nodes
+parts: Anterior axillary nodes; Posterior axillary nodes; Lateral axillary nodes
+also: axillary level I; level I axillary nodes; axillary nodes level I; low axillary nodes; lower axillary nodes
+d: The lowest nodes of the armpit, below and outside the edge of pectoralis minor. Most of the lymph of the breast and the arm reaches them first. Sentinel nodes in breast cancer usually lie here.
+
+= Axillary level II nodes
+parts: Central axillary nodes; Interpectoral nodes
+also: axillary level II; level II axillary nodes; axillary nodes level II; middle axillary nodes
+d: The nodes of the armpit behind pectoralis minor, and those between the two chest muscles. They receive the lymph that has passed level I.
+
+= Axillary level III nodes
+parts: Apical axillary nodes; Infraclavicular nodes
+also: axillary level III; level III axillary nodes; axillary nodes level III; high axillary nodes; upper axillary nodes
+d: The highest nodes of the armpit, on the inner side of pectoralis minor and up to the collarbone. All lymph of the arm and most of that of the breast passes here on its way to the veins.
+
+= Neck level I nodes
+parts: Submental nodes; Submandibular nodes
+also: neck level I; level I neck nodes; cervical level I; level I cervical nodes
+d: The nodes under the chin (IA) and under the jaw (IB). They drain the lips, the front of the mouth and the tip of the tongue.
+
+= Neck level II nodes
+parts: Superior deep lateral nodes
+also: neck level II; level II neck nodes; cervical level II; level II cervical nodes; upper jugular nodes; neck level IIA; neck level IIB
+d: The upper nodes along the internal jugular vein, from the base of the skull to the hyoid bone. They receive lymph from the tonsils, the throat and the back of the tongue.
+
+= Neck level III nodes
+parts: Anterior inferior jugular nodes
+also: neck level III; level III neck nodes; cervical level III; level III cervical nodes; middle jugular nodes; mid jugular nodes
+d: The nodes along the middle of the internal jugular vein, between the hyoid bone and the cricoid cartilage. In this body they reach a little lower.
+
+= Neck level IV nodes
+parts: Inferior deep lateral cervical nodes
+also: neck level IV; level IV neck nodes; cervical level IV; level IV cervical nodes; lower jugular nodes
+d: The nodes along the lowest part of the internal jugular vein, from the cricoid cartilage to the collarbone. They drain the lower throat, the voice box and the thyroid gland.
+
+= Neck level V nodes
+parts: Superficial lateral cervical nodes; Supraclavicular nodes
+also: neck level V; level V neck nodes; cervical level V; level V cervical nodes; posterior triangle nodes; neck level VA; neck level VB
+d: The nodes of the triangle behind the large slanting muscle of the neck, down to those above the collarbone.
+
+= Neck level VI nodes
+parts: Deep anterior cervical nodes
+also: neck level VI; level VI neck nodes; cervical level VI; level VI cervical nodes; central compartment nodes; central neck nodes; anterior compartment nodes
+d: The nodes at the front of the neck, between the two carotid arteries. They are the first stop for lymph from the thyroid gland, and the nerve to the vocal cord runs through them.
+
+= Retroperitoneal lymph nodes
+parts: Left lumbar nodes; Right lumbar nodes; Intermediate lumbar nodes
+also: retroperitoneal nodes; lumbar lymph nodes; lumbar nodes; aortocaval nodes
+d: The nodes beside the aorta and the vena cava, from the kidneys to where the aorta divides. They receive lymph from the kidneys, the testes, the pelvis and the legs.
+
+= Presacral nodes
+parts: Median sacral nodes; Lateral sacral nodes
+also: presacral lymph nodes; sacral nodes
+d: The nodes in front of the sacrum, behind the rectum.
+
+= Right colon
+parts: Caecum; Ascending colon
+also: right hemicolon; right side of the colon
+d: The first part of the large bowel, from where the small bowel enters it up to the liver.
+
+= Left colon
+parts: Descending colon; Sigmoid colon
+also: left hemicolon; left side of the colon
+d: The last part of the colon, from the spleen down to the rectum.
+
+= Right lobe of liver
+parts: Segment V of liver; Segment VI of liver; Segment VII of liver; Segment VIII of liver
+also: right hemiliver; right liver; liver right lobe
+d: About two thirds of the liver, to the right of a plane from the gallbladder to the vena cava.
+
+= Left lobe of liver
+parts: Segment II of liver; Segment III of liver; Segment IVa of liver; Segment IVb of liver
+also: left hemiliver; left liver; liver left lobe
+d: The part of the liver to the left of a plane from the gallbladder to the vena cava.
+
+= Left lateral section of liver
+parts: Segment II of liver; Segment III of liver
+also: left lateral segment of liver; left lateral lobe of liver
+d: The part of the liver to the left of the round ligament. It is the part a living donor most often gives to a small child.
+
+= Right anterior section of liver
+parts: Segment V of liver; Segment VIII of liver
+d: The front part of the right half of the liver.
+
+= Right posterior section of liver
+parts: Segment VI of liver; Segment VII of liver
+d: The back part of the right half of the liver.
+
+= Segment IV of liver
+parts: Segment IVa of liver; Segment IVb of liver
+also: liver segment IV; quadrate lobe; left medial section of liver
+d: The part of the liver between the gallbladder and the round ligament.
+
+= Peroneal tendons
+parts: Fibularis longus; Fibularis brevis
+also: peroneal tendon; fibular tendons
+d: The tendons of two muscles on the outer side of the leg. They run together behind the outer ankle and keep the foot from rolling in.
+
+= Hamstrings
+parts: Biceps femoris; Semitendinosus; Semimembranosus
+also: hamstring muscles; hamstring; hamstring tendons
+d: The three muscles at the back of the thigh. They bend the knee and pull the thigh back.
+
+= Quadriceps
+parts: Rectus femoris; Vastus lateralis; Vastus medialis; Vastus intermedius
+also: quadriceps muscle; quads; quadriceps femoris
+d: The four-headed muscle at the front of the thigh, which straightens the knee.
+
+= Calf muscles
+parts: Gastrocnemius; Soleus
+also: triceps surae; gastrocsoleus
+d: The two muscles of the calf. Both pull on the Achilles tendon.
+
+= Voice box
+parts: Thyroid cartilage; Cricoid cartilage; Arytenoid cartilage; Epiglottis
+also: larynx
+d: The frame of cartilage that holds the vocal cords. The cords themselves are not in this model.
+
+# ---- Places on bones and tendons ----
+
+= Patellar ligament
+at: Rectus femoris muscle 8.4 40.4 0.3 2.6
+also: patellar tendon; patella tendon
+
+= Quadriceps tendon
+at: Rectus femoris muscle 8.9 48.6 2.6 2.6
+
+= Femoral head
+at: Femur 8.3 86.1 -0.5 2.9
+also: head of femur
+
+= Femoral neck
+at: Femur 9.5 84.2 -1.3 2.4
+also: neck of femur; hip fracture; broken hip
+
+= Greater trochanter
+at: Femur 13.6 84.4 -1.1 2.6
+also: greater trochanter of femur
+
+= Lesser trochanter
+at: Femur 9.2 79.4 -2.7 1.8
+also: lesser trochanter of femur
+
+= Shaft of femur
+at: Femur 9.6 67.9 -1.0 5.0
+also: femoral shaft; femoral diaphysis; midshaft femur
+
+= Distal end of femur
+at: Femur 6.9 47.4 -3.2 4.8
+also: distal femur; supracondylar femur; femoral condyles
+
+= Medial condyle of femur
+at: Femur 5.5 45.0 -3.4 2.8
+also: medial femoral condyle
+
+= Lateral condyle of femur
+at: Femur 9.9 45.1 -3.3 2.8
+also: lateral femoral condyle
+
+= Tibial plateau
+at: Tibia 7.7 42.6 -3.5 4.6
+also: proximal tibia; proximal end of tibia
+
+= Tibial tuberosity
+at: Tibia 8.6 39.2 0.4 1.8
+also: tuberosity of tibia; tibial tubercle
+
+= Shaft of tibia
+at: Tibia 7.5 25.3 -2.9 4.5
+also: tibial shaft; tibial diaphysis; midshaft tibia
+
+= Distal end of tibia
+at: Tibia 8.2 9.9 -4.2 3.4
+also: distal tibia; tibial plafond; pilon
+
+= Medial malleolus
+at: Tibia 6.5 8.4 -3.8 1.8
+also: inner ankle bone
+
+= Head of fibula
+at: Fibula 11.3 40.7 -4.4 1.8
+also: fibular head; proximal fibula
+
+= Shaft of fibula
+at: Fibula 10.4 23.7 -4.9 3.5
+also: fibular shaft; midshaft fibula
+
+= Lateral malleolus
+at: Fibula 9.8 7.0 -4.9 2.3
+also: distal fibula; distal end of fibula; outer ankle bone
+
+= Humeral head
+at: Humerus 17.0 138.4 -2.7 2.9
+also: head of humerus
+
+= Greater tubercle of humerus
+at: Humerus 19.4 139.1 -2.6 1.6
+also: greater tuberosity; greater tuberosity of humerus; greater tubercle
+
+= Surgical neck of humerus
+at: Humerus 17.8 135.2 -2.7 2.4
+also: proximal humerus; proximal end of humerus; surgical neck
+
+= Shaft of humerus
+at: Humerus 20.5 125.0 -3.4 4.0
+also: humeral shaft; midshaft humerus
+
+= Distal end of humerus
+at: Humerus 21.8 111.5 -3.7 3.4
+also: distal humerus; supracondylar humerus
+
+= Medial epicondyle of humerus
+at: Humerus 18.5 110.5 -3.7 1.5
+also: medial epicondyle; golfer's elbow
+
+= Lateral epicondyle of humerus
+at: Humerus 24.8 111.4 -4.3 1.5
+also: lateral epicondyle; tennis elbow
+
+= Head of radius
+at: Radius 23.8 108.6 -2.9 1.6
+also: radial head; proximal radius; radial neck; neck of radius
+
+= Shaft of radius
+at: Radius 25.8 97.2 -1.4 3.5
+also: radial shaft; midshaft radius
+
+= Distal end of radius
+at: Radius 27.3 86.5 1.6 2.4
+also: distal radius; Colles fracture; broken wrist
+
+= Styloid process of radius
+at: Radius 28.3 85.9 1.6 1.1
+also: radial styloid
+
+= Olecranon
+at: Ulna 21.3 110.3 -5.0 1.8
+also: olecranon process; tip of the elbow
+
+= Coronoid process of ulna
+at: Ulna 21.7 109.0 -2.3 1.2
+
+= Shaft of ulna
+at: Ulna 23.9 98.7 -1.4 3.5
+also: ulnar shaft; midshaft ulna
+
+= Distal end of ulna
+at: Ulna 24.6 86.5 1.4 1.6
+also: distal ulna; head of ulna; ulnar head
+
+= Styloid process of ulna
+at: Ulna 24.6 85.9 1.2 0.9
+also: ulnar styloid
+
+= Middle of clavicle
+at: Clavicle 8.3 141.0 1.1 2.4
+also: midshaft clavicle; clavicle shaft; shaft of clavicle; middle third of clavicle
+
+= Lateral end of clavicle
+at: Clavicle 14.5 141.6 -3.9 1.9
+also: distal clavicle; lateral clavicle; acromial end of clavicle
+
+= Medial end of clavicle
+at: Clavicle 1.9 140.3 3.8 1.9
+also: medial clavicle; proximal clavicle; sternal end of clavicle
+
+= Acromion
+at: Scapula 17.2 141.4 -4.4 2.2
+also: tip of the shoulder
+
+= Coracoid process
+at: Scapula 13.6 139.1 0.1 1.8
+also: coracoid
+
+= Glenoid
+at: Scapula 15.4 138.9 -3.7 2.2
+also: glenoid cavity; glenoid fossa; shoulder socket
+
+= Inferior angle of scapula
+at: Scapula 9.4 125.5 -10.1 2.0
+
+= Acetabulum
+at: Hip bone 8.3 86.1 -0.5 3.4
+also: hip socket
+
+= Iliac crest
+at: Hip bone 9.7 100.5 -2.5 4.0
+also: crest of the ilium
+
+= Anterior superior iliac spine
+at: Hip bone 11.9 94.7 5.5 1.8
+also: ASIS
+
+= Ischial tuberosity
+at: Hip bone 4.0 80.7 -2.4 2.4
+also: sit bone
+
+= Body of pubis
+at: Hip bone 1.3 83.2 2.9 2.0
+also: pubic bone; pubic body
+
+= Superior ramus of pubis
+at: Hip bone 4.2 85.7 2.5 2.0
+also: superior pubic ramus; pubic ramus
+
+= Dens
+at: Axis (C2) 0 154.6 -0.8 0.9
+also: odontoid process; odontoid; odontoid peg; dens axis
+
+= Condyle of mandible
+at: Mandible 4.4 157.3 0.5 1.2
+also: mandibular condyle; condylar process
+
+= Angle of mandible
+at: Mandible 3.9 152.9 1.5 1.8
+also: mandibular angle; angle of the jaw
+
+= Body of mandible
+at: Mandible 2.6 151.2 5.2 2.0
+also: mandibular body
+
+= Chin
+at: Mandible 0 150.7 7.3 1.6
+also: mandibular symphysis; symphysis of mandible
+
+= Maxillary sinus
+at: Maxilla 2.9 156.0 6.1 1.8
+also: maxillary antrum
+
+= Base of fifth metatarsal
+at: Fifth metatarsal bone 11.3 2.8 -1.0 1.3
+also: fifth metatarsal base; Jones fracture
+
+= Neck of fifth metacarpal
+at: Fifth metacarpal bone 24.0 79.3 3.7 1.1
+also: fifth metacarpal neck; boxer's fracture
+
+= Base of first metacarpal
+at: First metacarpal bone 28.6 84.2 3.0 1.2
+also: first metacarpal base; base of the thumb; thumb metacarpal base; Bennett fracture

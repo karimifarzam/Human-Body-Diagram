@@ -2,7 +2,7 @@
 
     python3 -I pipeline/content.py <repo> <raw dir> <packs dir> <TA2.csv> <output dir>
 
-content.json  muscles, nerve routes and everyday names; loaded at start
+content.json  muscles, nerve routes, everyday names, and what surgeons name; loaded at start
 about.json    Latin names and short descriptions; loaded when first needed
 
 Descriptions come from data/descriptions.txt, then from the Wikipedia extracts that ship with
@@ -22,6 +22,8 @@ ids = {}
 for i, p in enumerate(atlas["parts"]):
     if p["s"] != "patch" and p.get("d") != "r":
         ids.setdefault(p["n"], []).append(i)
+# Organs that were cut keep their name; each piece has its own besides
+pieces = {p["z"] for p in parts if "z" in p}
 
 
 def blocks(path):
@@ -87,12 +89,31 @@ for line in open(f"{repo}/data/common-names.txt", encoding="utf-8"):
     if line.startswith("#") or ":" not in line:
         continue
     n, v = line.split(":", 1)
-    if n not in ids and n not in groups:
+    if n not in ids and n not in groups and n not in pieces:
         problems.append(f"everyday name for unknown structure: {n}")
         continue
+    if n in also:
+        problems.append(f"two lines of everyday names: {n}")
     also[n] = split(v)
 
-json.dump({"muscles": muscles, "routes": routes, "also": also}, open(f"{out}/content.json", "w"), ensure_ascii=False, separators=(",", ":"))
+# ---- Groups and places that surgeons name ----
+sets, places, clinical = [], [], {}
+known = ids.keys() | groups | pieces | {m["n"] for m in muscles}
+for b in blocks(f"{repo}/data/clinical.txt"):
+    more = {"also": split(b["also"])} if "also" in b else {}
+    if "d" in b:
+        clinical[b["name"]] = b["d"]
+    if at := re.match(r"(.+?) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) ([\d.]+)$", b.get("at", "")):
+        if at[1] not in ids:
+            problems.append(f"{b['name']}: no part {at[1]}")
+        places.append({"n": b["name"], "on": at[1], "p": [round(float(x) / 100, 4) for x in at.groups()[1:4]], "r": float(at[5]) / 100, **more})
+        continue
+    own = split(b["parts"])
+    problems += [f"{b['name']}: no part {n}" for n in own if n not in known]
+    known.add(b["name"])
+    sets.append({"n": b["name"], "p": own, **more})
+
+json.dump({"muscles": muscles, "routes": routes, "also": also, "sets": sets, "places": places}, open(f"{out}/content.json", "w"), ensure_ascii=False, separators=(",", ":"))
 
 # ---- Latin, from Terminologia Anatomica 2 ----
 latin = {}
@@ -178,12 +199,13 @@ for line in open(f"{repo}/data/descriptions.txt", encoding="utf-8"):
     for n in split(names):
         # Structures that some people lack are in brackets in the atlas
         n = f"({n})" if f"({n})" in ids else n
-        if n not in ids and n not in groups:
+        if n not in ids and n not in groups and n not in pieces:
             problems.append(f"description of unknown structure: {n}")
         written[n] = text
+written |= clinical
 
 info = {}
-for n in sorted({p["n"] for p in parts} | groups | {m["n"] for m in muscles}):
+for n in sorted({p["n"] for p in parts} | groups | pieces | {m["n"] for m in muscles} | {x["n"] for x in sets}):
     e = {}
     if la := first(n):
         e["l"] = la
@@ -198,6 +220,6 @@ for n in sorted({p["n"] for p in parts} | groups | {m["n"] for m in muscles}):
 problems += [f"Latin name for unknown structure: {n}" for n in own if n not in info]
 json.dump(info, open(f"{out}/about.json", "w"), ensure_ascii=False, separators=(",", ":"))
 names = {p["n"] for p in parts}
-print(f"{len(muscles)} muscles, {len(routes)} routes, {len(also)} everyday names")
+print(f"{len(muscles)} muscles, {len(routes)} routes, {len(also)} everyday names, {len(sets)} groups and {len(places)} places from clinics")
 print(f"of {len(names)} structures: {sum('l' in info.get(n, {}) for n in names)} have Latin, {sum('t' in info.get(n, {}) for n in names)} have a description")
 print("\n".join(problems) or "no problems")

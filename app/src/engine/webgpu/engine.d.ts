@@ -80,6 +80,11 @@ export class Body {
      * Four numbers per part: solid, ghost, highlight, dim
      */
     looks(v: Float32Array | number[], snap: boolean): void;
+    /**
+     * Places marked on parts, twelve numbers for each: middle and radius of a ball, or a point on a plane
+     * and 0; direction of the plane, and the part; colour, and the softness of the edge in metres
+     */
+    marks(v: Float32Array | number[]): void;
     muscles(): Uint32Array;
     orbit(dx: number, dy: number): void;
     pan(dx: number, dy: number): void;
@@ -91,6 +96,10 @@ export class Body {
      * Part under a point, or -1, followed by the world position touched
      */
     pick(x: number, y: number, tolerance: number): Float32Array;
+    /**
+     * Where a point of a part at rest is now
+     */
+    place(part: number, x: number, y: number, z: number): Float32Array;
     /**
      * Every joint angle at once. See `Engine::plant` for what `feet` does.
      */
@@ -126,6 +135,10 @@ export class Body {
     stretch(): Float32Array;
     theme(light: boolean): void;
     tint(part: number, rgb: number): void;
+    /**
+     * Its own colour again
+     */
+    untint(part: number): void;
     /**
      * target x, y, z, yaw, pitch, span: where the camera is, or is heading
      */
@@ -171,11 +184,13 @@ export interface InitOutput {
     readonly body_lines: (a: number, b: number, c: number) => void;
     readonly body_lit: (a: number) => [number, number];
     readonly body_looks: (a: number, b: number, c: number, d: number) => void;
+    readonly body_marks: (a: number, b: number, c: number) => void;
     readonly body_muscles: (a: number) => [number, number];
     readonly body_orbit: (a: number, b: number, c: number) => void;
     readonly body_pan: (a: number, b: number, c: number) => void;
     readonly body_phases: (a: number) => [number, number];
     readonly body_pick: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly body_place: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly body_pose: (a: number, b: number, c: number, d: number) => void;
     readonly body_prepare: (a: number) => number;
     readonly body_project: (a: number, b: number, c: number) => [number, number];
@@ -190,6 +205,7 @@ export interface InitOutput {
     readonly body_stretch: (a: number) => [number, number];
     readonly body_theme: (a: number, b: number) => void;
     readonly body_tint: (a: number, b: number, c: number) => void;
+    readonly body_untint: (a: number, b: number) => void;
     readonly body_view: (a: number, b: number) => [number, number];
     readonly body_vitals: (a: number, b: number, c: number, d: number) => void;
     readonly body_wave: (a: number, b: number) => void;
@@ -198,10 +214,10 @@ export interface InitOutput {
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__53: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__54: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__56: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__57: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__52: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__55: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

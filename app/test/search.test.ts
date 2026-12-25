@@ -16,7 +16,7 @@ const EXPECT: Record<string, RegExp> = {
   collarbone: /^Clavicle$/, kneecap: /^Patella$/, 'shoulder blade': /^Scapula$/, 'thigh bone': /^Femur$/,
   traps: /^Trapezius$/, lats: /^Latissimus dorsi$/, quads: /Quadriceps|femoris|Vast/, acl: /^Anterior cruciate ligament$/,
   psoas: /^Psoas major$/, diafragm: /^Diaphragm$/, sciatic: /^Sciatic nerve$/, heart: /Heart/, 'musculus soleus': /^Soleus$/,
-  abs: /^Rectus abdominis$/, calf: /^Gastrocnemius$/, liver: /^Liver$/, brain: /^Brain$/, 'vena cava': /vena cava/,
+  abs: /^Rectus abdominis$/, calf: /^Calf muscles$/, liver: /^Liver$/, brain: /^Brain$/, 'vena cava': /vena cava/,
   squat: /^Squat$/, shrug: /^Shrug$/,
 }
 

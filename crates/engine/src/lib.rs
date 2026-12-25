@@ -103,6 +103,8 @@ pub struct Engine {
     pub drive: Vec<[f32; 3]>,
     pub pivot: Vec<Vec3>,
     tint: Vec<Vec3>,
+    /// colours of the living tissue, to go back to
+    own: Vec<Vec3>,
     /// skin of each part's centre, to follow it in any pose
     grip: Vec<([u8; 4], [f32; 4])>,
     context: Vec<f32>,
@@ -159,7 +161,7 @@ impl Engine {
             }
         }
         let name = |i: usize| atlas.man.parts[atlas.parts[i].src].n.as_str();
-        let tint = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
+        let tint: Vec<Vec3> = (0..n).map(|i| palette::colour(name(i), atlas.parts[i].mat, atlas.parts[i].flow, atlas.parts[i].src)).collect();
         let (lo, hi) = (Vec3::from(atlas.man.lo), Vec3::from(atlas.man.hi));
         let depth = |i: &usize| match atlas.man.parts[*i].s.as_str() { "skin" => 0, "fascia" => 1, "muscle" => 2, "deep" => 3, _ => 4 };
         let mut order: Vec<usize> = (0..atlas.man.parts.len()).collect();
@@ -189,6 +191,7 @@ impl Engine {
             goal: vec![HIDDEN; n],
             drive: vec![[0.0, 0.0, 1.0]; n],
             pivot: atlas.parts.iter().map(|p| p.centre).collect(),
+            own: tint.clone(),
             tint,
             grip: vec![([0; 4], [1.0, 0.0, 0.0, 0.0]); n],
             context: vec![1.0; sys],
@@ -373,6 +376,30 @@ impl Engine {
     pub fn set_tint(&mut self, i: usize, c: Vec3) {
         self.tint[i] = c;
         self.parts_dirty = true;
+    }
+
+    /// Back to its own colour
+    pub fn untint(&mut self, i: usize) {
+        self.set_tint(i, self.own[i]);
+    }
+
+    /// Mark places on parts: for each a ball (middle, radius) or a plane (point, 0), the direction of the
+    /// plane and the part, and the colour with the softness of the edge
+    pub fn set_marks(&mut self, m: &[[Vec4; 3]]) {
+        let m = &m[..m.len().min(gpu::MARKS)];
+        let mut v = vec![Vec4::new(m.len() as f32, 0.0, 0.0, 0.0)];
+        v.extend(m.iter().flatten());
+        self.gpu.write_marks(&v);
+        self.touch();
+    }
+
+    /// Where a point of a part at rest is now
+    pub fn place(&self, i: usize, p: Vec3) -> Vec3 {
+        if self.rig.at_rest {
+            return p;
+        }
+        let (j, w) = &self.grip[i];
+        self.rig.skin(p, j, w)
     }
 
     pub fn set_dof(&mut self, i: usize, v: f32) {

@@ -51,3 +51,14 @@ Right lymphatic duct: Ductus lymphaticus dexter
 Axillary lymphatic plexus: Plexus lymphaticus axillaris
 Node of ligamentum arteriosum: Nodus ligamenti arteriosi
 Node of arch of azygos vein: Nodus arcus venae azygos
+Upper pole of kidney: Polus superior renis
+Lower pole of kidney: Polus inferior renis
+Pyloric part of stomach: Pars pylorica gastris
+Segment I of liver: Segmentum posterius hepatis (I)
+Segment II of liver: Segmentum posterius laterale sinistrum hepatis (II)
+Segment III of liver: Segmentum anterius laterale sinistrum hepatis (III)
+Segment IV of liver: Segmentum mediale sinistrum hepatis (IV)
+Segment V of liver: Segmentum anterius mediale dextrum hepatis (V)
+Segment VI of liver: Segmentum anterius laterale dextrum hepatis (VI)
+Segment VII of liver: Segmentum posterius laterale dextrum hepatis (VII)
+Segment VIII of liver: Segmentum posterius mediale dextrum hepatis (VIII)

@@ -3,6 +3,7 @@
 //!     bake <raw dir> <out dir> [--fast]
 mod bvh;
 mod classify;
+mod cut;
 mod fascia;
 mod flow;
 mod lymph;
@@ -59,6 +60,11 @@ pub struct Part {
     pub mirrored: bool,
     pub patch: String,
     pub bone: String,
+    /// which piece of the organ this is, for organs that were cut
+    pub piece: String,
+    /// corners along a cut, which both sides keep, and those on the flat faces of it
+    seam: Vec<bool>,
+    flat: Vec<bool>,
     pos: Vec<Vec3>,
     tri: Vec<[u32; 3]>,
     nrm: Vec<Vec3>,
@@ -381,6 +387,8 @@ fn main() {
     sheets(&mut parts);
     tails(&mut parts);
     lap("skin weights");
+    cut::apply(&mut parts);
+    lap("organs cut");
 
     // ---- Levels of detail as nested vertex subsets ----
     let whole = [sys("skin"), sys("fascia"), sys("brain")];
@@ -434,7 +442,7 @@ fn main() {
                     let f = |h: Option<bvh::Hit>, r: f32| h.map_or(1.0, |h| (h.t / r).powi(2).min(1.0));
                     let s = f(own.nearest(o, d, 0.05), 0.05);
                     a[1] += s;
-                    a[0] += if s < 0.02 { s } else { world.map_or(s, |b| f(b.nearest(o, d, 0.07), 0.07).min(s)) };
+                    a[0] += if s < 0.02 || !p.flat.is_empty() && p.flat[i] { s } else { world.map_or(s, |b| f(b.nearest(o, d, 0.07), 0.07).min(s)) };
                 }
                 // Local thickness along the inward normal, for bulging and light transmission
                 let q = Vec3A::from(pos[i] - n * 0.0004);
@@ -1448,7 +1456,7 @@ fn lods(p: &mut Part) {
             .collect();
         let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pos.as_ptr().cast(), pos.len() * 12) };
         let va = meshopt::VertexDataAdapter::new(bytes, 12, 0).unwrap();
-        let out = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &vec![false; own.len()], 48, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
+        let out = meshopt::simplify_with_attributes_and_locks(&idx, &va, &attr, &[nw, nw, nw, nw * 1.2, uw, uw], 24, &own.iter().map(|&v| !p.seam.is_empty() && p.seam[v as usize]).collect::<Vec<_>>(), 48, e, meshopt::SimplifyOptions::ErrorAbsolute, None);
         if out.len() >= 24 {
             prev = out.iter().map(|&v| own[v as usize]).collect();
         }
@@ -1813,6 +1821,9 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig) {
             if !p.tri.is_empty() {
                 o["r"] = json!(corners[i]);
                 o["v"] = json!(p.view.map(r3));
+            }
+            if !p.piece.is_empty() {
+                o["z"] = json!(p.piece);
             }
             if !p.lines.is_empty() {
                 o["f"] = json!(if flow::flows(p) || p.name == flow::TWIG { flow::group(p) as i32 } else { -1 });

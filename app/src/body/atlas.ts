@@ -21,6 +21,8 @@ interface RawPart {
   q?: unknown
   /** what runs along it, for vessels and nerves: a flow group of the model builder */
   f?: number
+  /** which piece of the organ this is: the liver and a few others can be taken apart as surgeons do */
+  z?: string
 }
 
 export interface Level {
@@ -58,10 +60,22 @@ export interface MuscleText {
   d?: string
 }
 
+/** A place on a bone that has a name of its own: on the left side, in metres */
+export interface Place {
+  n: string
+  on: string
+  p: [number, number, number]
+  r: number
+  also?: string[]
+}
+
 export interface Content {
   muscles: MuscleText[]
   routes: Record<string, { p: number[]; own: number; last: number; tract: number }>
   also: Record<string, string[]>
+  /** groups that surgeons and pathologists name, such as the levels of the axillary nodes */
+  sets: { n: string; p: string[]; also?: string[] }[]
+  places: Place[]
 }
 
 /** Something a person can point at or look up. Often one structure on each side; for muscles, all of their heads. */
@@ -80,6 +94,8 @@ export interface Entity {
   also: string[]
   /** set when this stands for a whole group, such as the cervical vertebrae */
   group?: boolean
+  /** set when this is a piece of an organ, which it is part of */
+  piece?: boolean
   /** missing in some people */
   variable?: boolean
   size: number
@@ -166,15 +182,17 @@ export class Atlas {
       }
     })
     // Structures that differ between left and right are stored twice
-    const stored = new Map<string, number[]>()
+    const stored = new Map<string, number[]>(), pieces = new Map<string, number[]>(), pairs = new Map<string, number[]>()
+    const put = (m: Map<string, number[]>, k: string, i: number) => (m.get(k) ?? m.set(k, []).get(k)!).push(i)
     parts.forEach((p, i) => {
       if (p.s === 'patch') return
-      const k = `${p.s}|${p.n}`
-      if (!stored.has(k)) stored.set(k, [])
-      stored.get(k)!.push(i)
-      if (p.x !== undefined) stored.get(k)!.push(p.x)
+      for (const k of p.x === undefined ? [i] : [i, p.x]) {
+        put(stored, `${p.s}|${p.n}`, k)
+        put(pairs, `${p.s}|${p.n}|${p.z}`, k)
+        if (p.z) put(pieces, p.z, k)
+      }
     })
-    for (const ids of stored.values()) {
+    for (const ids of pairs.values()) {
       const l = ids.filter((i) => this.sideOf[i] === 1), r = ids.filter((i) => this.sideOf[i] === 2)
       if (l.length === 1 && r.length === 1) {
         this.twin[l[0]] = r[0]
@@ -182,12 +200,14 @@ export class Atlas {
       }
     }
 
+    // Everyday names, and places on a structure that are known by name
+    const also = (n: string) => [...(content.also[n] ?? []), ...content.places.filter((p) => p.on === n).flatMap((p) => [p.n, ...(p.also ?? [])])]
     const taken = new Set<number>()
     for (const m of content.muscles) {
       const names = new Set(m.p.map((i) => parts[i].n))
       const ids = [...names].flatMap((n) => stored.get(`muscle|${n}`) ?? stored.get(`deep|${n}`) ?? [])
       ids.forEach((i) => taken.add(i))
-      this.add(m.n, m.n, 'Muscle', ids, { muscle: m, also: [...(m.also ?? []), ...[...names].map(readable).filter((n) => n !== m.n)] })
+      this.add(m.n, m.n, 'Muscle', ids, { muscle: m, also: [...(m.also ?? []), ...[...names].flatMap((n) => [readable(n), ...also(n)]).filter((n) => n !== m.n)] })
     }
     // Some tendons of the muscle layer are also part of the sheet that covers it: one thing in two shapes
     for (const [k, ids] of [...stored]) {
@@ -201,8 +221,9 @@ export class Atlas {
       const s = k.slice(0, k.indexOf('|'))
       if (ids.some((i) => taken.has(i)) || n === 'Motor branch') continue
       const tendon = s === 'muscle'
-      this.add(readable(n), n, tendon ? 'Tendon and fascia' : KINDS[s], ids, { also: content.also[n] ?? [], variable: n.startsWith('(') })
+      this.add(readable(n), n, tendon ? 'Tendon and fascia' : KINDS[s], ids, { also: also(n), variable: n.startsWith('(') })
     }
+    for (const [n, ids] of pieces) this.add(n, n, KINDS[parts[this.source[ids[0]]].s], ids, { also: also(n), piece: true })
     // Groups with a few members, such as the lumbar vertebrae or the brachial plexus
     const members = new Map<string, Set<number>>()
     parts.forEach((p, i) => {
@@ -219,7 +240,11 @@ export class Atlas {
       const kinds = new Map<Kind, number>()
       for (const o of owners) kinds.set(this.entities[o].kind, (kinds.get(this.entities[o].kind) ?? 0) + 1)
       const kind = [...kinds].sort((a, b) => b[1] - a[1])[0][0]
-      this.add(readable(g), g, kind, [...ids], { also: content.also[g] ?? [], group: true })
+      this.add(readable(g), g, kind, [...ids], { also: also(g), group: true })
+    }
+    for (const { n, p, also = [] } of content.sets) {
+      const of = p.map((x) => this.byName.get(x)).filter((e) => e !== undefined)
+      if (of.length) this.add(n, n, of[0].kind, of.flatMap((e) => [...e.left, ...e.right]), { also, group: true })
     }
 
     this.layer = new Uint8Array(count)
@@ -258,7 +283,7 @@ export class Atlas {
     this.entities.push(e)
     this.bySlug.set(slug, e)
     if (!this.byName.has(name)) this.byName.set(name, e)
-    if (!e.group) for (const i of ids) this.owner[i] = e.index
+    if (!e.group && !e.piece) for (const i of ids) this.owner[i] = e.index
   }
 
   raw(i: number): RawPart {

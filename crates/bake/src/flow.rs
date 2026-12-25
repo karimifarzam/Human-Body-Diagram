@@ -6,7 +6,7 @@
 //! and lymph and the shortest way for signals, then gives each point its distance and its
 //! upstream neighbour, so the client can animate a pulse or trace one signal to its source.
 use crate::{Part, Skin, bvh::Bvh, classify::{mat, sys}, rig::Rig};
-use glam::{Vec3, Vec3A};
+use glam::{Vec2, Vec3, Vec3A};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -349,8 +349,9 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
 
     // Sources
     let mid = |n: &str| {
-        let p = parts.iter().find(|p| p.name == n && !p.pos.is_empty()).unwrap_or_else(|| panic!("no {n}"));
-        p.pos.iter().sum::<Vec3>() / p.pos.len() as f32
+        let v: Vec<Vec3> = parts.iter().filter(|p| p.name == n).flat_map(|p| p.pos.iter().copied()).collect();
+        assert!(!v.is_empty(), "no {n}");
+        v.iter().sum::<Vec3>() / v.len() as f32
     };
     let mut seed: Vec<(usize, f32)> = vec![];
     let mut near = |names: &[&str], c: Vec3, t: f32| {
@@ -537,7 +538,7 @@ pub fn solve(parts: &mut [Part], rg: &Rig) {
     let _ = rg;
 }
 
-fn blend(a: &Skin, b: &Skin, f: f32) -> Skin {
+pub fn blend(a: &Skin, b: &Skin, f: f32) -> Skin {
     let mut v: Vec<(usize, f32)> = vec![];
     for (s, f) in [(a, 1.0 - f), (b, f)] {
         for k in 0..4 {
@@ -563,6 +564,29 @@ pub fn supplement(parts: &mut Vec<Part>) {
         // drawn with its right half only
         let twin: Vec<Vec<Pt>> = p.lines.iter().filter(|l| l.iter().any(|q| q.p.x.abs() > 0.008)).map(|l| l.iter().map(|q| Pt { p: q.p * flip(-1.0), ..*q }).collect()).collect();
         p.lines.extend(twin);
+    }
+    // The source leads both vagus nerves down alike, through the arch of the aorta and behind the right
+    // subclavian artery. They pass on its left side, and in front.
+    for p in parts.iter_mut().filter(|p| p.name == "Vagus nerve (X)") {
+        // height, then place to the side and to the front, in centimetres
+        let way: &[[f32; 3]] = if p.side == "l" {
+            &[[144.0, 1.67, 0.06], [142.0, 1.85, 0.0], [140.5, 2.1, 0.08], [139.4, 2.68, 0.1], [138.4, 3.18, -0.1], [137.8, 3.12, -0.5], [137.2, 2.8, -1.1], [136.6, 2.4, -1.6], [136.0, 1.95, -1.8], [135.5, 1.4, -2.6], [135.04, 0.85, -3.39]]
+        } else {
+            &[[144.5, 1.8, 0.1], [143.1, 1.97, 0.72], [141.9, 2.17, 1.18], [140.6, 2.2, 1.1], [139.2, 2.0, 0.5], [138.0, 1.82, -0.03]]
+        };
+        let s = if p.side == "l" { 1.0 } else { -1.0 };
+        for l in p.lines.iter_mut().filter(|l| l.len() > 60) {
+            for q in l {
+                let y = q.p.y * 100.0;
+                if let Some(k) = (1..way.len()).find(|&k| y <= way[k - 1][0] && y > way[k][0]) {
+                    let g = |i: usize| Vec2::new(way[i][1], way[i][2]);
+                    let f = (way[k - 1][0] - y) / (way[k - 1][0] - way[k][0]);
+                    let (a, b, c, d) = (g(k.max(2) - 2), g(k - 1), g(k), g((k + 1).min(way.len() - 1)));
+                    let v = 0.5 * ((2.0 * b) + (c - a) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f + (3.0 * b - a - 3.0 * c + d) * f * f * f);
+                    q.p = Vec3::new(v.x * 0.01 * s, q.p.y, v.y * 0.01);
+                }
+            }
+        }
     }
     let mesh = |n: &str| parts.iter().find(|p| p.name == n && p.side != "r" && p.sys == sys("muscle")).map(|p| p.pos.clone()).unwrap_or_default();
     let line = |v: &[Vec3], r: f32| -> Vec<Pt> { thin(&smooth_path(v, 0.004).into_iter().map(|p| Pt { p, r, ..Default::default() }).collect::<Vec<_>>(), 0.00014) };
@@ -624,6 +648,23 @@ pub fn supplement(parts: &mut Vec<Part>) {
     let (e3, e4) = (core(1.482), core(1.468));
     made.push(("Muscular branches of cervical plexus", "l", true, vec![line(&[c3, c3.lerp(e3, 0.5) + Vec3::new(0.004, 0.0, 0.004), e3], 0.0004), line(&[c4, c4.lerp(e4, 0.5) + Vec3::new(0.004, 0.0, 0.004), e4], 0.0004)]));
     made.push((TWIG, "l", true, vec![(0..24).map(|k| Pt { p: Vec3::new(0.0005, 1.10 + 0.001 * k as f32, -0.030), r: 0.0005, up: -1, ..Default::default() }).collect()]));
+    // Nerves that surgeons take care not to touch: to the voice, to the skin of the upper arm, to the erectile tissue
+    let cm = |v: &[[f32; 3]]| v.iter().map(|p| Vec3::from(*p) * 0.01).collect::<Vec<_>>();
+    let voice = [[0.95, 146.9, 0.55], [0.75, 147.5, 0.75]];
+    let left = [&[[2.86, 137.3, -1.0], [2.35, 136.75, -1.35], [1.7, 136.7, -1.6], [1.15, 137.1, -1.9], [1.0, 138.3, -1.75], [1.08, 139.3, -1.35], [1.15, 140.5, -0.95], [1.13, 142.0, -0.5], [1.12, 144.0, -0.05], [1.15, 145.5, 0.38]][..], &voice].concat();
+    let right = [&[[2.18, 141.4, 1.15], [2.32, 140.95, 0.75], [2.22, 141.2, 0.08], [1.8, 142.0, -0.4], [1.35, 143.3, -0.35], [1.2, 144.5, 0.05], [1.15, 145.6, 0.4]][..], &voice].concat();
+    made.push(("Recurrent laryngeal nerve", "l", false, vec![line(&cm(&left), 0.0005)]));
+    made.push(("Recurrent laryngeal nerve", "r", false, vec![line(&cm(&right).iter().map(|p| *p * flip(-1.0)).collect::<Vec<_>>(), 0.0005)]));
+    let fork = [2.15, 151.2, 0.45];
+    made.push(("Superior laryngeal nerve", "l", true, vec![
+        line(&cm(&[[2.53, 154.0, -0.02], [2.35, 152.6, 0.1], fork, [2.0, 150.3, 1.0], [1.65, 149.95, 1.8], [1.2, 149.2, 1.6]]), 0.0005),
+        line(&cm(&[fork, [2.05, 149.4, 0.75], [1.95, 147.9, 1.0], [1.5, 146.8, 1.3], [1.15, 146.4, 1.35]]), 0.0004),
+    ]));
+    made.push(("Intercostobrachial nerve", "l", true, vec![
+        line(&cm(&[[10.2, 138.6, -0.3], [11.6, 138.2, -0.9], [13.0, 137.0, -1.5], [14.5, 134.6, -2.1], [15.6, 131.4, -2.7], [16.3, 128.2, -3.7], [16.4, 125.0, -5.1], [16.6, 121.8, -6.0]]), 0.0005),
+        line(&cm(&[[13.0, 137.0, -1.5], [14.1, 135.9, -1.2], [15.3, 133.3, -0.62]]), 0.0003),
+    ]));
+    made.push(("Cavernous nerves of penis", "l", true, vec![line(&cm(&[[3.5, 86.2, -4.9], [3.25, 85.0, -4.75], [2.7, 83.9, -4.2], [2.1, 83.0, -3.4], [1.78, 82.2, -2.8], [1.4, 81.1, -2.2], [1.0, 80.3, -1.3], [0.9, 80.35, -0.2], [0.6, 80.9, 0.6]]), 0.0005)]));
     for (name, side, mirrored, lines) in made {
         println!("  added {name} {side}: {} lines, {} points", lines.len(), lines.iter().map(|l| l.len()).sum::<usize>());
         parts.push(Part { name: name.into(), side: side.into(), path: vec!["Peripheral nervous system".into()], sys: sys("nerve"), mat: mat::NERVE, mirrored, lines, ..Default::default() });

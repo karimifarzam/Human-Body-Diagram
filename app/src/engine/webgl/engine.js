@@ -263,6 +263,16 @@ export class Body {
         wasm.body_looks(this.__wbg_ptr, ptr0, len0, val2);
     }
     /**
+     * Places marked on parts, twelve numbers for each: middle and radius of a ball, or a point on a plane
+     * and 0; direction of the plane, and the part; colour, and the softness of the edge in metres
+     * @param {Float32Array | number[]} v
+     */
+    marks(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.body_marks(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @returns {Uint32Array}
      */
     muscles() {
@@ -304,6 +314,20 @@ export class Body {
      */
     pick(x, y, tolerance) {
         const ret = wasm.body_pick(this.__wbg_ptr, x, y, tolerance);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Where a point of a part at rest is now
+     * @param {number} part
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {Float32Array}
+     */
+    place(part, x, y, z) {
+        const ret = wasm.body_place(this.__wbg_ptr, part, x, y, z);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -450,6 +474,13 @@ export class Body {
      */
     tint(part, rgb) {
         wasm.body_tint(this.__wbg_ptr, part, rgb);
+    }
+    /**
+     * Its own colour again
+     * @param {number} part
+     */
+    untint(part) {
+        wasm.body_untint(this.__wbg_ptr, part);
     }
     /**
      * target x, y, z, yaw, pitch, span: where the camera is, or is heading

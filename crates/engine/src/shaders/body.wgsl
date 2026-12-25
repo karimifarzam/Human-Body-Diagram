@@ -13,6 +13,10 @@ const STOP = 240u;       // joint numbers from here on are stations of the part'
 @group(0) @binding(4) var fibre: texture_2d<f32>;
 @group(0) @binding(5) var cloud: texture_3d<f32>;
 @group(0) @binding(6) var cells: texture_3d<f32>;
+// Places marked on a part, such as a break in a bone: how many there are, then three entries for each.
+// A ball (middle, radius), or all beyond a plane (a point on it, 0). Direction of the plane, and the
+// part. Colour, and how soft the edge is in metres.
+@group(0) @binding(7) var<uniform> M: array<vec4f, 50>;
 @group(1) @binding(0) var<uniform> tile: vec4u;
 @group(2) @binding(0) var scene_z: texture_2d<f32>;
 
@@ -308,6 +312,18 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   return s;
 }
 
+fn marked(id: u32, rest: vec3f) -> vec4f {
+  var c = vec4f(0.0);
+  for (var k = 0u; k < u32(M[0].x); k++) {
+    let a = M[k * 3u + 1u]; let b = M[k * 3u + 2u]; let e = M[k * 3u + 3u];
+    if (u32(b.w) != id) { continue; }
+    let r = rest - a.xyz;
+    let d = select(dot(r, b.xyz), a.w - length(r), a.w > 0.0);
+    c = mix(c, vec4f(e.rgb, 1.0), smoothstep(-e.w, e.w, d));
+  }
+  return c;
+}
+
 @fragment fn fs(v: Body, @builtin(front_facing) ff: bool) -> G {
   let st = part(v.id, 1u);
   if (FADE > 0.5) {
@@ -319,7 +335,11 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
   var n0 = normalize(v.n) * select(-1.0, 1.0, ff);
   // Where a thin sheet is strained inside out its visible side still faces the viewer
   if (dot(n0, toward) < -0.18) { n0 = -n0; }
-  var s = tissue(v, c.rgb, u32(c.a + 0.5), n0, st.w);
+  let m = marked(v.id, v.rest);
+  let mc = m.rgb / max(m.a, 0.001);
+  var s = tissue(v, mix(c.rgb, mc, m.a), u32(c.a + 0.5), n0, st.w);
+  // Tendon and cartilage have colours of their own
+  s.c = mix(s.c, mc, m.a * v.aux.z);
   // Dimmed context recedes: darker and greyer
   let g = dot(s.c, vec3f(0.3, 0.5, 0.2));
   s.c = mix(s.c, vec3f(g) * 0.42, d.z);

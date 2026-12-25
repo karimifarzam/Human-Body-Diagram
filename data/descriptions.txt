@@ -112,9 +112,33 @@ Corticospinal tract: The main road from the motor cortex to the spinal cord. Mos
 Liver: The largest gland, at about 1.5 kg. It processes everything absorbed from the gut, stores sugar, makes bile and clears toxins.
 Stomach: A muscular bag that churns food with acid for two to five hours before passing it on.
 Duodenum: The first 25 cm of the small intestine. Bile and pancreatic juice join the food here.
-Jejunum: The small intestine, several metres of folded tube where most food is absorbed.
+Jejunum: The first two fifths of the small bowel after the duodenum. Most food is absorbed here.
+Ileum: The last three fifths of the small bowel. It takes up vitamin B12 and bile salts, and ends where the large bowel begins.
 Ascending colon; Transverse colon; Descending colon: The large intestine. It draws out water and salts, and houses trillions of bacteria that ferment what you could not digest.
+Caecum: The pouch at the start of the large bowel, low on the right side. The small bowel opens into it, and the appendix hangs from it.
 Sigmoid colon: The S-shaped last stretch of the colon, where stool waits before it reaches the rectum.
+Rectum: The last 12 to 15 centimetres of the large bowel, in front of the sacrum. It stretches as it fills, which is what we feel as the need to go.
+Anal canal: The last three centimetres of the bowel. Two rings of muscle keep it shut, and we control the outer one.
+Fundus of stomach: The dome of the stomach under the left half of the diaphragm. Swallowed air collects here.
+Body of stomach: The large middle part of the stomach. Its lining makes the acid.
+Pyloric part of stomach: The narrow last part of the stomach. It grinds food and lets it through to the duodenum a little at a time.
+Head of pancreas: The broad end of the pancreas, in the curve of the duodenum. The bile duct runs through it, so a swelling here can turn the skin yellow.
+Body of pancreas: The middle of the pancreas, which crosses in front of the spine.
+Tail of pancreas: The narrow end of the pancreas, which reaches the spleen. It has the most of the islands that make insulin.
+Left lobe of thyroid gland; Right lobe of thyroid gland: One of the two halves of the thyroid gland, beside the windpipe. The nerve to the vocal cord runs up right behind it.
+Isthmus of thyroid gland: The bridge between the two halves of the thyroid gland, in front of the windpipe. In this body a strip of gland climbs from it, as it does in about half of all people.
+Upper pole of kidney: The upper third of the kidney, under the adrenal gland.
+Middle of kidney: The middle third of the kidney, where its vessels and the ureter meet it.
+Lower pole of kidney: The lower third of the kidney.
+Segment I of liver: The caudate lobe, at the back of the liver in front of the vena cava.
+Segment II of liver: The upper back part of the liver left of the round ligament.
+Segment III of liver: The lower front part of the liver left of the round ligament.
+Segment IVa of liver: The upper part of the liver between the round ligament and the plane of the gallbladder.
+Segment IVb of liver: The lower part of the liver between the round ligament and the gallbladder.
+Segment V of liver: The lower front part of the right half of the liver, next to the gallbladder.
+Segment VI of liver: The lower back part of the right half of the liver, near the kidney.
+Segment VII of liver: The upper back part of the right half of the liver.
+Segment VIII of liver: The upper front part of the right half of the liver, under the dome of the diaphragm.
 Vermiform appendix: A narrow, closed tube at the start of the large intestine, rich in immune tissue.
 Gallbladder: Stores bile from the liver and squeezes it out when fat reaches the gut.
 Pancreas: Makes the juices that digest fat, protein and starch, and the insulin that controls blood sugar.
@@ -298,3 +322,7 @@ Metatarsophalangeal joints: The joints at the ball of the foot, where the toes b
 Interphalangeal joints of foot: The small hinges within the toes, two in each toe and one in the big toe.
 Joints of foot: All the joints from the heel to the tips of the toes.
 Articular capsule of temporomandibular joint; Articular capsule of acromioclavicular joint; Articular capsule of sternoclavicular joint; Articular capsule of glenohumeral joint; Articular capsule of elbow joint; Articular capsule of radiocarpal joint; Articular capsules of metacarpophalangeal joints; Articular capsules of proximal interphalangeal joints; Articular capsules of distal interphalangeal joints; Articular capsule of hip joint; Articular capsule of knee joint; Articular capsule of superior tibiofibular joint; Articular capsules of metatarsophalangeal joints; Articular capsules of proximal interphalangeal joints of foot; Articular capsules of distal interphalangeal joints of foot; Articular capsule of interphalangeal joint of great toe: A sleeve of tough tissue around the joint. Its lining makes the fluid that lets the bones glide.
+Recurrent laryngeal nerve: Works the muscles that move the vocal cords. The left one loops under the arch of the aorta before it climbs back up beside the windpipe, the right one under the artery to the arm. It runs right behind the thyroid gland, so surgeons look for it there. If it is hurt, the voice turns hoarse.
+Superior laryngeal nerve: Feels the inside of the voice box and works the muscle that tightens the vocal cords for high notes.
+Intercostobrachial nerve: Feels the skin of the armpit and the inner side of the upper arm. It crosses the armpit among the lymph nodes, so the skin there often feels numb after they are removed.
+Cavernous nerves of penis: Fine nerves that run down on both sides of the prostate and bring about an erection. Surgeons try to spare them when they remove the prostate.

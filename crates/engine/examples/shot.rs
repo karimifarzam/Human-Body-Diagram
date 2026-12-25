@@ -60,7 +60,8 @@ fn main() {
         let (n, s) = (d["n"].as_str().unwrap(), d["s"].as_str().unwrap());
         let side = if d["d"].is_null() { "" } else if (d["d"] == "l") == (p.src == i) { "l" } else { "r" };
         let tag = format!("{n}.{side}");
-        let on = |l: &Vec<String>| l.iter().any(|x| x == s || x == "all" && s != "patch" || x == n || *x == tag || x == "eye" && s == "brain" && p.mat == 15);
+        let z = d["z"].as_str().unwrap_or("-");
+        let on = |l: &Vec<String>| l.iter().any(|x| x == z || x == s || x == "all" && s != "patch" || x == n || *x == tag || x == "eye" && s == "brain" && p.mat == 15);
         let mut k = Look { solid: 0.0, ghost: 0.0, light: 0.0, dim: 0.0 };
         if p.mat == 19 && !on(&focus) {
         } else if (on(&show) || on(&only)) && !on(&hide) {
@@ -77,6 +78,17 @@ fn main() {
         }
         e.look(i, k, true);
     }
+    // mark:<part>=x,y,z,r in centimetres
+    let marks: Vec<[glam::Vec4; 3]> = a
+        .iter()
+        .filter_map(|x| x.strip_prefix("mark:")?.split_once('='))
+        .map(|(n, v)| {
+            let i = (0..parts.len()).find(|&i| parts[i]["n"] == *n && parts[i]["s"] != "patch" && parts[i]["d"] != "r").unwrap_or_else(|| panic!("no part {n}"));
+            let v: Vec<f32> = v.split(',').map(|x| x.parse::<f32>().unwrap() * 0.01).collect();
+            [glam::Vec4::from_slice(&v), glam::Vec4::new(0.0, 0.0, 0.0, i as f32), glam::Vec4::new(0.75, 0.12, 0.06, 0.0015)]
+        })
+        .collect();
+    e.set_marks(&marks);
     for x in a.iter().filter_map(|x| x.strip_prefix("dof:")) {
         let (n, v) = x.split_once('=').unwrap();
         let i = e.rig.dof(n).unwrap_or_else(|| panic!("no dof {n}"));

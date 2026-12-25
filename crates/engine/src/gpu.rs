@@ -36,6 +36,9 @@ pub struct SysBuffers {
     pub idx: Buffer,
 }
 
+/// As many places can be marked at a time
+pub const MARKS: usize = 16;
+
 /// One merged draw: system, index range
 pub type Draw = (usize, Range<u32>);
 
@@ -76,6 +79,7 @@ pub struct Gpu {
     out_format: TextureFormat,
     frame: Buffer,
     joints: Buffer,
+    marks: Buffer,
     parts: Texture,
     rep: Sampler,
     body_layout: BindGroupLayout,
@@ -170,7 +174,7 @@ fn texture(device: &Device, queue: &Queue, t: noise::Tex) -> TextureView {
     tex.create_view(&Default::default())
 }
 
-fn body_group(device: &Device, layout: &BindGroupLayout, frame: &Buffer, joints: &Buffer, parts: &Texture, rep: &Sampler, grain: &[TextureView]) -> BindGroup {
+fn body_group(device: &Device, layout: &BindGroupLayout, [frame, joints, marks]: [&Buffer; 3], parts: &Texture, rep: &Sampler, grain: &[TextureView]) -> BindGroup {
     fn view(binding: u32, t: &TextureView) -> BindGroupEntry<'_> {
         BindGroupEntry { binding, resource: BindingResource::TextureView(t) }
     }
@@ -185,6 +189,7 @@ fn body_group(device: &Device, layout: &BindGroupLayout, frame: &Buffer, joints:
             view(4, &grain[0]),
             view(5, &grain[1]),
             view(6, &grain[2]),
+            BindGroupEntry { binding: 7, resource: marks.as_entire_binding() },
         ],
     })
 }
@@ -278,6 +283,7 @@ impl Gpu {
         let uniform = |label: &str, size: u64| device.create_buffer(&BufferDescriptor { label: Some(label), size, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, mapped_at_creation: false });
         let frame = uniform("frame", size_of::<Frame>() as u64);
         let joints = uniform("joints", 136 * 4 * 16);
+        let marks = uniform("marks", (MARKS as u64 * 3 + 2) * 16);
         let parts = device.create_texture(&TextureDescriptor {
             label: Some("parts"),
             // Four texels a part, then the stations of all tracks
@@ -311,7 +317,7 @@ impl Gpu {
         let (filt, raw) = (TextureSampleType::Float { filterable: true }, TextureSampleType::Float { filterable: false });
         use TextureViewDimension::{D2, D3};
         let layout = |label: &str, e: &[BindGroupLayoutEntry]| device.create_bind_group_layout(&BindGroupLayoutDescriptor { label: Some(label), entries: e });
-        let body_layout = layout("body", &[ubo(0, vf), ubo(1, ShaderStages::VERTEX), tex(2, vf, raw, D2), smp(3, SamplerBindingType::Filtering), tex(4, fs, filt, D2), tex(5, fs, filt, D3), tex(6, fs, filt, D3)]);
+        let body_layout = layout("body", &[ubo(0, vf), ubo(1, ShaderStages::VERTEX), tex(2, vf, raw, D2), smp(3, SamplerBindingType::Filtering), tex(4, fs, filt, D2), tex(5, fs, filt, D3), tex(6, fs, filt, D3), ubo(7, fs)]);
         let tile_layout = layout("tile", &[ubo(0, ShaderStages::VERTEX)]);
         let scene_layout = layout("scene", &[tex(0, fs, raw, D2)]);
         let light_layout = layout(
@@ -347,7 +353,7 @@ impl Gpu {
         }
         // Even tones: what the grain of tissue comes to on average
         let plain = [noise::plain([1, 1, 1], 0.5), noise::plain([2; 3], 0.5), noise::plain([2; 3], 1.0)].map(|t| texture(&device, &queue, t));
-        let body_bg = body_group(&device, &body_layout, &frame, &joints, &parts, &rep, &plain);
+        let body_bg = body_group(&device, &body_layout, [&frame, &joints, &marks], &parts, &rep, &plain);
 
         let shadow_view = device
             .create_texture(&TextureDescriptor {
@@ -368,6 +374,7 @@ impl Gpu {
             out_format,
             frame,
             joints,
+            marks,
             parts,
             rep,
             body_layout,
@@ -405,7 +412,7 @@ impl Gpu {
         if let Some(f) = make.get(self.grain.len()) {
             self.grain.push(texture(&self.device, &self.queue, f()));
             if self.grain.len() == make.len() {
-                self.body_bg = body_group(&self.device, &self.body_layout, &self.frame, &self.joints, &self.parts, &self.rep, &self.grain);
+                self.body_bg = body_group(&self.device, &self.body_layout, [&self.frame, &self.joints, &self.marks], &self.parts, &self.rep, &self.grain);
             }
         }
         self.grain.len() < make.len()
@@ -490,6 +497,11 @@ impl Gpu {
     pub fn write_joints(&self, j: &[Vec4], tracks: &[Vec4]) {
         self.queue.write_buffer(&self.joints, 0, bytemuck::cast_slice(j));
         self.write_rows(16, 8, bytemuck::cast_slice(tracks));
+    }
+
+    /// Marked places, as the shader lays them out
+    pub fn write_marks(&self, m: &[Vec4]) {
+        self.queue.write_buffer(&self.marks, 0, bytemuck::cast_slice(m));
     }
 
     pub fn write_parts(&self) {

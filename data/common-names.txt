@@ -46,7 +46,7 @@ Ribs: rib cage
 Teeth: teeth
 Anterior cruciate ligament: ACL; knee ligament
 Posterior cruciate ligament: PCL; knee ligament
-Superficial part of tibial collateral ligament: MCL; medial collateral ligament; knee ligament
+Superficial part of tibial collateral ligament: MCL; medial collateral ligament; knee ligament; tibial collateral ligament
 Fibular collateral ligament: LCL; lateral collateral ligament; knee ligament
 Medial meniscus: knee cartilage; meniscus
 Lateral meniscus: knee cartilage; meniscus
@@ -78,7 +78,7 @@ Right ventricle: heart
 Left atrium: heart
 Right atrium: heart
 Pulmonary trunk: main pulmonary artery
-Oesophagus: esophagus; gullet; food pipe
+Oesophagus: esophagus; gullet; food pipe; gastro-oesophageal junction
 Trachea: windpipe
 Stomach: tummy
 Liver: liver
@@ -89,17 +89,17 @@ Kidney: kidneys; renal
 Suprarenal gland: adrenal gland
 Urinary bladder: bladder
 Duodenum: small intestine; small bowel
-Jejunum: small intestine; small bowel; ileum
+Jejunum: small intestine; small bowel
 Ascending colon: large intestine; large bowel
 Transverse colon: large intestine; large bowel
 Descending colon: large intestine; large bowel
 Sigmoid colon: large intestine; large bowel
 Vermiform appendix: appendix
-Superior lobe of left lung: lungs; left lung
-Inferior lobe of left lung: lungs; left lung
-Superior lobe of right lung: lungs; right lung
-Middle lobe of right lung: lungs; right lung
-Inferior lobe of right lung: lungs; right lung
+Superior lobe of left lung: lungs; left lung; left upper lobe; upper lobe of left lung; LUL
+Inferior lobe of left lung: lungs; left lung; left lower lobe; lower lobe of left lung; LLL
+Superior lobe of right lung: lungs; right lung; right upper lobe; upper lobe of right lung; RUL
+Middle lobe of right lung: lungs; right lung; right middle lobe; RML
+Inferior lobe of right lung: lungs; right lung; right lower lobe; lower lobe of right lung; RLL
 Thyroid gland: thyroid
 Adenohypophysis: pituitary gland
 Neurohypophysis: pituitary gland
@@ -128,8 +128,8 @@ External carotid artery: carotid
 Radial artery: wrist pulse
 Femoral artery: groin pulse; superficial femoral artery
 Dorsalis pedis artery: foot pulse
-Anterior interventricular artery: LAD; left anterior descending; widowmaker; heart attack
-Circumflex artery of heart: LCX; circumflex artery
+Anterior interventricular artery: LAD; left anterior descending; widowmaker; heart attack; left anterior descending artery; left anterior descending coronary artery
+Circumflex artery of heart: LCX; circumflex artery; left circumflex artery; left circumflex coronary artery
 Left coronary artery: left main; heart artery
 Right coronary artery: RCA; heart artery
 Superior vena cava: SVC
@@ -145,7 +145,7 @@ Sciatic nerve: sciatica
 Ulnar nerve: funny bone
 Median nerve: carpal tunnel
 Vagus nerve (X): vagus; rest and digest nerve
-Facial nerve (VII): Bell's palsy
+Facial nerve (VII): Bell's palsy; marginal mandibular nerve; marginal mandibular branch of facial nerve
 Trigeminal nerve (V): face feeling nerve
 Optic nerve (II): eye nerve; sight
 Olfactory nerve (I): smell nerve
@@ -182,8 +182,91 @@ Axillary nodes: armpit lymph nodes; lymph glands of the armpit
 Superficial inguinal nodes: groin lymph nodes; lymph glands of the groin
 Popliteal nodes: lymph nodes behind the knee
 Jugulodigastric node: tonsillar node; swollen gland in the neck
-Submandibular nodes: lymph nodes under the jaw
-Submental nodes: lymph nodes under the chin
-Supraclavicular nodes: lymph nodes above the collarbone; Virchow node
+Submandibular nodes: lymph nodes under the jaw; neck level IB; level IB nodes
+Submental nodes: lymph nodes under the chin; neck level IA; level IA nodes
+Supraclavicular nodes: lymph nodes above the collarbone; Virchow node; supraclavicular fossa nodes
 Supratrochlear nodes: elbow lymph nodes; epitrochlear nodes
 Parasternal nodes: internal mammary nodes
+# Words from reports
+Posterior leaflet of left atrioventricular valve: mitral valve; bicuspid valve
+Right atrioventricular valve: tricuspid valve
+Bile duct: common bile duct; CBD; bile ducts; choledochus
+Caecum: cecum; blind gut; large intestine; large bowel
+Ileum: terminal ileum; small intestine; small bowel
+Rectum: large intestine; large bowel; back passage
+Anal canal: anus; back passage
+Seminal gland: seminal vesicle; seminal vesicles
+Head of pancreas: pancreatic head; uncinate process; neck of pancreas
+Body of pancreas: pancreatic body
+Tail of pancreas: pancreatic tail
+Left lobe of thyroid gland: left thyroid lobe; left lobe of thyroid
+Right lobe of thyroid gland: right thyroid lobe; right lobe of thyroid
+Isthmus of thyroid gland: thyroid isthmus
+Upper pole of kidney: superior pole of kidney
+Lower pole of kidney: inferior pole of kidney
+Middle of kidney: interpolar region of kidney
+Fundus of stomach: gastric fundus
+Body of stomach: gastric body
+Pyloric part of stomach: gastric antrum; antrum; pylorus; pyloric antrum
+Segment I of liver: liver segment I; caudate lobe; caudate lobe of liver
+Segment II of liver: liver segment II
+Segment III of liver: liver segment III
+Segment IVa of liver: liver segment IVa
+Segment IVb of liver: liver segment IVb
+Segment V of liver: liver segment V
+Segment VI of liver: liver segment VI
+Segment VII of liver: liver segment VII
+Segment VIII of liver: liver segment VIII
+Sacro-iliac joint: sacroiliac joint; SI joint
+Temporomandibular joint: TMJ; jaw joint
+Glenohumeral joint: shoulder joint; shoulder
+Acromioclavicular joint: AC joint
+Sternoclavicular joint: SC joint
+Interpubic disc: pubic symphysis; symphysis pubis
+Ligamenta flava: ligamentum flavum
+Cerebral arterial circle: circle of Willis
+Accessory nerve (XI): spinal accessory nerve
+Nasopharynx: adenoids; adenoid; pharyngeal tonsil
+Nasal septal cartilage: nasal septum; septum of the nose
+Sinus of frontal bone: frontal sinus
+Sinus of sphenoid bone: sphenoid sinus
+Ulnar collateral ligament: UCL; ulnar collateral ligament of elbow; Tommy John ligament
+Radial collateral ligament: radial collateral ligament of elbow
+Glenoid labrum: labrum; shoulder labrum; SLAP; Bankart lesion
+Acetabular labrum: hip labrum
+Articular disc of distal radio-ulnar joint: TFCC; triangular fibrocartilage; triangular fibrocartilage complex
+Scapholunate interosseous ligament: scapholunate ligament
+Plantar calcaneonavicular ligament: spring ligament
+Superior deep lateral nodes: upper deep cervical nodes
+Inferior deep lateral cervical nodes: lower deep cervical nodes
+Paratracheal thoracic nodes: mediastinal station 2; mediastinal station 4; paratracheal nodes; stations 2 and 4
+Node of ligamentum arteriosum: aortopulmonary window node; aortopulmonary nodes; mediastinal station 5; subaortic mediastinal node
+Inferior tracheobronchial nodes: subcarinal nodes; subcarinal node; mediastinal station 7
+Juxta-oesophageal nodes: paraesophageal nodes; paraoesophageal nodes; mediastinal station 8
+Intrapulmonary nodes: hilar nodes; hilar lymph nodes; pulmonary nodes; stations 10 to 14
+Anterior axillary nodes: pectoral nodes; pectoral axillary nodes
+Posterior axillary nodes: subscapular nodes; subscapular axillary nodes
+Lateral axillary nodes: humeral nodes; brachial axillary nodes
+Apical axillary nodes: subclavian nodes
+Interpectoral nodes: Rotter nodes; Rotter's nodes
+Infraclavicular nodes: deltopectoral nodes
+Left lumbar nodes: para-aortic nodes; paraaortic nodes; left para-aortic nodes
+Right lumbar nodes: paracaval nodes; right paracaval nodes
+Intermediate lumbar nodes: interaortocaval nodes; aortocaval node
+Lateral aortic nodes: left lateral aortic nodes
+Pararectal nodes: mesorectal nodes; mesorectum; perirectal nodes
+Internal iliac nodes: hypogastric nodes
+(Proximal deep inguinal node): Cloquet's node; node of Cloquet; Rosenmüller's node
+Coeliac nodes: celiac nodes; celiac axis nodes
+Splenic nodes: splenic hilar nodes
+Pelvic lymph nodes: pelvic nodes
+Mediastinal lymph nodes: mediastinal nodes
+Mammary region: breast; nipple
+Urogenital region: scrotum; perineum
+Coeliac trunk: celiac artery; celiac axis; celiac trunk
+Recurrent laryngeal nerve: nerve to the vocal cord; vocal cord nerve; inferior laryngeal nerve; RLN
+Superior laryngeal nerve: external branch of superior laryngeal nerve; internal branch of superior laryngeal nerve
+Intercostobrachial nerve: intercostobrachial nerves; ICBN
+Cavernous nerves of penis: cavernous nerves; neurovascular bundle; neurovascular bundles; erectile nerves
+Greater omentum: omentum
+Mesocolon: mesentery of the colon
