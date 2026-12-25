@@ -92,7 +92,7 @@ The source is in `app/tool`. `npm run tool` packs it and writes `agents.md` and 
 
 **The light** follows cinematic rendering of CT scans. While the body moves, six softboxes are worked out in closed form, with one soft shadow and ambient occlusion. As soon as it rests, every frame adds real shadowed light samples, several hundred in the end, so that soft shadows, light caught between muscles and light glowing through thin tissue settle into a finished picture. CT cinematic rendering traces rays through a scanned volume; this reaches a similar look on surfaces that can still be peeled apart and moved.
 
-**The model** has 1,923 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (1.4, 5.6 and 13.7 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
+**The model** has 1,923 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (1.4, 5.6 and 14 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
 
 **The female body** is the same model carried into a second shape by two smooth fields, one for what lies inside and one for the skin. The renderer applies them once, when you switch, so she costs no more to draw. The fields take 0.4 MB, and what only she has another 0.05 to 1 MB, depending on the detail. Nothing of it loads before you reach for the switch.
 
@@ -138,7 +138,9 @@ The female body is worked out the first time and kept. To make it again, after a
 
 `npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, that all of this holds for both bodies, that the heart keeps to physiology, that the names in reports find what they mean, and that everything the guide for assistants teaches is true.
 
-A second check bends the body through every movement and lists the soft parts that drift from the skeleton, come apart or stretch the most, so you know where to look after a change:
+`cargo test --release -p bake` checks the steps that cut, close and round parts of the source model.
+
+Another check bends the body through every movement and lists the soft parts that drift from the skeleton, come apart or stretch the most, so you know where to look after a change:
 
 ```bash
 node app/test/poses.ts > poses.json
@@ -162,6 +164,7 @@ Every mode has been walked through in Chromium, with WebGPU and with WebGL, in w
 - The fat fills the room that the model leaves between the skin and the fascia, which is that of a lean adult. Its deeper pads, the sheet of fibre in the belly's fat, the cartilage of the ear and the bursa at the elbow were added too.
 - The fascia is a sheet made for this app: laid over the muscles and divided into the regions that textbooks name.
 - The source has lymph nodes but no lymph vessels. All vessels, trunks and ducts were drawn along their textbook course. The fine net under the skin shows which way lymph runs, not the exact vessels of a person. The nodes were given typical sizes, and 44 of the 468 were moved to the vessel they are named after.
+- Some flaws of the source model were mended. The thyroid, parathyroid and parotid glands had only an outer face and were given an inner one, the gap between the sigmoid colon and the rectum was closed, and the angular outlines of the limb bones were rounded.
 - The inner ear is missing, because its model may not be used commercially.
 
 This is a learning tool, not medical advice.

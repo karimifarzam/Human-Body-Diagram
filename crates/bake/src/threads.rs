@@ -9,6 +9,7 @@ use crate::{
     fascia::{Sheet, step},
     fat::{Fat, by_skin},
     flow,
+    lymph::Solid,
     rig::Rig,
     woman::Source,
 };
@@ -108,6 +109,8 @@ struct Way {
     /// how far each is moved, and how much it goes by the field for the skin
     shift: Vec<Vec3>,
     share: Vec<f32>,
+    /// in a lymph node, and there it stays
+    firm: Vec<bool>,
 }
 
 /// Where a point would lie in the fat, how much it goes by the field for the skin there, and how sure that is
@@ -124,7 +127,7 @@ struct Bed<'a> {
     cover: &'a Cover,
     sheet: &'a Sheet,
     /// small lumps that vessels lead to and that stay in place
-    nodes: Bvh,
+    nodes: Solid,
 }
 
 impl Bed<'_> {
@@ -156,7 +159,7 @@ impl Bed<'_> {
         if h > want {
             return Aim { to: p, share: by_skin(h / room), much: 1.0, high: true };
         }
-        let calm = step(0.004, 0.016, self.nodes.distance(q.into(), 0.02));
+        let calm = step(0.004, 0.016, self.nodes.bvh.distance(q.into(), 0.02));
         let much = if h < 0.0002 && sure == 0.0 || h < -deep { 0.0 } else { calm * step(0.10, 0.45, h / room).max(sure * step(-deep, 0.010 - deep, h)) };
         let to = on + up * want;
         Aim { to: to * m, share: by_skin((self.sheet.over(to) / room).max(0.0)), much, high: false }
@@ -188,7 +191,8 @@ impl Bed<'_> {
         let sure = |i: usize| run.map_or(0.0, |r| far[i] * step(r.1 - 0.02, r.1 + 0.01, pt[i].p.y) * step(r.2 + 0.02, r.2 - 0.02, pt[i].p.y));
         let deep = if HIGH.contains(&p.name.as_str()) { FAR } else { DEEP };
         let aim: Vec<Aim> = (0..n).map(|i| self.aim(pt[i].p, pt[i].r, sure(i), deep)).collect();
-        let mut way = Way { of, at, shift: vec![Vec3::ZERO; n], share: vec![0.0; n], pt };
+        let firm: Vec<bool> = pt.iter().map(|q| SYS[p.sys] == "lymph" && self.nodes.out(q.p) < 0.0004).collect();
+        let mut way = Way { of, at, shift: vec![Vec3::ZERO; n], share: vec![0.0; n], firm, pt };
         if aim.iter().all(|a| a.much == 0.0) {
             return way;
         }
@@ -199,7 +203,7 @@ impl Bed<'_> {
         let much: Vec<f32> = aim.iter().map(|a| a.much).collect();
         let much = around(&around(&much, BRIDGE, f32::max), BRIDGE, f32::min);
         let much = around(&around(&much, VISIT, f32::min), VISIT, f32::max);
-        let much: Vec<f32> = much.iter().zip(&aim).map(|(m, a)| if a.high { 1.0 } else { *m }).collect();
+        let much: Vec<f32> = (0..n).map(|i| if way.firm[i] { 0.0 } else if aim[i].high { 1.0 } else { much[i] }).collect();
         // It climbs at a slant, in her as well, where the two fields can lie far apart
         let slant = |v: &mut [f32], wide: &dyn Fn(usize) -> f32| {
             for i in 1..n {
@@ -217,7 +221,7 @@ impl Bed<'_> {
         let mut shift: Vec<Vec3> = (0..n).map(|i| (aim[i].to - way.pt[i].p) * (rise[i] / full[i].max(1e-6))).collect();
         for _ in 0..4 {
             let old = shift.clone();
-            (1..n - 1).for_each(|i| shift[i] = old[i].lerp((old[i - 1] + old[i + 1]) * 0.5, 0.5));
+            (1..n - 1).filter(|&i| !way.firm[i]).for_each(|i| shift[i] = old[i].lerp((old[i - 1] + old[i + 1]) * 0.5, 0.5));
         }
         // What is up all the way lies exactly on the surface again
         for i in 0..n {
@@ -265,10 +269,13 @@ fn unhook(pt: &mut Vec<flow::Pt>) {
 impl Way {
     /// Moves one end to where it should be, and what follows less and less
     fn pull(&mut self, e: usize, shift: Vec3, share: f32) {
+        if self.firm[e] {
+            return;
+        }
         let (d, s) = (shift - self.shift[e], share - self.share[e]);
         let all = self.at[self.at.len() - 1];
         let reach = (d.length() / SLOPE * 1.5).max(0.016).min(all).max(1e-6);
-        for i in 0..self.at.len() {
+        for i in (0..self.at.len()).filter(|&i| !self.firm[i]) {
             let f = 1.0 - step(0.0, reach, (self.at[i] - self.at[e]).abs());
             self.shift[i] += d * f;
             self.share[i] = (self.share[i] + s * f).clamp(0.0, 1.0);
@@ -325,7 +332,12 @@ fn holds_of(ways: &[Way], parts: &[Part]) -> Vec<Hold> {
 
 /// Brings up what runs in the fat, in all parts at once
 pub fn lay(parts: &mut [Part], fat: &Fat, cover: &Cover, sheet: &Sheet, rg: &Rig, her: Option<&Source>) {
-    let nodes = Bvh::new(parts.iter().filter(|p| p.sys == sys("lymph") && !p.tri.is_empty()).flat_map(|p| p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize])))).collect());
+    let nodes = parts.iter().filter(|p| p.sys == sys("lymph")).flat_map(|p| {
+        let own = p.tri.iter().map(|t| t.map(|i| p.pos[i as usize]));
+        let twin = p.tri.iter().filter(|_| p.mirrored).map(|t| [t[0], t[2], t[1]].map(|i| p.pos[i as usize] * Vec3::new(-1.0, 1.0, 1.0)));
+        own.chain(twin)
+    });
+    let nodes = Solid::new(nodes.collect());
     let bed = Bed { fat, cover, sheet, nodes };
     // The vessels and nerves that do not come up into the fat, as thin strips: each joins its own kind
     let deep = ["artery", "vein", "nerve", "lymph"].map(|s| {

@@ -107,7 +107,7 @@ fn find(u: &mut [usize], mut i: usize) -> usize {
 
 /// Vessels that lie closest to, or are fed more easily by, another one than they really spring from (arteries)
 /// or drain into (veins, lymph)
-const SPRINGS: [(&str, &str); 61] = [
+const SPRINGS: [(&str, &str); 62] = [
     ("Internal thoracic artery", "Left subclavian artery"),
     ("Thyrocervical trunk", "Left subclavian artery"),
     ("First posterior intercostal artery", "Supreme intercostal artery"),
@@ -150,6 +150,7 @@ const SPRINGS: [(&str, &str); 61] = [
     ("Right gastro-omental vein", "Superior mesenteric vein"),
     ("Intestinal lymphatic trunk", "Cisterna chyli"),
     ("Lymphatic vessels of lung", "Bronchomediastinal lymphatic trunk"),
+    ("Parasternal lymphatic vessels", "Bronchomediastinal lymphatic trunk"),
     ("Lymphatic vessels of stomach, liver and spleen", "Intestinal lymphatic trunk"),
     // only in a woman
     ("Uterine artery", "Anterior division of internal iliac artery"),
@@ -272,6 +273,8 @@ pub fn solve(parts: &mut [Part], her: Option<&Woman>) {
     // That makes trees, but vessels also run together at their far ends: the cephalic vein comes from the
     // back of the hand and ends in the axillary vein. Join what is still loose, or the way to the heart
     // would lead down one vein and back up another.
+    let shallow: Vec<bool> = lines.iter().map(|l| parts[l.part].name.contains("uperficial lymphatic vessels")).collect();
+    let shallow = |l: usize| shallow[l];
     for a in 0..lines.len() {
         if NERVES.contains(&lines[a].group) || lines[a].done {
             continue;
@@ -284,7 +287,9 @@ pub fn solve(parts: &mut [Part], her: Option<&Woman>) {
             let mut near: Vec<Link> = (0..lines.len())
                 .filter(|&b| b != a && lines[b].group == lines[a].group && met.iter().all(|m| m.0 != b))
                 .map(|b| {
-                    let gap = |k: usize| (lines[b].pts[k].p.distance(p) - lines[b].pts[k].r * 0.9).max(0.0);
+                    // Lymph passes from the vessels under the skin to the deep ones at a node, not where they lie side by side
+                    let side = if shallow(a) == shallow(b) { 0.9 } else { 0.0 };
+                    let gap = |k: usize| (lines[b].pts[k].p.distance(p) - lines[b].pts[k].r * side).max(0.0);
                     let k = (0..lines[b].pts.len()).min_by(|&x, &y| gap(x).total_cmp(&gap(y))).unwrap();
                     ((a, e), (b, k), gap(k))
                 })

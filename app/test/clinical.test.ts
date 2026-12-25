@@ -1,7 +1,6 @@
 // The names that reports use: pieces of organs, groups of nodes, and places on bones.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inside } from '../src/body/atlas.ts'
 import { about, atlas, content, her, man } from './data.ts'
 
 const parts = (n: string) => {
@@ -52,7 +51,8 @@ test('every group and every place stands on structures of the atlas', () => {
   for (const p of content.places) {
     const i = man.parts.findIndex((x) => x.n === p.on && x.s !== 'patch' && x.d !== 'r')
     assert.ok(i >= 0, `${p.n}: ${p.on}`)
-    assert.ok(inside(atlas.box(i), p.p, 0.012), `${p.n} lies on ${p.on}`)
+    const b = atlas.box(i)
+    assert.ok(p.p.every((v, c) => Math.abs(v - b[c]) < b[c + 3] + 0.012), `${p.n} lies on ${p.on}`)
     assert.ok(p.r > 0.005 && p.r < 0.06, p.n)
   }
 })

@@ -31,6 +31,10 @@ interface RawPart {
   w?: 1 | 2
   /** a vessel or nerve that runs in the fat under the skin */
   t?: 1
+  /** on a muscle: capsules and ligaments that hide some of it */
+  j?: number[]
+  /** on lymph nodes: the points of the centrelines that lie in them, first as stored, then those whose mirror image does */
+  y?: [number[], number[]?]
 }
 
 export interface Level {
@@ -161,9 +165,6 @@ export function readable(n: string): string {
 }
 
 export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-
-/** Whether a place lies in a box, or just outside it */
-export const inside = (b: number[], p: number[], slack = 0.002) => [0, 1, 2].every((c) => Math.abs(p[c] - b[c]) < b[c + 3] + slack)
 
 /** One of the two bodies */
 export class Atlas {
@@ -377,17 +378,6 @@ export class Atlas {
       out = [...mid, ...mid.map((x, k) => Math.abs(p[3 + k * 4] - x))]
       this.rooms.set(i, out)
     }
-    return out
-  }
-
-  /** Lymph nodes that a way leads through */
-  nodesOn(way: [number, number, number][]): number[] {
-    const out: number[] = []
-    this.system.forEach((k, i) => {
-      if (k !== 'lymph' || this.raw(i).f !== undefined) return
-      const b = this.room(i)
-      if (way.some((p) => inside(b, p))) out.push(i)
-    })
     return out
   }
 

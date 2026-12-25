@@ -99,6 +99,8 @@ pub struct Part {
     run: Option<Run>,
     cover: f32,
     over: Vec<(usize, f32)>,
+    /// of a muscle: capsules and ligaments that hide some of it
+    veil: Vec<usize>,
     view: [f32; 3],
     /// on the first piece of an organ that was cut: cover and view of all of it
     whole: Option<(f32, [f32; 3])>,
@@ -164,6 +166,8 @@ pub struct Run {
     sheet: Option<(usize, [usize; 3])>,
 }
 const LOD_ERR: [f32; 3] = [0.00006, 0.00038, 0.0016];
+/// Parts the source has so few faces for that their outline looks angular from near by
+const COARSE: [&str; 12] = ["Ulna", "Radius", "Tibia", "Fibula", "Patella", "Femur", "Humerus", "Clavicle", "Scapula", "Pulmonary trunk", "Linea alba", "Tongue"];
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -294,13 +298,34 @@ fn main() {
     println!("parts {} (mirrored on client: {})", parts.len(), parts.iter().filter(|p| p.mirrored).count());
 
     // ---- Clean up meshes ----
-    parts.par_iter_mut().filter(|p| !p.tri.is_empty() && p.nrm.is_empty()).for_each(|p| {
+    let coarse = |n: &str| COARSE.contains(&n.trim_end_matches(".l").trim_end_matches(".r"));
+    let fresh: Vec<bool> = parts.iter().map(|p| !p.tri.is_empty() && p.nrm.is_empty()).collect();
+    parts.par_iter_mut().zip(&fresh).filter(|x| *x.1).for_each(|(p, _)| {
         weld(p);
         let adj = geom::Adj::new(p.pos.len(), &p.tri);
         let (c, n) = geom::components(&adj);
         geom::orient(&p.pos, &mut p.tri, &c, n);
         geom::face_out(&p.pos, &mut p.tri, &c, n);
         p.nrm = geom::normals(&p.pos, &p.tri);
+        if coarse(&p.name) && p.sys != sys("patch") {
+            round(p);
+        }
+    });
+    // What muscles attach to, by name and side
+    let on: HashSet<&str> = parts.iter().filter(|p| p.sys == sys("patch")).map(|p| p.bone.as_str()).collect();
+    let grounds: HashMap<String, Ground> = parts
+        .iter()
+        .filter(|p| p.sys != sys("patch") && !p.tri.is_empty())
+        .flat_map(|p| {
+            let key = |side: &str| if side.is_empty() { p.name.clone() } else { format!("{}.{side}", p.name) };
+            [(key(&p.side), 1.0), (key(if p.mirrored { "r" } else { &p.side }), -1.0)].into_iter().take(1 + p.mirrored as usize).filter(|k| on.contains(k.0.as_str())).map(|(k, x)| (k, Ground::new(p, x)))
+        })
+        .collect();
+    parts.par_iter_mut().zip(&fresh).filter(|x| *x.1).for_each(|(p, _)| {
+        if p.sys == sys("patch") && let Some(g) = grounds.get(&p.bone) {
+            settle(p, g, coarse(&p.bone));
+        }
+        let adj = geom::Adj::new(p.pos.len(), &p.tri);
         if p.mat == mat::MUSCLE || p.mat == mat::HEART {
             geom::smooth(&mut p.mask, &adj, 5);
         } else {
@@ -616,6 +641,99 @@ fn add_kidneys(parts: &mut Vec<Part>, dir: &str) {
         p.mask = vec![0.0; p.pos.len()];
         parts.push(p);
     }
+}
+
+/// Splits every edge that a smooth surface through its ends would stand off by more than 0.05 mm, with the new corner
+/// on that surface. The shading stays as it is.
+fn round(p: &mut Part) {
+    for _ in 0..2 {
+        finer(p, &|p, i, j| {
+            let (way, m, n) = (p.pos[j] - p.pos[i], p.nrm[i], p.nrm[j]);
+            // Along the shaft of a bone faces are long, and what lies on it must not lose touch
+            let off = ((n * way.dot(n) - m * way.dot(m)) / 8.0).clamp_length_max(0.0004);
+            // Around a sharp edge there is no such surface
+            (off.length() > 0.00005 && m.dot(n) > 0.6).then(|| (p.pos[i] + p.pos[j]) * 0.5 + off)
+        });
+    }
+}
+
+/// A surface that muscles attach to: its faces, and which way each looks
+struct Ground {
+    bvh: Bvh,
+    out: Vec<Vec3>,
+}
+
+impl Ground {
+    /// `x`: -1 for the mirror image
+    fn new(p: &Part, x: f32) -> Ground {
+        let tri: Vec<[Vec3; 3]> = p.tri.iter().map(|t| t.map(|i| p.pos[i as usize] * Vec3::new(x, 1.0, 1.0))).collect();
+        Ground { out: tri.iter().map(|[a, b, c]| (*b - *a).cross(*c - *a).normalize_or_zero() * x).collect(), bvh: Bvh::new(tri.iter().map(|t| t.map(|v| v.into())).collect()) }
+    }
+}
+
+/// Turns the area where a muscle attaches so that it looks away from the bone, lays it back onto a bone that was
+/// rounded, and lifts it just enough that the coarser levels of both do not cut through each other
+fn settle(p: &mut Part, g: &Ground, rounded: bool) {
+    let (c, n) = geom::components(&geom::Adj::new(p.pos.len(), &p.tri));
+    let mut way = vec![0.0; n];
+    for t in &p.tri {
+        let [a, b, d] = t.map(|i| p.pos[i as usize]);
+        if let Some((_, _, k)) = g.bvh.closest(((a + b + d) / 3.0).into(), 0.005) {
+            way[c[t[0] as usize] as usize] += (b - a).cross(d - a).dot(g.out[k as usize]);
+        }
+    }
+    p.tri.iter_mut().filter(|t| way[c[t[0] as usize] as usize] < 0.0).for_each(|t| t.swap(1, 2));
+    p.nrm = geom::normals(&p.pos, &p.tri);
+    if rounded {
+        let on = |q: Vec3| g.bvh.closest(q.into(), 0.0015).map(|h| Vec3::from(h.1));
+        p.pos.iter_mut().for_each(|q| *q = on(*q).unwrap_or(*q));
+        for _ in 0..4 {
+            finer(p, &|p, i, j| {
+                let mid = (p.pos[i] + p.pos[j]) * 0.5;
+                on(mid).filter(|q| q.distance(mid) > 0.00003)
+            });
+        }
+    }
+    p.pos.iter_mut().zip(&p.nrm).for_each(|(q, n)| *q += *n * 0.0002);
+}
+
+/// Splits every edge for which `at` gives a place for a corner in its middle
+fn finer(p: &mut Part, at: &dyn Fn(&Part, usize, usize) -> Option<Vec3>) {
+    let mut made: HashMap<[u32; 2], Option<u32>> = HashMap::new();
+    let mut on = |a: u32, b: u32, p: &mut Part| {
+        *made.entry([a.min(b), a.max(b)]).or_insert_with(|| {
+            let (i, j) = (a.min(b) as usize, a.max(b) as usize);
+            at(p, i, j).map(|q| {
+                p.pos.push(q);
+                p.nrm.push((p.nrm[i] + p.nrm[j]).normalize_or(p.nrm[i]));
+                p.mask.push((p.mask[i] + p.mask[j]) * 0.5);
+                p.pos.len() as u32 - 1
+            })
+        })
+    };
+    let mut tri = vec![];
+    for t in p.tri.clone() {
+        let m = [0, 1, 2].map(|k| on(t[k], t[(k + 1) % 3], p));
+        // Turned so that the edges to split come first
+        let k = match m.map(|x| x.is_some()) {
+            [true, _, false] | [true, true, true] | [false, false, false] => 0,
+            [false, true, _] => 1,
+            _ => 2,
+        };
+        let ([a, b, c], [ab, bc, ca]) = ([0, 1, 2].map(|i| t[(i + k) % 3]), [0, 1, 2].map(|i| m[(i + k) % 3]));
+        match (ab, bc, ca) {
+            (None, ..) => tri.push(t),
+            (Some(x), None, _) => tri.extend([[a, x, c], [x, b, c]]),
+            (Some(x), Some(y), None) => {
+                tri.push([x, b, y]);
+                // The shorter way across what is left
+                let d = |i: u32, j: u32| p.pos[i as usize].distance_squared(p.pos[j as usize]);
+                tri.extend(if d(a, y) < d(x, c) { [[a, x, y], [a, y, c]] } else { [[a, x, c], [x, y, c]] });
+            }
+            (Some(x), Some(y), Some(z)) => tri.extend([[a, x, z], [x, b, y], [z, y, c], [x, y, z]]),
+        }
+    }
+    p.tri = tri;
 }
 
 fn weld(p: &mut Part) {
@@ -1739,15 +1857,17 @@ pub fn hemi(i: usize, n: usize) -> Vec3 {
 
 /// For each muscle: which muscles lie between it and the skin (`over`), how many on
 /// average (`cover`), and a view direction from which it is most exposed. For an organ, `cover` is
-/// how much of it other organs hide even from there.
+/// how much of it other organs hide even from there. Some tendons of the source run through the capsule that they
+/// should lie on; `veil` names what hides them.
 fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Option<&woman::Woman>) {
     let mx = Vec3::new(-1.0, 1.0, 1.0);
     let mut skin = vec![];
     let mut all = vec![];
     let mut own = vec![];
+    let (mut bands, mut whose) = (vec![], vec![]);
     for (i, p) in parts.iter().enumerate() {
-        let push = |out: &mut Vec<[Vec3A; 3]>| {
-            for c in p.lod[2].chunks(3) {
+        let push = |out: &mut Vec<[Vec3A; 3]>, l: usize| {
+            for c in p.lod[l].chunks(3) {
                 let q = [c[0], c[1], c[2]].map(|i| p.pos[i as usize]);
                 out.push(q.map(|v| v.into()));
                 if p.mirrored {
@@ -1758,13 +1878,36 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
         if p.sex == woman::HERS {
             continue;
         } else if p.sys == sys("skin") {
-            push(&mut skin);
+            push(&mut skin, 2);
         } else if p.sys == sys("muscle") {
-            push(&mut all);
+            push(&mut all, 2);
             own.resize(all.len(), i);
+        } else if p.sys == sys("joint") && !p.name.contains(" disc") && p.name != "Pubic symphysis" {
+            push(&mut bands, 0);
+            whose.resize(bands.len(), i);
         }
     }
-    let (skin, all) = (Bvh::new(skin), Bvh::new(all));
+    let (skin, all, bands) = (Bvh::new(skin), Bvh::new(all), Bvh::new(bands));
+    // Capsules and ligaments right in front of a muscle, seen from the nearest skin
+    let veil = |p: &Part| -> Vec<usize> {
+        let (mut hits, mut buf): (BTreeMap<usize, f32>, _) = (BTreeMap::new(), vec![]);
+        let step = (p.tri.len() / 6000).max(1);
+        for t in p.tri.iter().step_by(step) {
+            let [a, b, c] = t.map(|i| p.pos[i as usize]);
+            let (q, n) = ((a + b + c) / 3.0, (b - a).cross(c - a) * 0.5);
+            let (d, at) = skin.closest_point(q.into(), 0.3);
+            let dir = (Vec3::from(at) - q).normalize_or_zero();
+            if dir.dot(n) <= 0.15 * n.length() {
+                continue;
+            }
+            bands.crossings((q + dir * 0.0002).into(), dir.into(), d.min(0.012), &mut buf);
+            let mut s: Vec<usize> = buf.iter().map(|&t| whose[t as usize]).collect();
+            s.sort_unstable();
+            s.dedup();
+            s.into_iter().for_each(|o| *hits.entry(o).or_default() += n.length() * step as f32);
+        }
+        hits.into_iter().filter(|x| x.1 > 0.00006).map(|x| x.0).collect()
+    };
     // Organs in him and in her, and whose each triangle is. The omentum is folded away for what lies under it.
     let organs = [None, her].map(|w| {
         let (mut t, mut whose) = (vec![], vec![]);
@@ -1821,6 +1964,7 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
         }
         (best.1, best.2.to_array())
     };
+    let veils: Vec<Vec<usize>> = parts.par_iter().map(|p| if p.sys == sys("muscle") && !p.tri.is_empty() && p.sex != woman::HERS { veil(p) } else { vec![] }).collect();
     let res: Vec<(f32, Vec<(usize, f32)>, [f32; 3])> = parts
         .par_iter()
         .enumerate()
@@ -1863,8 +2007,9 @@ fn layering(parts: &mut [Part], bones: &Bvh, her_bones: Option<&Bvh>, her: Optio
     }
     let cut: Vec<Vec<usize>> = cut.into_values().filter(|x| x.len() > 1).collect();
     let whole: Vec<_> = cut.par_iter().map(|c| look(&parts[c[0]], &c.iter().flat_map(|&i| some(&parts[i], 800 / c.len())).collect::<Vec<_>>())).collect();
-    for (p, r) in parts.iter_mut().zip(res) {
+    for ((p, r), v) in parts.iter_mut().zip(res).zip(veils) {
         (p.cover, p.over, p.view) = r;
+        p.veil = v;
     }
     for (c, w) in cut.iter().zip(whole) {
         parts[c[0]].whole = Some(w);
@@ -2067,6 +2212,11 @@ fn write(out: &str, parts: &[Part], mirror_id: &[i32], rg: &rig::Rig, her: Optio
     let r4 = |x: f32| (x as f64 * 1e4).round() / 1e4;
     let r3 = |x: f32| (x as f64 * 1e3).round() / 1e3;
     let v3 = |v: Vec3| json!([r4(v.x), r4(v.y), r4(v.z)]);
+    let passed = lymph::passed(parts, her);
+    println!("nodes on {} points of the lymph vessels", passed.values().flatten().map(|v| v.len()).sum::<usize>());
+    for p in parts.iter().enumerate().filter(|(i, p)| p.sys == sys("lymph") && p.name.contains("ode") && !p.tri.is_empty() && !passed.contains_key(i)).map(|x| x.1) {
+        println!("  no vessel through {} {}", p.name, p.side);
+    }
     let ps: Vec<Value> = parts
         .iter()
         .enumerate()
@@ -2103,8 +2253,14 @@ fn write(out: &str, parts: &[Part], mirror_id: &[i32], rg: &rig::Rig, her: Optio
             if threads::holds(p) {
                 o["t"] = json!(1);
             }
+            if let Some([own, other]) = passed.get(&i) {
+                o["y"] = if other.is_empty() { json!([own]) } else { json!([own, other]) };
+            }
             if p.cover > 0.0 {
                 o["k"] = json!(r3(p.cover));
+            }
+            if !p.veil.is_empty() {
+                o["j"] = json!(p.veil);
             }
             if let Some((cover, view)) = p.whole {
                 o["a"] = json!([r3(cover), view.map(r3)]);
@@ -2166,4 +2322,52 @@ fn write(out: &str, parts: &[Part], mirror_id: &[i32], rg: &rig::Rig, her: Optio
     let s = serde_json::to_vec(&m).unwrap();
     std::fs::write(format!("{out}/atlas.json"), &s).unwrap();
     println!("manifest {} kB ({} gz) | packs kB by level fine..coarse {:?}", s.len() / 1000, gz(&s).len() / 1000, total.map(|t| t / 1000));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A coarse ball becomes round, and what lay on it lies on it again
+    #[test]
+    fn rounds() {
+        let (nu, nv) = (12u32, 8u32);
+        let mut p = Part::default();
+        for j in 0..=nv {
+            for i in 0..if j % nv == 0 { 1 } else { nu } {
+                let (a, b) = (i as f32 / nu as f32 * std::f32::consts::TAU, j as f32 / nv as f32 * std::f32::consts::PI);
+                p.pos.push(Vec3::new(b.sin() * a.cos(), b.cos(), b.sin() * a.sin()) * 0.01);
+            }
+        }
+        let at = |i: u32, j: u32| if j == 0 { 0 } else if j == nv { 1 + (nv - 1) * nu } else { 1 + (j - 1) * nu + i % nu };
+        for j in 0..nv {
+            for i in 0..nu {
+                let q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                if j > 0 {
+                    p.tri.push([q[0], q[1], q[2]]);
+                }
+                if j < nv - 1 {
+                    p.tri.push([q[0], q[2], q[3]]);
+                }
+            }
+        }
+        p.nrm = p.pos.iter().map(|q| q.normalize()).collect();
+        p.mask = vec![0.0; p.pos.len()];
+        let mut top = p.clone();
+        top.tri.retain(|t| t.iter().all(|&i| p.pos[i as usize].y > 0.003));
+        // How far a face lies below the ball, at worst
+        let low = |p: &Part| p.tri.iter().map(|t| 0.01 - (t.iter().map(|&i| p.pos[i as usize]).sum::<Vec3>() / 3.0).length()).fold(0.0, f32::max);
+        let before = low(&p);
+        round(&mut p);
+        assert!(before > 0.0004 && low(&p) < 0.00012, "{before} {}", low(&p));
+        let mut edges: HashMap<[u32; 2], i32> = HashMap::new();
+        p.tri.iter().for_each(|t| (0..3).for_each(|k| *edges.entry([t[k], t[(k + 1) % 3]]).or_default() += 1));
+        assert!(edges.iter().all(|(e, n)| *n == 1 && edges.contains_key(&[e[1], e[0]])), "an open edge");
+
+        // Looking inwards, as some do at first
+        top.tri.iter_mut().for_each(|t| t.swap(0, 1));
+        settle(&mut top, &Ground::new(&p, 1.0), true);
+        let high = |t: &[u32; 3]| (t.iter().map(|&i| top.pos[i as usize]).sum::<Vec3>() / 3.0).length() - 0.01;
+        assert!(top.tri.iter().all(|t| (0.0001..0.00025).contains(&high(t))), "not on it");
+    }
 }

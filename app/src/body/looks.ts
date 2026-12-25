@@ -65,6 +65,8 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
   if (s.deep && solid.has('muscle')) ['deep', 'pad'].forEach((x) => solid.add(x))
   const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
   const picked = focus.size + cast.size > 0
+  // Capsules and ligaments stay solid, except where they hide some of the muscle in hand
+  const veil = new Set(s.focus.flatMap((i) => (atlas.raw(i).j ?? []).map((k) => (atlas.source[i] === i ? k : atlas.man.parts[k].x ?? k))))
   // Fat turns to glass around a gland that is picked along with it
   const flesh = new Set(atlas.flesh(s.focus))
   // A joint in hand is seen between its bones, not in thin air
@@ -97,7 +99,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       } else if (ghost.has(sys)) out[at + 1] = 1
       continue
     }
-    if (!picked || s.around === 'solid' || firm.has(sys)) {
+    if (!picked || s.around === 'solid' || (firm.has(sys) && !veil.has(i))) {
       out[at] = 1
       out[at + 3] = picked ? 0.28 : 0
     } else if (s.around === 'clear' && !(sys === 'muscle' && FILM.test(atlas.raw(i).n))) out[at + 1] = 1

@@ -1,12 +1,14 @@
 // The tree behind the vessels: how blood gets from the heart to a place, and how lymph gets from there to
 // the veins of the neck. Read from the same centrelines that the engine draws.
-import { inside, type Atlas, type Side } from '../body/atlas.ts'
+import type { Atlas, Side } from '../body/atlas.ts'
 
-/** A point on a way: where it is with the body at rest, how far along, and the part it lies on */
-export interface Stop { at: [number, number, number]; metres: number; part: number }
+/** A point on a way: where it is with the body at rest, how far along, the part it lies on, and the lymph nodes it lies in */
+export interface Stop { at: [number, number, number]; metres: number; part: number; nodes?: number[] }
 
 /** Bytes a point takes in each stream of the centrelines: place and width, bones, distance, the point before it */
 export const LINES = [8, 8, 4, 4]
+
+const key = (k: number, flip: boolean) => k * 2 + (flip ? 1 : 0)
 
 export class Ways {
   private atlas: Atlas
@@ -20,6 +22,8 @@ export class Ways {
   /** stored part of every point */
   private part: Int32Array
   private first = new Map<number, number[]>()
+  /** the lymph nodes that hold a point, under twice its number, plus one for its mirror image */
+  private held = new Map<number, number[]>()
 
   /** `bytes`: the centrelines once unpacked */
   constructor(bytes: Uint8Array, atlas: Atlas) {
@@ -36,6 +40,13 @@ export class Ways {
       if (atlas.system[part]) this.first.set(part, [...(this.first.get(part) ?? []), at, at + length - 1])
       this.part.fill(part, at, (at += length))
     }
+    atlas.source.forEach((src, i) => {
+      if (!atlas.system[i]) return
+      parts[src].y?.forEach((held, mirror) => {
+        const flip = (mirror === 1) === (src === i)
+        for (const k of held ?? []) if (!flip || this.twin(k) !== undefined) this.held.set(key(k, flip), [...(this.held.get(key(k, flip)) ?? []), i])
+      })
+    })
     this.r = Float32Array.from({ length: points }, (_, k) => (place[k * 4 + 3] / 65535) * rMax)
     this.xyz = Float32Array.from({ length: points * 3 }, (_, i) => lo[i % 3] + (place[((i / 3) | 0) * 4 + (i % 3)] / 65535) * (hi[i % 3] - lo[i % 3]))
     if (atlas.carry) {
@@ -92,7 +103,7 @@ export class Ways {
     const way: Stop[] = []
     while (next && way.length < 6000) {
       const [k, flip] = next
-      way.push({ at: this.at(k, flip), metres: 0, part: flip ? this.twin(k)! : this.part[k] })
+      way.push({ at: this.at(k, flip), metres: 0, part: flip ? this.twin(k)! : this.part[k], nodes: this.held.get(key(k, flip)) })
       next = this.before(k, flip)
     }
     way.reverse()
@@ -106,25 +117,20 @@ export class Ways {
    */
   past(parts: number[], sides: Side[]): Map<number, number> {
     const { atlas } = this, { system } = atlas
-    const boxes = parts.filter((i) => system[i] === 'lymph' && !this.first.has(atlas.source[i])).map((i) => atlas.room(i))
-    const vessels = new Set(parts.filter((i) => this.first.has(atlas.source[i])))
+    const asked = new Set(parts)
     const known = new Map<number, boolean>()
     const out = new Map<number, number>()
-    const hit = (k: number, flip: boolean) => {
-      if (vessels.has(flip ? this.twin(k)! : this.part[k])) return true
-      const p = this.at(k, flip)
-      return boxes.some((b) => inside(b, p))
-    }
+    const hit = (k: number, flip: boolean) => asked.has(flip ? this.twin(k)! : this.part[k]) || !!this.held.get(key(k, flip))?.some((i) => asked.has(i))
     const passes = (k: number, flip: boolean): boolean => {
       const seen: number[] = []
       let next: [number, boolean] | null = [k, flip], yes = false
       while (next) {
-        const key = next[0] * 2 + (next[1] ? 1 : 0)
-        if (known.has(key)) {
-          yes = known.get(key)!
+        const at = key(...next)
+        if (known.has(at)) {
+          yes = known.get(at)!
           break
         }
-        seen.push(key)
+        seen.push(at)
         if (seen.length > 6000) break
         if (hit(...next)) {
           yes = true
@@ -132,7 +138,7 @@ export class Ways {
         }
         next = this.before(...next)
       }
-      for (const key of seen) known.set(key, yes)
+      for (const at of seen) known.set(at, yes)
       return yes
     }
     const flows = new Set(parts.map((i) => system[i]))

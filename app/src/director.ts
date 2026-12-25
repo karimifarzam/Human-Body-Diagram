@@ -411,7 +411,7 @@ export class Director {
     })
     const via = [...run].filter(([, metres]) => metres > 0.008).map(([x]) => x)
     // The nodes that lymph passes through belong to the way
-    if (lymph) atlas.nodesOn(far.map((s) => s.at)).forEach((i) => parts.add(i))
+    far.forEach((s) => s.nodes?.forEach((i) => parts.add(i)))
     const [yaw, pitch] = atlas.view(e, side)
     const goal = lymph ? atlas.named('Great lymphatic vessels')?.left ?? [] : atlas.entities.filter((x) => x.kind === 'Heart').flatMap((x) => x.left)
     const box = this.stage.extent([...ids, ...goal], yaw * 0.7, pitch * 0.4)

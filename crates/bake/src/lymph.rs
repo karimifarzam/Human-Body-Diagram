@@ -12,6 +12,7 @@ use crate::{
     fascia::{Sheet, fold},
     flow::{Pt, smooth_path, thin},
     geom,
+    woman::{HERS, HIS, Woman},
 };
 use glam::{Quat, Vec3, Vec3A};
 use rayon::prelude::*;
@@ -139,6 +140,91 @@ fn beads(parts: &[Part]) -> Vec<Bead> {
         }
     }
     out.sort_by(|a, b| b.c.y.total_cmp(&a.c.y));
+    out
+}
+
+/// Closed shapes, to tell what lies in them
+pub struct Solid {
+    pub bvh: Bvh,
+    tri: Vec<[Vec3; 3]>,
+}
+
+impl Solid {
+    pub fn new(tri: Vec<[Vec3; 3]>) -> Solid {
+        Solid { bvh: Bvh::new(tri.iter().map(|t| t.map(Vec3A::from)).collect()), tri }
+    }
+
+    /// How far outside a place is, below zero for one inside
+    pub fn out(&self, p: Vec3) -> f32 {
+        self.bvh.closest(p.into(), 0.02).map_or(0.02, |(d, at, k)| {
+            let [a, b, c] = self.tri[k as usize];
+            d * (p - Vec3::from(at)).dot((b - a).cross(c - a)).signum()
+        })
+    }
+}
+
+/// These take the lymph away from the nodes. Where one touches a node it does not run through it
+const AWAY: [&str; 5] = ["Thoracic duct", "Right lymphatic duct", "Cisterna chyli", "Lumbar lymphatic trunk", "Intestinal lymphatic trunk"];
+
+/// For every part made of nodes, the points of the centrelines that lie in them, counted through all lines: first
+/// those as they are stored, then those whose mirror image does
+pub fn passed(parts: &[Part], her: Option<&Woman>) -> HashMap<usize, [Vec<u32>; 2]> {
+    let mut out: HashMap<usize, [Vec<u32>; 2]> = HashMap::new();
+    for w in std::iter::once(None).chain(her.map(Some)) {
+        let here = |p: &Part| p.sys == sys("lymph") && p.sex != if w.is_some() { HIS } else { HERS };
+        let mut from = 0;
+        // Steps along the lines: the part, the number of the first point, and both ends
+        let mut steps: Vec<(usize, u32, Vec3, Vec3)> = vec![];
+        for (i, p) in parts.iter().enumerate() {
+            for l in &p.lines {
+                if here(p) && !AWAY.contains(&p.name.as_str()) {
+                    let at: Vec<Vec3> = l.iter().map(|q| w.map_or(q.p, |w| w.thread(p, q))).collect();
+                    steps.extend(at.windows(2).enumerate().map(|(k, v)| (i, (from + k) as u32, v[0], v[1])));
+                }
+                from += l.len();
+            }
+        }
+        let nodes: Vec<Bead> = beads(parts).into_iter().filter(|b| here(&parts[b.part])).collect();
+        let found: Vec<(usize, usize, u32)> = nodes
+            .par_iter()
+            .flat_map_iter(|b| {
+                let p = &parts[b.part];
+                let own: std::collections::HashSet<u32> = b.v.iter().copied().collect();
+                let tri: Vec<[Vec3; 3]> = p.tri.iter().filter(|t| own.contains(&t[0])).map(|t| t.map(|i| w.map_or(p.pos[i as usize], |w| w.place(p, i)))).collect();
+                let (lo, hi) = tri.iter().flatten().fold((Vec3::MAX, Vec3::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
+                let shell = Solid::new(tri);
+                let mut hit = vec![];
+                for (side, m) in [(0, Vec3::ONE), (1, Vec3::new(-1.0, 1.0, 1.0))] {
+                    // What both have is settled in him
+                    for &(_, k, x, y) in steps.iter().filter(|s| w.is_none() || p.sex == HERS || parts[s.0].sex == HERS) {
+                        let (x, y) = (x * m, y * m);
+                        if x.max(y).cmplt(lo - 0.0005).any() || x.min(y).cmpgt(hi + 0.0005).any() {
+                            continue;
+                        }
+                        let d: Vec<f32> = (0..=4).map(|j| shell.out(x.lerp(y, j as f32 / 4.0))).collect();
+                        if d.iter().any(|d| *d < 0.0004) {
+                            hit.push((b.part, side, k + (d[4] < d[0]) as u32));
+                        }
+                    }
+                }
+                hit
+            })
+            .collect();
+        for (part, side, k) in found {
+            out.entry(part).or_default()[side].push(k);
+        }
+    }
+    // Nodes that had to make room in her still belong to the vessel beside them
+    for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.sex == HERS && p.sys == sys("lymph")) {
+        let his = parts.iter().position(|q| q.sex == HIS && q.name == p.name && q.side == p.side && q.sys == p.sys);
+        if let Some(v) = his.and_then(|k| out.get(&k)).filter(|_| !out.contains_key(&i)).cloned() {
+            out.insert(i, v);
+        }
+    }
+    for v in out.values_mut().flatten() {
+        v.sort_unstable();
+        v.dedup();
+    }
     out
 }
 
@@ -1034,7 +1120,8 @@ fn surface(w: &World, skin: &Bvh) -> Vec<Set> {
         let has = |l: &[&str]| l.iter().any(|w| of.contains(w));
         let set = match basin(k) {
             2 => 1,
-            0 if s.pos[t.start].y < 0.90 && !has(&["Perineal"]) => 0,
+            // Some begin on the buttock and run over the loin
+            0 if t.p.iter().all(|p| p.y < 0.925) && !has(&["Perineal"]) => 0,
             0 => 2,
             b if b >= 5 => 5,
             _ if has(&["Brachial", "Antebrachial", "wrist", "hand", "henar", "Palmar", "Deltoid"]) => 4,
@@ -1324,10 +1411,11 @@ fn deep(w: &World) -> Vec<Set> {
     mid.push(w.through(&[w.of("Node of ligamentum arteriosum", "")[0], mm(22.0, 1396.0, 0.0), w.of("Paratracheal thoracic nodes", "l")[2]], 0.0005));
     mid.push(w.through(&[w.of("Node of arch of azygos vein", "")[0], lung_r[0]], 0.0005));
     add("Lymphatic vessels of mediastinum", deep, "", false, mid);
+    // Up beside the breastbone and on into the trunk that comes from the lung
     let breast = up(l("Parasternal nodes"));
     let below: Vec<Vec3> = [1.110, 1.140, 1.170, 1.200, 1.225].iter().map(|y| level(w.parts, "Superior epigastric artery", "l", *y).0 + mm(-1.8, 0.0, 0.6)).collect();
     let above: Vec<Vec3> = [1.380, 1.397].iter().map(|y| level(w.parts, "Internal thoracic artery", "l", *y).0 + mm(-1.8, 0.0, 0.6)).collect();
-    add("Parasternal lymphatic vessels", deep, "l", true, vec![w.through(&cat(&[&below, &breast, &above, &[mm(33.0, 1422.0, 13.0)]]), 0.0006)]);
+    add("Parasternal lymphatic vessels", deep, "l", true, vec![w.through(&cat(&[&below, &breast, &above, &[mm(23.0, 1415.0, 17.0), mm(27.0, 1429.0, 5.0)]]), 0.0006)]);
 
     // ---- Arm and armpit ----
     let lateral = l("Lateral axillary nodes");

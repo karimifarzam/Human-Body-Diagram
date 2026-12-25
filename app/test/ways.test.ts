@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Side } from '../src/body/atlas.ts'
+import { drained } from '../src/case/drain.ts'
 import type { Stop } from '../src/flow/ways.ts'
 import { about, atlas, her, herWays, man, ways } from './data.ts'
 
@@ -54,16 +55,48 @@ test('lymph from the right arm and the right of the head joins the blood on the 
 })
 
 test('what drains past a group of nodes is known', () => {
-  const past = (name: string, side: Side) => {
-    const out = ways.past(atlas.ids(atlas.named(name)!, side), [side])
-    return (vessel: string) => Math.max(0, ...atlas.ids(atlas.named(vessel)!, side).map((i) => out.get(i) ?? 0))
+  const under = 'Superficial lymphatic vessels of '
+  for (const [a, w] of [[atlas, ways], [her.atlas, herWays]] as const) for (const side of ['l', 'r'] as const) {
+    const past = (name: string) => {
+      const out = w.past(a.ids(a.named(name)!, side), [side])
+      return (vessel: string) => Math.max(0, ...a.ids(a.named(vessel)!, side).map((i) => out.get(i) ?? 0))
+    }
+    const armpit = past('Axillary nodes')
+    for (const n of ['upper limb', 'upper trunk']) assert.ok(armpit(under + n) > 0.95, `${n} ${side}: ${armpit(under + n)}`)
+    for (const n of ['lower limb', 'lower trunk', 'head and neck']) assert.equal(armpit(under + n), 0, n)
+    // From under the skin of the leg there is no way that leaves out the groin
+    for (const group of ['Superficial inguinal nodes', 'External iliac nodes']) {
+      const groin = past(group)
+      for (const n of ['lower limb', 'lower trunk']) assert.ok(groin(under + n) > 0.99, `${n} ${side} past ${group}: ${groin(under + n)}`)
+      for (const n of ['upper limb', 'upper trunk']) assert.equal(groin(under + n), 0, n)
+    }
+    assert.ok(past('Superficial popliteal nodes')('Posterior superficial lymphatic vessels of leg') > 0.99)
   }
-  const armpit = past('Axillary nodes', 'l')
-  for (const n of ['Superficial lymphatic vessels of upper limb', 'Superficial lymphatic vessels of upper trunk']) assert.ok(armpit(n) > 0.9, n)
-  for (const n of ['Superficial lymphatic vessels of lower limb', 'Superficial lymphatic vessels of head and neck']) assert.equal(armpit(n), 0, n)
-  const groin = past('Superficial inguinal nodes', 'r')
-  for (const n of ['Superficial lymphatic vessels of lower limb', 'Superficial lymphatic vessels of lower trunk']) assert.ok(groin(n) > 0.9, n)
-  assert.equal(groin('Superficial lymphatic vessels of upper limb'), 0)
+})
+
+test('nodes take in their own region and nothing from afar', () => {
+  const list: [nodes: string, from: RegExp][] = [
+    ...['II', 'III', 'IV', 'V'].map((k): [string, RegExp] => [`Neck level ${k} nodes`, /^(Scalp|Mouth)/]),
+    ['Mediastinal lymph nodes', /^(Lung|Heart)/],
+    ['Coeliac nodes', /^Stomach/],
+    ['Superior mesenteric nodes', /^Bowel/],
+    ['Inferior mesenteric nodes', /^Bowel/],
+    ['Pancreatic nodes', /^Stomach/],
+    ['Axillary nodes', /arm|chest|^Breast/],
+    ['Superficial popliteal nodes', /calf|leg/],
+    ['Prevertebral nodes', /chest|^Heart/],
+  ]
+  for (const [a, w] of [[atlas, ways], [her.atlas, herWays]] as const) for (const [nodes, from] of list) for (const side of ['l', 'r'] as const) {
+    for (const x of drained(a, w, a.ids(a.named(nodes)!, side))?.areas ?? []) assert.match(x.name, from, nodes)
+  }
+})
+
+test('a way through lymph nodes names them', () => {
+  const foot = atlas.ids(atlas.named('Superficial lymphatic vessels of lower limb')!, 'r')[0]
+  const nodes = ways.to(foot).flatMap((s) => s.nodes ?? []).map((i) => [atlas.raw(i).n, atlas.sideOf[i]] as const)
+  // Those beside the great vessels are stored for both sides at once
+  for (const n of [/superficial inguinal nodes$/, /external iliac nodes$/, /common iliac nodes$/, /caval nodes$/]) assert.ok(nodes.some(([name]) => n.test(name)), `${n}`)
+  assert.ok(nodes.every(([, side]) => side !== 1), 'none of the left leg')
 })
 
 test('every lymph vessel and every group of nodes is described', () => {
