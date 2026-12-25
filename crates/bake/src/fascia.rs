@@ -149,7 +149,7 @@ pub fn spread(adj: &geom::Adj, w: Vec<Vec<(usize, f32)>>, rate: &[f32], times: u
     w
 }
 
-const EAR: [&str; 16] = [
+pub const EAR: [&str; 16] = [
     "auricle", "Antihelix", "Antitragus", "Auricular tubercle", "antihelix", "Eminentia", "Fossa antihelica", "Helix", "Intertragic", "Scapha", "Tragus", "Triangular fossa", "conchae", "concha",
     "Lobule", "auricular groove",
 ];
@@ -402,7 +402,7 @@ fn pack(pos: &mut Vec<Vec3>, tri: &mut [[u32; 3]]) {
 }
 
 /// Minimum and maximum without a crease
-fn least(a: f32, b: f32, k: f32) -> f32 {
+pub fn least(a: f32, b: f32, k: f32) -> f32 {
     let h = (k - (a - b).abs()).max(0.0) / k;
     a.min(b) - h * h * k * 0.25
 }

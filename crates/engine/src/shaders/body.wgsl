@@ -152,10 +152,10 @@ fn pose(v: In) -> Posed {
   // Thin nerves and vessels must not break into dots, nor small nodes vanish, when seen from afar
   let px = F.opt.z * max(1.0, F.size.y * 0.001);
   var least = max(-d.x, 0.0) * px;
-  // Fat and what runs near its surface: moved toward the eye they keep their place on screen, and no
-  // gap opens where two faces meet at an edge
+  // Skin, fat and what runs near its surface: moved toward the eye they keep their place on screen, and
+  // no gap opens where two faces meet at an edge
   var lean = 0.0;
-  if ((code & (1u << 21u)) != 0u) { lean = least; least = 0.0; }
+  if ((code & (1u << 21u)) != 0u || part(id, 0u).w == 10.0) { lean = least; least = 0.0; }
   if ((code & (1u << 22u)) != 0u) { lean = 2.6 * px * smoothstep(0.5, 1.0, v.aux.z); }
   return Posed(p, n, rest, id, least, lean);
 }
@@ -296,7 +296,7 @@ fn tissue(v: Body, base: vec3f, mat: u32, n0: vec3f, act: f32) -> Surf {
       // Fat: lobules, each made of smaller ones, in thin bags of white fibre. Where it is only a film the
       // fibre shows and the fat lies in it in islands; in palm, sole and scalp the bags are tight and thick.
       let tight = v.aux.w; let cut = smoothstep(0.3, 0.9, mask);
-      let k = mix(20.0, 27.0, tight);
+      let k = 22.0;
       let at = v.rest + (cb.gba - 0.5) * 0.0030 + (ca.gba - 0.5) * 0.0060;
       let lobe = textureSampleGrad(cells, rep, at * k, rx * k, ry * k);
       let wall = smoothstep(mix(0.10, 0.26, tight) + 0.05 * (ca.r - 0.5), 0.0, lobe.r);

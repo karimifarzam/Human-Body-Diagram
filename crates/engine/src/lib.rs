@@ -64,8 +64,9 @@ fn slender(mat: u8) -> Option<f32> {
         11 => Some(-0.6),
         // The sheet rides just clear of the muscles, whose outline is coarser from afar
         20 => Some(-0.8),
-        // and the fat clear of the sheet
+        // the fat clear of the sheet, and the skin clear of the fat
         23 => Some(-1.6),
+        10 => Some(-2.6),
         _ => None,
     }
 }

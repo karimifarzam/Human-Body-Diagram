@@ -142,7 +142,8 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
         // Edges stay where they are
         let mut v = vec![0u8; n];
         cover.tri.iter().zip(&use_tri).for_each(|(t, &u)| t.iter().for_each(|&i| v[i as usize] |= if u { 1 } else { 2 }));
-        v.iter().map(|&x| x != 1).collect()
+        // and so does the fold at the armpit, which is smoothed as it is when open
+        v.iter().zip(&cover.far).map(|(&x, &far)| x != 1 || far < 0.03).collect()
     };
     let shell = Bvh::new(cover.tri.iter().map(|t| t.map(|i| cover.pos[i as usize].into())).collect());
     for _ in 0..10 {
@@ -172,9 +173,12 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
             *p = if cover.pos[i].x == 0.0 { Vec3::new(0.0, q.y, q.z) } else { q };
         }
     });
+    cover.ease(&mut top, &depth.iter().map(|d| (d * 0.6).clamp(0.0004, 0.0015)).collect::<Vec<_>>());
     let kept: Vec<[u32; 3]> = cover.tri.iter().zip(&use_tri).filter(|x| *x.1).map(|x| *x.0).collect();
     let nrm = {
         let mut m = geom::normals(&top, &kept);
+        // In the fold of the armpit the skin's hold for the open fold, which these would not
+        m.iter_mut().enumerate().for_each(|(v, n)| *n = n.lerp(cover.nrm[v], step(0.07, 0.035, cover.far[v])).normalize_or(*n));
         m.iter_mut().zip(&top).filter(|x| x.1.x == 0.0).for_each(|(n, _)| *n = Vec3::new(0.0, n.y, n.z).normalize_or(Vec3::Z));
         m
     };
@@ -216,8 +220,10 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
         let rim = rim(&tri);
         let down = |v: u32| {
             let (a, b) = (top[v as usize], foot[v as usize]);
-            // a little into the fascia, so that no light falls through under it
-            b + (b - a).normalize_or(-nrm[v as usize]) * 0.0003
+            // a little into the fascia, so that no light falls through under it, but not out on the other side
+            let long = (a.distance(b) + 0.0003).min(0.5 * cover.wide[v as usize]).min(0.0035 + 0.03 * step(0.05, 0.09, cover.far[v as usize]));
+            let way = (b - a).normalize_or(-nrm[v as usize]);
+            a + if way.dot(nrm[v as usize]) > -0.5 { -nrm[v as usize] } else { way } * long
         };
         let mut side: HashMap<u32, Vec3> = HashMap::new();
         for &(a, b) in &rim {
@@ -240,21 +246,73 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet) {
         made.push(p);
     }
     let all: usize = made.iter().map(|p| p.tri.len()).sum();
+    made.push(membrane(parts, cover, &use_tri, &top, &foot));
     println!("  fat: {} regions, {} triangles, {} of them walls", made.len(), all, all - kept.len());
 
     // ---- What runs in it lies near its surface, as the veins of the arm do ----
     let nodes = Bvh::new(parts.iter().filter(|p| p.sys == sys("lymph") && !p.tri.is_empty()).flat_map(|p| p.tri.iter().map(|t| t.map(|i| Vec3A::from(p.pos[i as usize])))).collect());
     let fat = Fat { skin: shell, tri: cover.tri.clone(), top: Bvh::new(kept.iter().map(|t| t.map(|i| top[i as usize].into())).collect()), high, nodes };
-    // The vessels and nerves that do not come up into the fat, as thin strips
-    let deep: Vec<[Vec3A; 3]> = parts
-        .iter()
-        .filter(|p| matches!(SYS[p.sys], "artery" | "vein" | "nerve") && !RUNS.iter().any(|r| p.name.starts_with(r.0)))
-        .flat_map(|p| p.lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0].p, w[1].p, w[1].p + Vec3::splat(1e-5)].map(Vec3A::from))))
-        .collect();
-    let deep = Bvh::new(deep);
-    let moved: Vec<(usize, usize, f32)> = parts.par_iter_mut().filter(|p| matches!(SYS[p.sys], "artery" | "vein" | "nerve" | "lymph") && !p.lines.is_empty()).map(|p| fat.thread(p, &deep, cover, sheet)).collect();
+    // The vessels and nerves that do not come up into the fat, as thin strips: each joins its own kind
+    let deep = ["artery", "vein", "nerve", "lymph"].map(|s| {
+        let own = parts.iter().filter(|p| SYS[p.sys] == s && !RUNS.iter().any(|r| p.name.starts_with(r.0)));
+        (sys(s), Bvh::new(own.flat_map(|p| p.lines.iter().flat_map(|l| l.windows(2).map(|w| [w[0].p, w[1].p, w[1].p + Vec3::splat(1e-5)].map(Vec3A::from)))).collect()))
+    });
+    let moved: Vec<(usize, usize, f32)> = parts.par_iter_mut().filter(|p| matches!(SYS[p.sys], "artery" | "vein" | "nerve" | "lymph") && !p.lines.is_empty()).map(|p| {
+        let ends = &deep.iter().find(|d| d.0 == p.sys).unwrap().1;
+        fat.thread(p, ends, cover, sheet)
+    }).collect();
     println!("  fat: {} points of vessels and nerves run in it, {} of them brought nearer to its surface by up to {:.1} mm", moved.iter().map(|m| m.0).sum::<usize>(), moved.iter().map(|m| m.1).sum::<usize>(), moved.iter().map(|m| m.2).fold(0.0, f32::max) * 1e3);
     parts.extend(made);
+}
+
+/// Below the navel a sheet of fibres runs through the fat of the belly. It ends on the fascia of the thigh.
+fn membrane(parts: &[Part], cover: &Cover, used: &[bool], top: &[Vec3], foot: &[Vec3]) -> Part {
+    const OVER: [&str; 5] = ["Umbilical region", "Umbilicus", "Hypogastric region", "Inguinal region", "Lateral region of abdomen"];
+    let of: Vec<bool> = cover.of.iter().map(|(i, _)| OVER.contains(&parts[*i].name.as_str())).collect();
+    let navel = {
+        let p = &parts.iter().find(|p| p.name == "Umbilicus").unwrap().pos;
+        p.iter().map(|p| p.y).sum::<f32>() / p.len() as f32
+    };
+    let low = |t: &[u32; 3]| t.iter().all(|&v| cover.pos[v as usize].y < navel + 0.012);
+    let tri: Vec<[u32; 3]> = (0..cover.tri.len()).filter(|&t| used[t] && of[cover.from[t] as usize] && low(&cover.tri[t])).map(|t| cover.tri[t]).collect();
+    let end: Vec<u32> = rim(&tri).into_iter().flat_map(|e| [e.0, e.1]).filter(|&v| cover.pos[v as usize].x > 0.001).collect();
+    let far = geom::dijkstra(&cover.pos, &cover.adj, &end);
+    let mut p = Part {
+        name: "Membranous layer of subcutaneous tissue of abdomen".into(),
+        side: "l".into(),
+        path: vec!["Subcutaneous tissue".into(), "Regions of human body".into()],
+        sys: sys("fat"),
+        mat: mat::FILM,
+        mirrored: true,
+        ..Default::default()
+    };
+    let mut to: HashMap<u32, u32> = HashMap::new();
+    for t in &tri {
+        let q = t.map(|v| {
+            *to.entry(v).or_insert_with(|| {
+                let v = v as usize;
+                let on = step(0.0, 0.035, far[v]);
+                let (a, b) = (foot[v], top[v]);
+                let mut q = a.lerp(b, (0.44 * on).max((0.00035 / a.distance(b).max(1e-5)).min(0.5)));
+                // Both halves meet over the groove in the middle
+                if b.x == 0.0 {
+                    q.x = 0.0;
+                }
+                p.pos.push(q);
+                // round the body, and down it
+                p.uv.push(Vec2::new(4.0 + q.x.atan2(q.z + 0.03) * 0.13 / 0.045, (navel + 0.02 - q.y) / 0.18));
+                p.dense.push(0.30 + 0.32 * on);
+                p.mask.push(0.0);
+                p.skin.push(cover.skin[v]);
+                p.pos.len() as u32 - 1
+            })
+        });
+        p.tri.push(q);
+    }
+    p.nrm = geom::normals(&p.pos, &p.tri);
+    p.nrm.iter_mut().zip(&p.pos).filter(|x| x.1.x == 0.0).for_each(|(n, _)| *n = Vec3::new(0.0, n.y, n.z).normalize_or(Vec3::Z));
+    p.flat = vec![false; p.pos.len()];
+    p
 }
 
 /// What runs in the fat, though the source has it dip under the fascia here and there: its name, or how that

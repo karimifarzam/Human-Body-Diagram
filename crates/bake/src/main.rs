@@ -10,6 +10,7 @@ mod fascia;
 mod fat;
 mod flow;
 mod lymph;
+mod pads;
 mod geom;
 mod rig;
 mod shape;
@@ -427,8 +428,10 @@ fn main() {
     }
     let mut cover = cover::Cover::new(&parts, sys("skin"));
     cover.settle(&mut parts, &rg);
+    cover.lend(&mut parts);
     lap("skin settled");
     fat::build(&mut parts, &cover, &sheet);
+    pads::build(&mut parts, &cover, &sheet, &rg);
     lap("fat");
     let her = woman::join(&mut parts, dir, &rg, &jb);
     lap("the woman's own parts");
