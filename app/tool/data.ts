@@ -1,5 +1,5 @@
 // The two bodies as the tool knows them: the names, texts and vessel lines that the app itself loads.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
@@ -12,7 +12,16 @@ import { Shape, type ShapeFile } from './shape.ts'
 
 type About = Record<string, { l?: string; t?: string; u?: string }>
 
-export interface Body { atlas: Atlas; names: Names; search: Search; about(e: Entity): { l?: string; t?: string } | undefined; ways(): Promise<Ways>; carry: Carry }
+export interface Body {
+  atlas: Atlas
+  names: Names
+  search: Search
+  about(e: Entity): { l?: string; t?: string } | undefined
+  ways(): Promise<Ways>
+  carry: Carry
+  /** vessels, nerves and organs up to a centimetre from a part that has a surface, each with its distance in millimetres */
+  near(part: number): [part: number, mm: number][]
+}
 export type Bodies = Record<Sex, Body>
 export const SEXES: Sex[] = ['female', 'male']
 export const otherOf = (s: Sex): Sex => (s === 'male' ? 'female' : 'male')
@@ -40,6 +49,8 @@ export function openBodies(dir: string): Bodies {
     })
     return out
   })
+  // Measured from surface to surface when the body is built: a list for him, and one for her
+  const near = once(() => (existsSync(join(dir, 'near.bin')) ? json<[number, number[]][][]>('near.bin') : [[], []]).map((l) => new Map(l)))
   // Places are stored as they are in the man
   const shape = once(() => new Shape(man.shape as ShapeFile, unpack(man.shape.file)))
   const carry: Record<Sex, Carry> = {
@@ -54,7 +65,10 @@ export function openBodies(dir: string): Bodies {
     const atlas = new Atlas(man, content, sex, sex === 'female' ? carry.female : undefined), names = new Names(atlas), search = new Search(atlas, FAMOUS)
     names.latin((e) => about(e)?.l)
     search.latin((e) => about(e)?.l)
-    return { atlas, names, search, about, carry: carry[sex], ways: once(async () => new Ways(await lines(), atlas)) }
+    return { atlas, names, search, about, carry: carry[sex], ways: once(async () => new Ways(await lines(), atlas)), near: (part) => {
+      const all = near()[sex === 'male' ? 0 : 1], own = all.get(part) ?? all.get(atlas.source[part]) ?? []
+      return own.flatMap((q, i) => (i % 2 ? [] : [[q, own[i + 1]] as [number, number]]))
+    } }
   })
   const male = make('male'), female = make('female')
   return { get male() { return male() }, get female() { return female() } }

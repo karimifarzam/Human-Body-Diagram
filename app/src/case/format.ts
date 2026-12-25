@@ -31,6 +31,15 @@ export interface Case {
 /** How long a text may be, and how much of anything a link may hold */
 export const LIMITS = { title: 120, note: 1200, itemNote: 400, name: 120, label: 48, items: 60, bytes: 200_000 }
 
+/** What stands above each list of them */
+export const FATES: Record<Fate, Record<Case['when'], string>> = {
+  removed: { planned: 'Will be removed', done: 'Was removed', now: 'Missing' },
+  repaired: { planned: 'Will be repaired or replaced', done: 'Was repaired or replaced', now: 'Repaired or replaced' },
+  affected: { planned: 'Affected', done: 'Affected', now: 'Affected' },
+  risk: { planned: 'Close by', done: 'Close by', now: 'Close by' },
+  landmark: { planned: 'Stays', done: 'Still there', now: 'For orientation' },
+}
+
 const WORDS: Record<Fate, RegExp> = {
   removed: /^(removed?|removal|resect\w*|excis\w*|cut out|taken( out)?|dissect\w*|amputat\w*|extract\w*|gone|absent|missing)$/,
   repaired: /^(repair\w*|replac\w*|reconstruct\w*|fus(ed|ion)|fixed|fixation|implant\w*|stent\w*|bypass\w*|graft\w*|transplant\w*|treated|anastomos\w*)$/,
@@ -62,6 +71,18 @@ export function sizeOf(x: unknown): number | undefined {
   return Math.min(30, Math.max(...all) * unit) || undefined
 }
 
+/** In whatever words the time is told */
+function whenOf(x: unknown): Case['when'] | undefined {
+  const w = text(x, 40).toLowerCase()
+  return /^(done|past|after|over|performed|completed|finished|last|yesterday|earlier|previous|already|had|was)|\bago\b/.test(w) ? 'done'
+    : /^(now|none|no\b|current|today|present)/.test(w) ? 'now'
+    : /^(plan|ahead|next|tomorrow|upcoming|soon|future|before|scheduled|will|pre|in )/.test(w) ? 'planned' : undefined
+}
+
+const TOP = /^(title|note|when|body|items)$/, FIELD = /^(part|name|structure|state|status|side|at|where|place|size|label|note|away)$/
+/** What is there under a name that means nothing here, so that it does not get lost unseen */
+const strange = (o: Record<string, unknown>, known: RegExp) => Object.keys(o).filter((k) => !known.test(k) && o[k] !== null && o[k] !== '').map((k) => `"${text(k, 40)}"`)
+
 /** Make a case of whatever was given. What cannot be used is left out and named in `problems`. */
 export function clean(x: unknown): { value: Case; problems: string[] } {
   const problems: string[] = []
@@ -78,23 +99,33 @@ export function clean(x: unknown): { value: Case; problems: string[] } {
     }
     const state = fateOf(q.state ?? q.status)
     if (!state) problems.push(q.state === undefined ? `"${part}" has no "state". Use one of: ${STATES.join(', ')}.` : `"${part}": the state "${text(q.state, 40)}" is not known. Use one of: ${STATES.join(', ')}.`)
+    const odd = strange(q, FIELD)
+    if (odd.length) problems.push(`"${part}": ${odd.join(' and ')} ${odd.length > 1 ? 'are' : 'is'} not known and would be lost. An item has: part, side, at, size, label, state, note.`)
     const side = sideOf(q.side)
     if (q.side !== undefined && q.side !== null && !side) problems.push(`"${part}": the side "${text(q.side, 20)}" is not known. Use left, right or both.`)
-    const read = q.size === undefined || q.size === null ? undefined : sizeOf(q.size), size = read && Number(read.toFixed(2))
-    if (q.size && !size) problems.push(`"${part}": the size "${text(q.size, 40)}" could not be read. Write it as "14 mm" or "2.3 cm".`)
-    const at = text(q.at ?? q.where, LIMITS.name), note = text(q.note, LIMITS.itemNote), label = text(q.label, LIMITS.label)
+    const sizes = Array.isArray(q.size) ? q.size : [q.size], read = sizes[0] === undefined || sizes[0] === null ? undefined : sizeOf(sizes[0]), size = read && Number(read.toFixed(2))
+    if (sizes.length > 1) problems.push(`"${part}" has more than one size: ${sizes.map((s) => `"${text(s, 40)}"`).join(' and ')}. Give the one of the finding, and the rest in the note.`)
+    if (q.away) problems.push(`"${part}": "${text(q.away, 60)}" is a distance and not a size. Put it in the note, and say where the finding is in words such as "upper outer".`)
+    if (sizes[0] && !size) problems.push(`"${part}": the size "${text(sizes[0], 40)}" could not be read. Write it as "14 mm" or "2.3 cm".`)
+    const at = text(q.at ?? q.place ?? q.where, LIMITS.name), note = text(q.note, LIMITS.itemNote), label = text(q.label, LIMITS.label)
     return [{ part, ...(side && { side }), ...(at && { at }), ...(size && { size }), ...(label && { label }), state: state ?? 'affected', ...(note && { note }) }]
   })
-  const when = text(o.when, 20).toLowerCase(), note = text(o.note, LIMITS.note), body = text(o.body, 20).toLowerCase()
+  const when = whenOf(o.when), note = text(o.note, LIMITS.note), body = text(o.body, 20).toLowerCase()
+  if (text(o.when, 40) && !when) problems.push(`"when" is "${text(o.when, 40)}". Use planned, done or now.`)
+  const odd = strange(o, TOP)
+  if (odd.length && !Array.isArray(x)) problems.push(`${odd.join(' and ')} ${odd.length > 1 ? 'are' : 'is'} not known and would be lost. A case has: title, note, when, body, items.`)
   const value: Case = {
     title: text(o.title, LIMITS.title) || 'What the report says',
     ...(note && { note }),
-    when: /^(done|past|after|over|performed|completed)/.test(when) ? 'done' : /^(now|none|current)/.test(when) || (!when && !items.some((q) => q.state === 'removed' || q.state === 'repaired')) ? 'now' : 'planned',
+    when: when ?? (items.some((q) => q.state === 'removed' || q.state === 'repaired') ? 'planned' : 'now'),
     ...(/^(f|female|woman)$/.test(body) ? { body: 'female' as const } : /^(m|male|man)$/.test(body) ? { body: 'male' as const } : {}),
     items,
   }
   return { value, problems }
 }
+
+/** `5 cm from the nipple`, or `5 cm FN`: how reports on the breast say how far out something is */
+export const NIPPLE = /(\d+(?:[.,]\d+)?)\s*(mm|cm)\s*(?:from\s+(?:the\s+)?nipple|fn\b)/i
 
 /** An item on one line: `Lump = left lobe of thyroid gland, 2.3 cm: seen in March`. What stands behind the
  *  commas is a side, a size or a place on the structure. */
@@ -102,13 +133,15 @@ export function quick(line: string): Record<string, unknown> {
   const [, label, body = '', note] = /^(?:([^=,:]*)=)?([^:]*)(?::([^]*))?$/.exec(line) ?? []
   const [part, ...more] = body.replace(/(\d),(\d)/g, '$1.$2').split(',').map((s) => s.trim()).filter(Boolean)
   const out: Record<string, unknown> = { part, ...(label?.trim() && { label }), ...(note?.trim() && { note }) }
-  const at: string[] = []
+  const at: string[] = [], sizes: string[] = [], away: string[] = []
   for (const m of more) {
     if (sideOf(m)) out.side = m
-    else if (/^\D{0,8}\d[\d.\s]*([x×]|by|mm|cm|inch)/i.test(m)) out.size = m
-    else at.push(m)
+    else if (!/^\D{0,8}\d[\d.\s]*([x×]|by|mm|cm|inch)/i.test(m) || NIPPLE.test(m)) at.push(m)
+    else (/\b(from|above|below|beyond|away|behind|under|beside|past|to|off|into)\b/i.test(m) ? away : sizes).push(m)
   }
   if (at.length) out.at = at.join(' ')
+  if (sizes.length) out.size = sizes.length > 1 ? sizes : sizes[0]
+  if (away.length) out.away = away.join(', ')
   return out
 }
 

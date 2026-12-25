@@ -7,7 +7,7 @@ use crate::{
     rig::Rig,
     woman::{Key, key},
 };
-use glam::{Quat, Vec2, Vec3};
+use glam::{DVec3, Quat, Vec2, Vec3};
 use rayon::prelude::*;
 use std::collections::HashMap;
 
@@ -99,6 +99,7 @@ impl Cover {
         let w = fascia::spread(&self.adj, w, &far.iter().zip(&still).map(|(d, s)| if *s { 0.0 } else { 0.8 * fascia::step(0.085, 0.045, *d) }).collect::<Vec<_>>(), 160);
         // The arm raised to the side
         self.unfold(parts, &w, rg, "humerus.l", 2..=8, Quat::from_rotation_z(1.4), &["Anterior region of arm", "Posterior region of arm", "Medial bicipital groove"], &["Lateral region of thorax"], (0.013, 0.040));
+        self.mend(Vec3::new(0.122, 0.958, 0.069), 0.024);
         self.width();
         self.skin = w.into_iter().map(|w| few(w, rg)).collect();
         for (i, own) in &self.of {
@@ -158,6 +159,48 @@ impl Cover {
             self.nrm[i] = self.nrm[i].lerp(by[i].inverse() * nrm[i], much[i].sqrt()).normalize_or(self.nrm[i]);
         }
         println!("  fold at {joint}: {} corners along it, {} smoothed by up to {:.1} mm", seam.len(), at.len(), most * 1e3);
+    }
+
+    /// The source has a small dent over the point of the hip bone, shaped like a V. The skin within `reach` of it is
+    /// made anew, as the surface that bends least from its surroundings on one side to those on the other.
+    fn mend(&mut self, at: Vec3, reach: f32) {
+        let n = self.pos.len();
+        let free: Vec<usize> = (0..n).filter(|&i| self.pos[i].distance(at) < reach).collect();
+        assert!(!free.is_empty(), "no skin at {at}");
+        let mut rows: Vec<usize> = free.iter().flat_map(|&i| self.adj.of(i).iter().map(|&j| j as usize).chain([i])).collect();
+        rows.sort_unstable();
+        rows.dedup();
+        // How far each corner is from the middle of its neighbours, and what that pulls at
+        let bend = |x: &[DVec3], y: &mut [DVec3]| rows.iter().for_each(|&i| y[i] = self.adj.of(i).iter().map(|&j| x[j as usize]).sum::<DVec3>() / self.adj.of(i).len() as f64 - x[i]);
+        let pull = |y: &[DVec3]| free.iter().map(|&i| self.adj.of(i).iter().map(|&j| y[j as usize] / self.adj.of(j as usize).len() as f64).sum::<DVec3>() - y[i]).collect::<Vec<_>>();
+        let dot = |a: &[DVec3], b: &[DVec3]| a.iter().zip(b).map(|(a, b)| a.dot(*b)).sum::<f64>();
+        // Conjugate gradients
+        let mut x: Vec<DVec3> = self.pos.iter().map(|p| p.as_dvec3()).collect();
+        let (mut y, mut step) = (vec![DVec3::ZERO; n], vec![DVec3::ZERO; n]);
+        bend(&x, &mut y);
+        let mut left: Vec<DVec3> = pull(&y).into_iter().map(|v| -v).collect();
+        let mut way = left.clone();
+        let first = dot(&left, &left);
+        let mut now = first;
+        for _ in 0..5000 {
+            if now < first * 1e-18 {
+                break;
+            }
+            free.iter().zip(&way).for_each(|(&i, d)| step[i] = *d);
+            bend(&step, &mut y);
+            let q = pull(&y);
+            let k = now / dot(&way, &q);
+            free.iter().zip(&way).for_each(|(&i, d)| x[i] += *d * k);
+            left.iter_mut().zip(&q).for_each(|(r, q)| *r -= *q * k);
+            let next = dot(&left, &left);
+            way.iter_mut().zip(&left).for_each(|(d, r)| *d = *r + *d * (next / now));
+            now = next;
+        }
+        let most = free.iter().map(|&i| x[i].as_vec3().distance(self.pos[i])).fold(0.0, f32::max);
+        free.iter().for_each(|&i| self.pos[i] = x[i].as_vec3());
+        let nrm = geom::normals(&self.pos, &self.tri);
+        rows.iter().for_each(|&i| self.nrm[i] = nrm[i]);
+        println!("  dent at the hip bone: {} corners moved by up to {:.1} mm", free.len(), most * 1e3);
     }
 
     /// How much room there is under the skin when that fold is open, where it is little: the fold behind the

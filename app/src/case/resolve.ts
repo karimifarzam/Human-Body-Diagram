@@ -1,7 +1,7 @@
 // Finds what a case speaks of in the atlas, and works out where on each structure it is.
 import type { Atlas, Entity, Side } from '../body/atlas.ts'
 import type { Case, CaseItem, Fate, Sided } from './format.ts'
-import { words, type Match, type Names, type Spot } from './names.ts'
+import { CLOCK, words, type Match, type Names, type Spot } from './names.ts'
 
 type Vec = [number, number, number]
 
@@ -71,12 +71,18 @@ export function resolve(c: Case, names: Names, atlas: Atlas): { items: Item[]; s
 /** The parts that are taken out whole */
 export const taken = (items: Item[]) => items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts)
 
-/** What is not there afterwards: all that is removed, and what lies within it, such as the lump in a thyroid lobe */
-export function leaving(items: Item[], atlas: Atlas): Set<Item> {
-  const out = new Set(taken(items)), cuts = items.filter((i) => i.state === 'removed')
+/** What is not there afterwards, and with which removed item each goes: all that is removed goes by itself, and what
+ *  lies within goes along, such as the lump in a thyroid lobe */
+export function leaving(items: Item[], atlas: Atlas): Map<Item, Item> {
+  const cuts = items.filter((i) => i.state === 'removed'), whole = cuts.filter((c) => !c.spot && !c.size), out = new Set(taken(items))
   const within = (i: Item, c: Item) => JSON.stringify(i.spot) === JSON.stringify(c.spot) && (i.size ?? Infinity) <= (c.size ?? Infinity) && i.parts.every((p) => c.parts.includes(p))
   const on = (i: Item) => (i.size ? seats(atlas, i).map((s) => s.part) : i.parts)
-  return new Set(items.filter((i) => i.state === 'removed' || (i.state !== 'repaired' && (on(i).every((p) => out.has(p)) || cuts.some((c) => within(i, c))))))
+  const all = new Map(cuts.map((c) => [c, c]))
+  for (const i of items) if (i.state !== 'removed' && i.state !== 'repaired') {
+    const own = on(i), c = own.every((p) => out.has(p)) ? whole.find((x) => x.parts.includes(own[0])) : cuts.find((x) => within(i, x))
+    if (c) all.set(i, c)
+  }
+  return all
 }
 
 /** How badly a body suits a report: by the names it does not have, then by those it only has for something else.
@@ -84,6 +90,9 @@ export function leaving(items: Item[], atlas: Atlas): Set<Item> {
 export const misfit = ({ items, snags }: { items: Item[]; snags: Snag[] }) => snags.filter((s) => s.kind === 'unknown').length * 100 + items.filter((i) => i.known).length
 
 function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], text: string) => void): (Match & { known?: string })[] {
+  // `Right breast at 10 o'clock`
+  const [, front, hour] = (!q.at && CLOCK.test(q.part) && /^(.*?)[\s,]*(?:\bat\s+)?(\d.*)$/.exec(q.part)) || []
+  if (front) q = { ...q, part: front, at: hour }
   let found = names.find(q.part)
   if (!found.length && (q.side === 'left' || q.side === 'right')) found = names.find(`${q.side} ${q.part}`)
   if (!found.length) {
@@ -107,8 +116,9 @@ function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], 
       if (own && own.entity !== m.entity) m = { ...own, side: undefined }
     }
     if (q.at) {
-      const at = names.on(m, q.at)
+      const at = names.on(m, q.at, m.side ?? q.side)
       if (at) m = at
+      else if (CLOCK.test(q.at)) snag('place', `"${q.at}" can be shown on a breast, once it is said which: "breast, left" or "breast, right". Elsewhere it belongs in the note.`)
       else snag('place', `"${q.at}" is not a place on "${m.title}". Use a named place such as "femoral neck", "origin" or "insertion" of a muscle, or directions: upper, lower, middle, front, back, inner, outer.`)
     }
     if (whole && m.entity === m0.entity) {
@@ -167,7 +177,8 @@ export function middle(atlas: Atlas, { parts: all, spot }: Pick<Item, 'parts' | 
   if (p?.r) return { part: p.part, at: flip(p.part, p.at) }
   if (p && spot && 'toward' in spot) {
     const { c, h } = atlas.raw(p.part), n = unit(facing(atlas, p.part, spot.toward))
-    return { part: p.part, at: flip(p.part, [0, 1, 2].map((i) => c[i] + h[i] * n[i] * 0.55) as Vec) }
+    const t = spot.far ? Math.min(0.85, spot.far / Math.hypot(...h.map((v, i) => v * n[i]))) : 0.55
+    return { part: p.part, at: flip(p.part, [0, 1, 2].map((i) => c[i] + h[i] * n[i] * t) as Vec) }
   }
   // Of a group, the member nearest to the middle of them all
   const each = parts.map((i) => ({ i, c: flip(i, atlas.raw(i).c as Vec) }))

@@ -73,12 +73,14 @@ def run():
     print("places near the skin of the legs", len(f))
     g = clear(g, f, 0.0016, PT, 4)
     g = flanks(g)
-    # Narrowed, the chest must leave as much room over muscles and fascia as it does in the man, up to those 1.6 mm
-    q, f = near(lambda p: p["s"] in ("muscle", "fascia", "bone"), 0.90, 1.16)
-    trunk = cKDTree(X[armN]).query(f)[0] > 0.028  # where the arm hangs beside it, there is no room to give
-    q, f = q[trunk], f[trunk]
-    print("and of the trunk", len(f))
-    g = clear(g, f, np.minimum(cKDTree(np.r_[V, V * mx]).query(q)[0], 0.0016), PT, 3, 0.014)
+    # Narrowed, the chest must leave as much room over muscles and fascia as it does in the man, up to those 1.6 mm.
+    # The points of the hip bones need it too, and there the skin rises softly.
+    for low, high, wide in ((0.90, 1.16, 0.014), (0.80, 0.90, 0.030)):
+        q, f = near(lambda p: p["s"] in ("muscle", "fascia", "bone"), low, high)
+        trunk = cKDTree(X[armN]).query(f)[0] > 0.028  # where the arm hangs beside it, there is no room to give
+        q, f = q[trunk], f[trunk]
+        print("and of the trunk", len(f))
+        g = clear(g, f, np.minimum(cKDTree(np.r_[V, V * mx]).query(q)[0], 0.0016), PT, 3, wide)
     field.save(g, f"{HIS}/OUT.npz")
     X = g(V)
     np.save(f"{HIS}/skin_f.npy", X)

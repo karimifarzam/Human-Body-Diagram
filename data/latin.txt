@@ -75,3 +75,5 @@ Left ovarian artery: Arteria ovarica sinistra
 Right ovarian artery: Arteria ovarica dextra
 External pudendal veins: Venae pudendales externae
 Subcutaneous tissue: Tela subcutanea
+Left posterior intercostal veins: Venae intercostales posteriores
+Right posterior intercostal veins: Venae intercostales posteriores

@@ -77,6 +77,7 @@ Coeliac trunk: A short, thick branch of the aorta that feeds the stomach, liver,
 Superior mesenteric artery: Feeds the small intestine and the first half of the large intestine.
 Superior vena cava: Returns blood from the head, arms and chest to the heart.
 Inferior vena cava (abdominal part); Inferior vena cava (thoracic part): The largest vein. It returns blood from the legs, pelvis and abdomen to the heart.
+Left posterior intercostal veins; Right posterior intercostal veins: They collect the blood from between the ribs, each in the groove along the lower edge of a rib, above its artery and nerve. Beside the spine they empty into the azygos vein and its neighbours on the left.
 Internal jugular vein: The main vein of the brain and face. It runs beside the carotid artery.
 External jugular vein: Lies just under the skin of the neck and can stand out when you strain.
 Great saphenous vein: The longest vein, from the inner ankle to the groin just under the skin. Surgeons often use it for bypass grafts.

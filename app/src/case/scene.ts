@@ -17,7 +17,7 @@ export interface Report {
   body: Sex
   items: Item[]
   /** those of them that are not there afterwards */
-  leaving: Set<Item>
+  leaving: Map<Item, Item>
   /** what it names and the body does not have */
   missing: string[]
   /** what runs through the nodes that are removed */

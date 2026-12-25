@@ -10,7 +10,7 @@ Tibia: shin bone; shinbone
 Fibula: calf bone
 Mandible: jawbone; lower jaw
 Maxilla: upper jaw
-Zygomatic bone: cheekbone
+Zygomatic bone: cheekbone; zygoma
 Hip bone: pelvis; pelvic bone; ilium; ischium; pubis
 Sacrum: tailbone base
 Coccyx: tailbone
@@ -152,6 +152,8 @@ Phrenic nerve: diaphragm nerve; breathing nerve
 Lateral femoral cutaneous nerve: meralgia paraesthetica; lateral cutaneous nerve of thigh
 Internal thoracic artery: internal mammary artery; LIMA; RIMA
 Internal thoracic veins: internal mammary vein
+Left posterior intercostal veins: left intercostal veins; left superior intercostal vein
+Right posterior intercostal veins: right intercostal veins; right superior intercostal vein
 Common fibular nerve: common peroneal nerve; foot drop; peroneal nerve
 Deep fibular nerve: deep peroneal nerve
 Superficial fibular nerve: superficial peroneal nerve

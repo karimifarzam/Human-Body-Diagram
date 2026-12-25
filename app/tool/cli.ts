@@ -40,7 +40,7 @@ Example
   human-body show --title "Left armpit" --removed "left axillary level I nodes" \\
     --removed "left axillary level II nodes" --risk "left long thoracic nerve" --open
 
-Nothing is sent anywhere. The link itself holds what you write, so leave out names and dates of birth.`
+This program sends nothing anywhere. The link itself holds what you write, so leave out names and dates of birth.`
 
 const read = (hash: string) => readHash(hash, async (b) => inflateRawSync(b, { maxOutputLength: LIMITS.bytes }).toString())
 
@@ -126,6 +126,7 @@ async function show(argv: string[]) {
     stop(`There is no link yet, because:\n${snags.map((s) => `- ${s}`).join('\n')}\n\nCorrect these, or add --anyway to leave out what is not known.`)
   }
   say(`${link}\n\n${sayCase(told)}`)
+  if (value.when === 'planned' && !v.when && !(given as { when?: unknown }).when) say('\nIt is told as an operation ahead, because nothing says when. If it is over, add --when done.')
   if (snags.length) say(`\nLeft out or unclear:\n${snags.map((s) => `- ${s}`).join('\n')}`)
   say('\nA typical body, not the person\'s own. The link holds everything above, and whoever has it can read it.')
   if (v.open) openLink(link)
@@ -142,7 +143,7 @@ function find(args: string[]) {
     for (const { sex, body: { atlas }, found } of all) for (const m of found) {
       const where = m.spot ? ` (a place on ${m.entity.title})` : m.title !== m.entity.title ? ` (part of ${m.entity.title})` : ''
       const which = !sex || only ? '' : all.length > 1 ? ` in the ${sex} body` : `, which only the ${sex} body has`
-      say(`"${t}": ${m.title}${where}${which}${m.side ? `, ${m.side}` : sided(m, atlas) ? '. There is one on each side: give "side".' : ''}`)
+      say(`"${t}": ${m.title}${where}${which}${m.side ? (/^(left|right) /i.test(m.title) ? '' : `, ${m.side}`) : sided(m, atlas) ? '. There is one on each side: give "side".' : ''}`)
     }
   }
   if (!some) process.exitCode = 1
@@ -172,7 +173,7 @@ async function readLink([link = '']: string[]) {
   say(JSON.stringify({ ...got.value, items: got.value.items.map((i) => ({ ...i, ...(i.size && { size: `${Number(i.size.toFixed(2))} cm` }) })) }, null, 2))
 }
 
-const guide = () => say(readFileSync([join(HERE, 'GUIDE.md'), join(HERE, 'guide.md')].find((f) => existsSync(f))!, 'utf8').trim())
+const guide = () => say(readFileSync([join(HERE, 'GUIDE.md'), join(HERE, 'guide.md')].find((f) => existsSync(f))!, 'utf8').trim().replace('{TOOL}', `node "${realpathSync(fileURLToPath(import.meta.url))}"`))
 
 const [command = 'help', ...rest] = process.argv.slice(2)
 const COMMANDS: Record<string, () => unknown> = {

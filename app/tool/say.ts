@@ -1,26 +1,19 @@
 // What the tool says, in words that a person or an assistant can pass on.
 import { wordFor, type Atlas, type Entity, type Kind, type Sex } from '../src/body/atlas.ts'
 import { amount, drained, nodesIn, type Drained } from '../src/case/drain.ts'
-import { STATES, type Case, type Fate } from '../src/case/format.ts'
+import { FATES, STATES, type Case } from '../src/case/format.ts'
 import type { Match } from '../src/case/names.ts'
 import { leaving, misfit, resolve, taken, type Item, type Snag } from '../src/case/resolve.ts'
 import { otherOf, SEXES, type Bodies, type Body } from './data.ts'
-import { hintFor } from './hints.ts'
+import { findingIn, hintFor } from './hints.ts'
 
-const FATES: Record<Fate, Record<Case['when'], string>> = {
-  removed: { planned: 'Will be removed', done: 'Was removed', now: 'Missing' },
-  repaired: { planned: 'Will be repaired', done: 'Was repaired', now: 'Repaired' },
-  affected: { planned: 'Affected', done: 'Affected', now: 'Affected' },
-  risk: { planned: 'Close by', done: 'Close by', now: 'Close by' },
-  landmark: { planned: 'For orientation', done: 'For orientation', now: 'For orientation' },
-}
 const SIDES = { l: 'left', r: 'right', both: 'both sides' }
 
 const cm = (n: number) => (n < 1 ? `${Math.round(n * 10)} mm` : `${Math.round(n * 10) / 10} cm`)
 export const nameOf = (i: Item) => `${i.label ? `${i.label}: ` : ''}${i.title}${i.side && !/\b(left|right)\b/i.test(i.title) ? `, ${SIDES[i.side]}` : ''}${i.size ? `, ${cm(i.size)}` : ''}${i.known ? ` (${i.known})` : ''}`
 
 /** `body`: the one it is shown on; `sure` if the case or what it names leaves no choice */
-export interface Told { value: Case; body: Sex; sure: boolean; items: Item[]; leaving: Set<Item>; snags: Snag[]; drained: Drained | null }
+export interface Told { value: Case; body: Sex; sure: boolean; items: Item[]; leaving: Map<Item, Item>; snags: Snag[]; drained: Drained | null }
 
 /** The body that a case is about, or else the one that has more of what it names. Nothing if they are equal in that. */
 export function bodyFor(value: Case, bodies: Bodies): Sex | undefined {
@@ -55,8 +48,15 @@ export function closest(name: string, bodies: Bodies, only?: Sex, most = 6): str
   const near = (body: Body) => {
     const good = (q: string) => body.search.find(q, 12).flatMap((h) => (h.type === 'entity' && body.names.find(h.entity.title).length === 1 ? [h.entity.title] : []))
     const all = good(name)
-    // Nothing of that name: try it a word at a time, long words first
-    if (!all.length) for (const w of name.split(/[^\p{L}\d]+/u).filter((x) => x.length > 3 && !/^(left|right|lymph|node|nodes|nerve|artery|vein|bone|muscle|gland)$/i.test(x)).sort((a, b) => b.length - a.length)) all.push(...good(w))
+    // Nothing of that name: try it a word at a time, those that are a name by themselves first, then long ones
+    if (!all.length) {
+      const by = name.split(/[^\p{L}\d]+/u).filter((x) => x.length > 3 && !/^(left|right|lymph|node|nodes|nerve|artery|vein|bone|muscle|gland)$/i.test(x)).sort((a, b) => b.length - a.length)
+      const alone = by.flatMap((w) => {
+        const f = body.names.find(w)
+        return f.length === 1 ? [f[0].entity.title] : []
+      })
+      all.push(...alone, ...by.flatMap(good))
+    }
     return all
   }
   return [...new Set(only ? near(bodies[only]) : [...near(bodies.male), ...near(bodies.female)])].slice(0, most)
@@ -65,11 +65,21 @@ export function closest(name: string, bodies: Bodies, only?: Sex, most = 6): str
 /** `only`: the body that was looked at, if there is a choice */
 export function sayUnknown(name: string, bodies: Bodies, only?: Sex): string {
   if (only && bodies[otherOf(only)].names.find(name).length) return `"${name}": only the ${otherOf(only)} body has this name, and the body asked for is ${only}.`
-  const hint = hintFor(name), near = hint ? [] : closest(name, bodies, only)
-  return `"${name}": not a name in this body, or one that several structures share.${hint ? ` ${hint}` : near.length ? ` Do you mean ${near.map((n) => `"${n}"`).join(', ')}?` : ''}`
+  const hint = hintFor(name), found = findingIn(name), list = (all: string[]) => all.map((n) => `"${n}"`).join(', ')
+  if (hint) return `"${name}": not a name in this body. ${hint}`
+  if (found) {
+    // What else the words say, such as `meniscal` in `meniscal tear`
+    const near = closest(name.replace(new RegExp(found, 'i'), ' '), bodies, only, 4)
+    return `"${name}": a finding, and not a structure. Write it in front of the structure that it is in, such as "${found} = <structure>".${near.length ? ` That may be ${list(near)}.` : ''}`
+  }
+  const near = closest(name, bodies, only), mean = near.length ? ` Do you mean ${list(near)}?` : ''
+  return `"${name}": ${(only ? [only] : SEXES).some((s) => bodies[s].names.shared(name)) ? 'several structures go by this name.' : 'not a name in this body.'}${mean}`
 }
 
 export const saySnag = (s: Snag, bodies: Bodies, on: Sex) => (s.kind === 'unknown' ? sayUnknown(s.part, bodies, on) : s.text)
+
+/** The one side that all of it is on */
+const sideOf = (d: Drained) => (d.areas[0]?.side && d.areas.every((a) => a.side === d.areas[0].side) ? SIDES[d.areas[0].side] : null)
 
 export const sayAreas = (d: Drained) => d.areas.map((a) => {
   const twice = a.side && d.areas.some((b) => b.name === a.name && b.side !== a.side)
@@ -77,12 +87,13 @@ export const sayAreas = (d: Drained) => d.areas.map((a) => {
 })
 
 /** What the body leaves out once something is removed, and what is named twice */
-export function after({ items, leaving }: Told): { gone: string[]; twice: string[] } {
+export function after({ items, leaving }: Pick<Told, 'items' | 'leaving'>): { gone: string[]; twice: string[] } {
   const whole = (i: Item) => !i.spot && !i.size, bare = (i: Item) => nameOf({ ...i, label: undefined, size: undefined, known: undefined })
-  const gone = [...leaving].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state)).map((i) => (i.state !== 'removed' ? `${i.label ?? bare(i)}, along with it` : i.size ? `${i.label ?? 'The finding'} of ${cm(i.size)}. ${bare(i)}: the rest of it stays` : i.spot ? `${bare(i)}, but not the rest of the ${lower(i.entity.title)}` : bare(i)))
+  const gone = [...leaving].sort(([a], [b]) => STATES.indexOf(a.state) - STATES.indexOf(b.state)).map(([i, c]) => (i !== c ? `${i.label ?? bare(i)}, along with ${c.size ? 'what is cut out there' : `the ${lower(bare({ ...c, side: undefined }))}`}` : i.size ? `${i.label ?? 'The finding'} of ${cm(i.size)}. ${bare(i)}: the rest of it stays` : i.spot ? `${bare(i)}, but not the rest of the ${lower(i.entity.title)}` : bare(i)))
   const twice = items.flatMap((i, k) => items.slice(k + 1).filter((j) => whole(i) && whole(j) && i.state !== j.state && i.parts.some((p) => j.parts.includes(p))).map((j) => {
     const [first, last] = STATES.indexOf(i.state) < STATES.indexOf(j.state) ? [i, j] : [j, i]
-    return `${bare(first)} is there as "${first.state}" and as "${last.state}". The body draws it as "${first.state}".`
+    return bare(first) === bare(last) ? `${bare(first)} is there as "${first.state}" and as "${last.state}". The body draws it as "${first.state}".`
+      : `${bare(last)} ("${last.state}") is part of ${bare(first)} ("${first.state}"), and only the latter shows. If the whole of it is diseased, say that in the note of ${bare(first)} and leave the other out.`
   }))
   return { gone, twice }
 }
@@ -90,14 +101,15 @@ export function after({ items, leaving }: Told): { gone: string[]; twice: string
 /** Everything that the link shows, as a list */
 export function sayCase(told: Told): string {
   const { value, items, drained: d } = told, lines = [value.title]
+  const wide = Math.max(...items.map((i) => FATES[i.state][value.when].length)) + 3
   for (const f of STATES) {
     const own = items.filter((i) => i.state === f)
-    own.forEach((i, k) => lines.push(`  ${(k ? '' : FATES[f][value.when]).padEnd(18)}${nameOf(i)}`))
+    own.forEach((i, k) => lines.push(`  ${(k ? '' : FATES[f][value.when]).padEnd(wide)}${nameOf(i)}`))
   }
   lines.push('', sayBody(told))
   const { gone, twice } = after(told)
   if (gone.length) lines.push('', `Gone in the view "${value.when === 'planned' ? 'Afterwards' : 'Now'}":`, ...gone.map((g) => `  ${g}`))
-  if (d) lines.push('', 'What drains through the nodes that are removed, on this body:', ...sayAreas(d).map((a) => `  ${a}`))
+  if (d) lines.push('', `What drains through the nodes that are removed, on this body${sideOf(d) ? `, all of it on the ${sideOf(d)}` : ''}:`, ...sayAreas(d).map((a) => `  ${a}`))
   if (twice.length) lines.push('', 'Named twice:', ...twice.map((t) => `  ${t}`))
   return lines.join('\n')
 }
@@ -136,33 +148,33 @@ export async function sayEntity(found: Match, body: Body, only?: Sex): Promise<s
   const parts = atlas.ids(e, side), nodes = e.kind === 'Lymph' ? nodesIn(atlas, parts) : []
   if (nodes.length) {
     const d = drained(atlas, await body.ways(), nodes)
-    if (d) lines.push(`What drains through ${nodes.length > 1 ? 'them' : 'it'}:`, ...sayAreas(d).map((a) => `  ${a}`))
+    if (d) lines.push(`What drains through ${nodes.length > 1 ? 'them' : 'it'}${sideOf(d) ? `, on the ${sideOf(d)}` : ''}:`, ...sayAreas(d).map((a) => `  ${a}`))
   }
   const place = spot && 'ball' in spot ? { at: [...body.carry(Float32Array.from([spot.ball[0] * (found.side === 'right' ? -1 : 1), spot.ball[1], spot.ball[2], 0]))], r: spot.r } : null
   const near = await nearby(parts, place, body), where = `close to ${place ? 'that place' : 'it'}${paired || (place && found.side) ? ` on the ${SIDES[side]}` : ''}, on the ${atlas.sex} body`
-  for (const [what, sort] of [['Nerves', ['nerve']], ['Vessels', ['artery', 'vein']]] as const) {
-    const own = near.filter((n) => (sort as readonly string[]).includes(n.sort)), most = 10
-    if (own.length) lines.push(`${what} ${where}: ${own.slice(0, most).map(({ name, mm }) => `${name} (${mm < 1.5 ? 'touches' : `${Math.round(mm)} mm`})`).join(', ')}${own.length > most ? ` and ${own.length - most} more` : ''}`)
+  for (const [what, sort] of [['Nerves', ['nerve']], ['Vessels', ['artery', 'vein']], ['Organs', ['organ', 'heart']]] as const) {
+    const own = near.filter((n) => (sort as readonly string[]).includes(n.sort)), most = 16
+    if (own.length) lines.push(`${what} ${where}: ${own.slice(0, most).map(({ name, mm }) => `${name} (${mm < 0.5 ? 'touches' : `${Math.max(1, Math.round(mm))} mm`})`).join(', ')}${own.length > most ? ` and ${own.length - most} more` : ''}`)
   }
   return lines.join('\n')
 }
 
-/** Vessels and nerves within a centimetre. Only for a place, or for what is small or thin enough for its box or its line to say where it is. */
+/** Vessels, nerves and organs within a centimetre: from the list for what has a surface, and else along the lines */
 async function nearby(parts: number[], place: { at: number[]; r: number } | null, body: Body): Promise<{ name: string; sort: string; mm: number }[]> {
-  const { atlas } = body, ways = await body.ways(), own = new Set(parts)
-  const lines = place ? [place] : parts.flatMap((i) => ways.course(i)), boxes = place ? [] : parts.filter((i) => !ways.course(i).length).map((i) => atlas.room(i))
-  if (boxes.some((b) => Math.hypot(b[3], b[4], b[5]) > 0.045)) return []
+  // Neither the other one of a pair nor another piece of the same organ
+  const { atlas } = body, ways = await body.ways(), own = new Set(parts.map((i) => atlas.raw(i).n))
   const out = new Map<string, { name: string; sort: string; mm: number }>()
-  atlas.system.forEach((s, i) => {
-    if (own.has(i) || !/^(artery|vein|nerve)$/.test(s) || atlas.raw(i).n === 'Motor branch') return
+  const put = (i: number, mm: number) => {
     const e = atlas.of(i)
-    if (!e) return
+    if (e && !own.has(atlas.raw(i).n) && mm < (out.get(e.title)?.mm ?? 11)) out.set(e.title, { name: e.title, sort: atlas.system[i], mm })
+  }
+  if (!place) for (const i of parts) for (const [q, mm] of body.near(i)) put(q, mm)
+  const lines = place ? [place] : parts.flatMap((i) => ways.course(i))
+  if (lines.length) atlas.system.forEach((s, i) => {
+    if (!/^(artery|vein|nerve)$/.test(s) || atlas.raw(i).n === 'Motor branch') return
     let least = 1
-    for (const { at: [x, y, z], r } of ways.course(i)) {
-      for (const b of boxes) least = Math.min(least, Math.hypot(Math.max(0, Math.abs(x - b[0]) - b[3]), Math.max(0, Math.abs(y - b[1]) - b[4]), Math.max(0, Math.abs(z - b[2]) - b[5])) - r)
-      for (const l of lines) least = Math.min(least, Math.hypot(x - l.at[0], y - l.at[1], z - l.at[2]) - r - l.r)
-    }
-    if (least < 0.01) out.set(e.title, { name: e.title, sort: s, mm: Math.min(out.get(e.title)?.mm ?? 10, Math.max(0, least * 1000)) })
+    for (const { at: [x, y, z], r } of ways.course(i)) for (const l of lines) least = Math.min(least, Math.hypot(x - l.at[0], y - l.at[1], z - l.at[2]) - r - l.r)
+    if (least < 0.01) put(i, Math.max(0, least * 1000))
   })
   return [...out.values()].sort((a, b) => a.mm - b.mm)
 }

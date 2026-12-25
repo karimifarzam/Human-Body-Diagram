@@ -1,13 +1,13 @@
 // Finds the structure that a report means. Only names that are known count, in any of their usual forms: a
 // near miss is never taken for the thing itself, since that would show the wrong part of the body.
 import { readable, type Atlas, type Entity } from '../body/atlas.ts'
-import type { Sided } from './format.ts'
+import { NIPPLE, type Sided } from './format.ts'
 
 type Vec = [number, number, number]
 
 /** Where on a structure: a ball around a named place (or around two, one on each side), either end of a muscle, or towards some directions,
- *  from -1 to 1 along each axis of the box around it (left, up, front) */
-export type Spot = { ball: Vec; r: number; both?: boolean } | { end: 'origin' | 'insertion' } | { toward: Vec }
+ *  from -1 to 1 along each axis of the box around it (left, up, front), and perhaps so many metres that way */
+export type Spot = { ball: Vec; r: number; both?: boolean } | { end: 'origin' | 'insertion' } | { toward: Vec; far?: number }
 
 export interface Match {
   entity: Entity
@@ -80,6 +80,18 @@ export function directions(text: string, box?: number[]): Vec | null {
     } else if (!FILL.test(w)) return null
   }
   return some ? out : null
+}
+
+/** `10 o'clock`, as reports on the breast say it */
+export const CLOCK = /\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*o\s*['’]?\s*clock\b/i
+
+/** Where that is on a breast: the hours are those of a clock on the chest as seen from in front, so that 3 is outer on
+ *  the left and inner on the right. As stored, for the left side. */
+export function hour(at: string, side: Sided | undefined): Spot | null {
+  const c = CLOCK.exec(at), from = NIPPLE.exec(at)
+  if (!c || (side !== 'left' && side !== 'right')) return null
+  const turn = ((Number(c[1]) % 12) + Number(c[2] ?? 0) / 60) * (Math.PI / 6)
+  return { toward: [Math.sin(turn) * (side === 'left' ? 1 : -1), Math.cos(turn), 0], ...(from && { far: Number(from[1].replace(',', '.')) * (from[2].toLowerCase() === 'cm' ? 0.01 : 0.001) }) }
 }
 
 interface Entry { entity: Entity; title: string; spot?: Spot; only?: number[]; rank: number }
@@ -174,6 +186,12 @@ export class Names {
       })
       if (both.length === 2) return both
     }
+    // `Thoracodorsal bundle`, `uterine vessels`
+    const last = w[w.length - 1], base = w.filter((x) => x !== last && x !== 'neurovascular')
+    if (base.length && (last === 'bundle' || last === 'vessel')) {
+      const all = [...(last === 'bundle' ? ['nerve'] : []), 'artery', 'vein'].map((k) => this.find([...base, k].join(' '))).filter((f) => f.length === 1)
+      if (all.length > 1) return all.flat()
+    }
     // Level IIb is part of what the body knows as level II
     if (w.includes('level') && w.some((x) => /^\d[ab]$/.test(x))) return this.find(w.map((x) => x.replace(/^(\d)[ab]$/, '$1')).join(' '))
     return []
@@ -193,6 +211,12 @@ export class Names {
       : numbers
     const found = all.map((n) => this.find([...w.slice(0, at + 1), n, ...w.slice(end)].join(' ')))
     return found.every((f) => f.length === 1) ? found.flat() : null
+  }
+
+  /** Whether a name is known, but for more than one thing */
+  shared(name: string): boolean {
+    const w = words(name).filter((x) => x !== 'left' && x !== 'right' && x !== 'both')
+    return this.exact.get(keyOf(w)) === null || (!this.exact.has(keyOf(w)) && this.bags.get(bagOf(w)) === null)
   }
 
   private one(w: string[]): Match | null {
@@ -263,9 +287,13 @@ export class Names {
   }
 
   /** The place on a structure that `at` means: a piece of it, a named place, an end of a muscle, or a direction */
-  on(m: Match, at: string): Match | null {
+  on(m: Match, at: string, side?: Sided): Match | null {
     const w = words(at)
     if (!w.length) return m
+    if (CLOCK.test(at)) {
+      const spot = /breast|mammary/i.test(m.entity.title) ? hour(at, side) : null
+      return spot && { ...m, title: `${m.title}, ${at.toLowerCase()}`, spot }
+    }
     const here = new Set([...m.entity.left, ...m.entity.right])
     const inside = (x: Match) => x.entity === m.entity || [...x.entity.left, ...x.entity.right].every((i) => here.has(i))
     const name = words(m.entity.title)

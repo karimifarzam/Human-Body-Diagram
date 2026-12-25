@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { read } from '../src/case/format.ts'
 import { Names } from '../src/case/names.ts'
-import { resolve } from '../src/case/resolve.ts'
+import { resolve, seats } from '../src/case/resolve.ts'
 import { guide, names as listed, skill } from '../tool/guide.ts'
 import { hintFor } from '../tool/hints.ts'
 import { atlas, bodies, her } from './data.ts'
@@ -87,12 +87,66 @@ test('show tells what is gone afterwards, and what is named twice', () => {
   assert.match(out, /Gone in the view "Afterwards":\n  The finding of 1\.8 cm\. Breast, upper outer, left: the rest of it stays\n  Axillary level I nodes, left\n  Kidney, upper, right, but not the rest of the kidney\n/)
   // A lump goes with the organ that it lies in, even if the report only names the organ as a whole, and stays in one that stays
   const lump = (...rest: string[]) => run(['show', '--affected', 'Lump = left lobe of thyroid gland, 2.3 cm', ...rest]).out
-  assert.match(lump('--removed', 'left lobe of thyroid gland'), /Afterwards":\n  Left lobe of thyroid gland\n  Lump, along with it\n/)
-  assert.match(lump('--removed', 'thyroid gland'), /Lump, along with it\n/)
-  assert.doesNotMatch(lump('--removed', 'right lobe of thyroid gland'), /along with it/)
-  assert.match(run(['show', '--affected', 'Tumour = breast, left, upper outer, 12 mm', '--removed', 'breast, left, upper outer, 3 cm']).out, /Tumour, along with it/)
+  assert.match(lump('--removed', 'left lobe of thyroid gland'), /Afterwards":\n  Left lobe of thyroid gland\n  Lump, along with the left lobe of thyroid gland\n/)
+  assert.match(lump('--removed', 'thyroid gland'), /Lump, along with the thyroid gland\n/)
+  assert.doesNotMatch(lump('--removed', 'right lobe of thyroid gland'), /along with/)
+  assert.match(run(['show', '--affected', 'Tumour = breast, left, upper outer, 12 mm', '--removed', 'breast, left, upper outer, 3 cm']).out, /Tumour, along with what is cut out there/)
   assert.match(out, /Named twice:\n  Axillary level I nodes, left is there as "removed" and as "landmark"/)
   assert.match(out, /Skin of the chest and upper back: all of it\n  Breast: most of it/)
+})
+
+test('sizes, distances and places are told apart', () => {
+  const { status, out } = run(['show', '--affected', "Tumour = right breast, 10 o'clock 5 cm from the nipple, 2.4 cm", '--affected', "Cyst = left breast at 3 o'clock, 6 mm"])
+  assert.equal(status, 0)
+  assert.match(out, /Tumour: Breast, 10 o'clock 5 cm from the nipple, right, 2\.4 cm/)
+  assert.match(out, /Cyst: Breast, 3 o'clock, left, 6 mm/)
+  assert.match(run(['show', '--affected', 'left breast, upper outer, 2.4 cm, 4 cm from the skin edge']).err, /"4 cm from the skin edge" is a distance and not a size/)
+  assert.match(run(['show', '--affected', 'left breast, upper outer, 2.4 cm, 1.1 cm']).err, /more than one size: "2\.4 cm" and "1\.1 cm"/)
+  assert.match(run(['show', '--affected', "left kidney, 10 o'clock"]).err, /"10 o'clock" can be shown on a breast/)
+})
+
+test('the hours of a breast run as on a clock that is seen from in front', () => {
+  const at = (part: string) => {
+    const { items, snags } = resolve({ title: '', when: 'now', items: [{ part, size: 0.6, state: 'affected' }] }, her.names, her.atlas)
+    assert.deepEqual(snags, [], part)
+    return seats(her.atlas, items[0]).map((s) => s.at)[0]
+  }
+  const [left, right] = ['left', 'right'].map((s) => [12, 3, 6, 9].map((h) => at(`${s} breast, ${h} o'clock`)))
+  // 3 is on the left of the person: outer on the left breast, inner on the right one
+  assert.ok(left[1][0] > left[3][0] && left[3][0] > 0 && right[1][0] > right[3][0] && right[1][0] < 0)
+  assert.ok(left[0][1] > left[2][1] && right[0][1] > right[2][1])
+  const far = (cm: number) => at(`left breast, 3 o'clock ${cm} cm from the nipple`)[0]
+  assert.ok(Math.abs(far(4) - far(2) - 0.02) < 0.004, `${far(4)} ${far(2)}`)
+})
+
+test('the time is read in plain words, and nothing is lost unseen', async () => {
+  const when = async (w: string) => (await caseIn(run(['show', '--when', w, '--removed', 'gallbladder']).out)).value.when
+  assert.deepEqual([await when('last week'), await when('in two weeks'), await when('two years ago'), await when('currently')], ['done', 'planned', 'done', 'now'])
+  assert.match(run(['show', '--when', 'maybe', '--removed', 'gallbladder']).err, /"when" is "maybe"/)
+  assert.match(run(['show', '--removed', 'gallbladder']).out, /nothing says when. If it is over, add --when done/)
+  assert.doesNotMatch(run(['show', '--when', 'planned', '--removed', 'gallbladder']).out, /nothing says when/)
+  const { status, err } = run(['show'], JSON.stringify({ title: 'x', notes: 'a', items: [{ part: 'gallbladder', state: 'removed', comment: 'b' }] }))
+  assert.equal(status, 1)
+  assert.match(err, /"gallbladder": "comment" is not known and would be lost/)
+  assert.match(err, /"notes" is not known and would be lost/)
+})
+
+test('what lies close is measured, not guessed from boxes', () => {
+  const near = (name: string, body: string) => run(['info', name, '--body', body]).out
+  const uterus = near('uterus', 'female')
+  for (const n of ['Uterine artery', 'Uterine tube', 'Vagina', 'Urinary bladder']) assert.ok(uterus.includes(n), n)
+  assert.doesNotMatch(near('right axillary level I nodes', 'female'), /pulmonary|lobar/i)
+  assert.match(near('right axillary level I nodes', 'female'), /Nerves close to it on the right, on the female body:.*Long thoracic nerve/)
+  assert.match(near('prostate', 'male'), /Organs close to it, on the male body:.*Urinary bladder.*Rectum/)
+})
+
+test('a finding is not taken for a structure', () => {
+  const { err, out } = run(['find', 'meniscal tear', 'endometrioma of the left ovary', 'zygoma', 'uterine vessels'])
+  const all = err + out
+  assert.match(all, /"meniscal tear": a finding, and not a structure[^\n]*"Tear = <structure>"[^\n]*"Medial meniscus"/)
+  assert.match(all, /"Endometrioma = <structure>"\. That may be "Ovary"/)
+  assert.match(all, /"zygoma": Zygomatic bone/)
+  assert.match(all, /"uterine vessels": Uterine artery[^\n]*\n"uterine vessels": Uterine veins/)
 })
 
 test('there is no link for names that are not known, unless asked for', () => {

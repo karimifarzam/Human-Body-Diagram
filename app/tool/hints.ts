@@ -17,4 +17,10 @@ const HINTS: [RegExp, string][] = [
   [/(ectomy|otomy|ostomy|plasty|scopy|desis|rrhaphy)\b|\b(dissection|clearance|resection|excision|biopsy|replacement|fusion|reconstruction|bypass|repair)\b/i, 'That is an operation. Name the structures that it removes or repairs; "guide" has a table of common operations.'],
 ]
 
+/** The word for a finding in a name, if there is one, as a label */
+export function findingIn(name: string): string | undefined {
+  const w = /\b(?!zyg|str|st)[a-z]*(?:oma|omas|omata|itis|osis|oses|iasis|malacia|pathy)\b|\b(?:tumou?r|cancer|mass|lesion|nodule|lump|cyst|polyp|stone|calculus|calculi|abscess|aneurysm|fracture|tear|rupture|metasta\w+|infarct\w*|clot|embol\w+|bleed\w*|h(?:a)?emorrhage|prolapse|protrusion|bulge|extrusion|sequester|stenosis|spur|ulcer|fistula|(?:o)?edema|effusion|swelling)s?\b/i.exec(name)?.[0]
+  return w && w[0].toUpperCase() + w.slice(1).toLowerCase()
+}
+
 export const hintFor = (name: string) => HINTS.find(([re]) => re.test(name))?.[1]

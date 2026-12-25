@@ -35,7 +35,8 @@ export function names(bodies: Bodies): string {
 }
 
 /** `what`: the parts of the guide to keep. `tgz`: address of the packed tool. */
-export const guide = (what: 'tool' | 'link', bodies: Bodies, tgz = '') => text('guide.md')
+export const guide = (what: 'tool' | 'link', bodies: Bodies, tgz = '', printed = false) => text('guide.md')
+  .replace(/\{\{print\}\}\n([^]*?)\{\{\/print\}\}\n/, (_, inside: string) => (printed ? inside : ''))
   .replace(/\{\{(\w+)\}\}\n?([^]*?)\{\{\/\1\}\}\n?/g, (_, k: string, inside: string) => (k === what ? inside : ''))
   .replace('{NAMES}', names(bodies)).replace('{LISTS}', LISTS.map(([f, title]) => `[${title.toLowerCase()}](${SITE}names/${f}.txt)`).join(', '))
   .replaceAll('{SITE}', SITE).replaceAll('{TGZ}', tgz).replace(/\n{3,}/g, '\n\n').trim() + '\n'

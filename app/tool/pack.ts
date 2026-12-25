@@ -41,10 +41,10 @@ const { output: [chunk] } = (await build({
   configFile: false, logLevel: 'warn', publicDir: false, ssr: { noExternal: true },
   build: { ssr: join(import.meta.dirname, 'cli.ts'), target: 'node18', write: false, minify: false },
 })) as Rollup.RollupOutput
-const packs = ['atlas.bin', 'content.bin', 'about.bin', man.lines.file, man.shape.file].map((f): [string, Buffer] => [`data/${f}`, readFileSync(join(atlasDir, f))])
+const packs = ['atlas.bin', 'content.bin', 'about.bin', 'near.bin', man.lines.file, man.shape.file].map((f): [string, Buffer] => [`data/${f}`, readFileSync(join(atlasDir, f))])
 const files: [string, Buffer][] = [
   ['human-body.mjs', Buffer.from(chunk.code)],
-  ['GUIDE.md', Buffer.from(guide('tool', bodies))], ['SKILL.md', Buffer.from(skill(bodies))], ['NOTICE.txt', Buffer.from(text('notice.txt').replaceAll('{SITE}', SITE))], ...packs,
+  ['GUIDE.md', Buffer.from(guide('tool', bodies, '', true))], ['SKILL.md', Buffer.from(skill(bodies))], ['NOTICE.txt', Buffer.from(text('notice.txt').replaceAll('{SITE}', SITE))], ...packs,
 ]
 const mark = createHash('sha256').update(tar(files)).digest('hex').slice(0, 8)
 files.unshift(['package.json', Buffer.from(JSON.stringify({

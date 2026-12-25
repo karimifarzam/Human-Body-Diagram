@@ -12,6 +12,12 @@ Otherwise read on: the link is plain text that you can write by hand.
 {{tool}}
 # Show a medical report on a 3D body
 
+{{print}}
+In what follows, `human-body` stands for this command:
+
+    {TOOL}
+
+{{/print}}
 `human-body` turns a report, a diagnosis or a planned operation into a link. The link opens a 3D body in the browser with what matters in the report marked: what will be removed, what is affected, what lies close by. The person can turn the body, compare before and after, tap each finding for an explanation, and see which areas drain through lymph nodes that are taken out.
 {{/tool}}
 
@@ -20,28 +26,34 @@ Otherwise read on: the link is plain text that you can write by hand.
 1. Read the report. List the structures it speaks of, with their side. Note whether it is about a woman or a man: there is a body for each.
 2. Decide what becomes of each, in one of five states:
    - `removed`: the report says that it is, or will be, taken out.
-   - `repaired`: mended, replaced, fused, stented, bypassed, cut open to free something, or joined to something new.
+   - `repaired`: mended, replaced, fused, stented, bypassed, cut open to free what runs through it, or joined to something new.
    - `affected`: where the problem is, such as a tumour, fracture, tear, stone, clot, narrowing or infection. Also what was found by chance or is only being watched; say so in its note.
-   - `risk`: stays, but lies close to the operation or is threatened by the problem. The body calls this "Close by".
-   - `landmark`: only there to help find the way, or to show what stays.
+   - `risk`: stays, but lies close to the operation or is threatened by the problem, or was only freed or moved aside. The body calls this "Close by".
+   - `landmark`: stays, and answers what is left or helps to find the way. Its heading is "Stays" before an operation, "Still there" after it, and "For orientation" if there is none.
 {{tool}}
 3. Check every name that is not plain anatomy: `human-body find "level II axillary nodes" "gallbladder"`. To learn what runs close to a structure on this body: `human-body info "left axillary level II nodes"`, with `--body female` for a woman.
 4. Make the link with `human-body show`. If it says that a name is unknown or a side is missing, correct that. Do not guess. Its answer lists what the person will see: check that against the report, sides above all.
 5. Give the person the link, bare and on a line of its own, exactly as it came. If you work on their own computer, add `--open` and it opens in their browser as well.
-6. Say in a few sentences, in their language, what they will see. Then what you assumed and what you added, if anything.
+6. Say in a few sentences, in their language, what they will see (below). If the answer lists what drains through the nodes, say which part of the body that is, without saying how likely a swelling is. Then what you assumed and what you added, if anything.
 {{/tool}}
 {{link}}
 3. Write the link as described below.
 4. Give the person the link.
-5. Say in a few sentences, in their language, what they will see. Then what you assumed and what you added, if anything.
+5. Say in a few sentences, in their language, what they will see (below). Then what you assumed and what you added, if anything.
 {{/link}}
+
+## What they will see
+
+The page opens close to the findings, with the rest of the body as clear as glass and the list of findings beside it. What is removed is pink, what is repaired teal, what is affected orange, and what lies close by violet; what stays has its natural colour. If something is removed, there are two views to switch between. For an operation ahead they are called "Now", which comes first, and "Afterwards". For one that is over they are "Before", which comes first, and "Now". In the second view what was removed is only a faint trace, and what drained through removed lymph nodes turns orange.
 
 ## Lumps, and parts of an organ
 
 - A lump that is cut out while the organ stays: `removed` on the organ, with the `size` of the lump. Only the ball goes. If the report gives no size, name the place instead, such as `upper pole of kidney`.
 - A lump inside something that is taken out as a whole: `affected` with its size, and the organ, lobe or group of nodes as `removed`.
+- A disease that runs through an organ which is taken out, such as adenomyosis in a uterus: in the note of that organ, not as an item of its own.
 - `removed` with a `place` and no size takes out that part and leaves the rest.
 - With no place, a ball sits in the middle of the structure. Give the place if the report does. If not, tell the person that the exact spot is not known.
+- On a breast, clock positions work as reports write them, with the distance from the nipple if it is there: `breast, right, 10 o'clock 5 cm from the nipple, 2.4 cm`. Do not turn them into inner and outer yourself: they mean opposite sides on the left and on the right breast. Any other distance belongs in the note.
 - Name a whole structure in one state only. If it fits two, the first in the list above counts.
 
 ## Rules
@@ -52,7 +64,7 @@ Otherwise read on: the link is plain text that you can write by hand.
 - Set `body` to `female` or `male` if the report or the person tells which. Do not guess it from a name. Without it, the body follows from organs that only one of them has, and else the page shows the one that was used last.
 - What the report calls normal is not marked. If it matters to them, say so in the note on the whole.
 - Leave out names, all dates, record numbers, doctors and hospitals, and laboratory values that have no place on a body.
-- Nothing is sent anywhere, by you or by the page: what stands behind the `#` stays in the browser. But the link holds everything you write in it, and whoever has it can read that. Tell the person so. Do not shorten it with a link service.
+- The page sends nothing anywhere: what stands behind the `#` stays in the browser. But the link holds everything you write in it, and whoever has it can read that. Tell the person so. Do not shorten it with a link service.
 - Title, notes and labels in the person's language and in plain words. The structures themselves in English or Latin, so that the body knows them. The buttons of the page are in English.
 - Show what matters: seldom more than twelve items.
 - No outlook, no odds and no advice about treatment. This is a typical body, not a picture of theirs, and their doctor answers what applies to them: say that once. Signs that need help at once, which any leaflet on the condition names, may be mentioned as such.
@@ -101,7 +113,7 @@ Give the whole link in one piece, as a link that can be clicked. The part behind
 | Field | What it holds |
 | --- | --- |
 | `title` | What this is about, in a few words |
-| `when` | `planned` for an operation ahead, `done` for one that is over, `now` for none. If there are two, take the one that the person asks about and put the other in the note. |
+| `when` | `planned` for an operation ahead, `done` for one that is over, `now` for none. Without it, anything removed or repaired counts as planned. If there are two operations, take the one that the person asks about and put the other in the note. |
 | `body` | `female` or `male` |
 | `note` | One to three sentences on the whole, such as why the operation is planned |
 | `side` | `left`, `right` or `both`. It may also stand in front of the name: `left kidney`. |
@@ -129,7 +141,7 @@ The report decides. Use this only to translate the name of an operation into str
 
 | Operation | Removed or repaired | Often close by |
 | --- | --- | --- |
-| Lump taken out of a breast | removed: `breast` with the size and the place, such as `breast, left, upper outer, 18 mm` | |
+| Lump taken out of a breast | removed: `breast` with the size and the place, such as `breast, left, upper outer, 18 mm` or `breast, left, 2 o'clock, 18 mm` | |
 | Breast removal (mastectomy) | removed: `breast`; in a man, whose breast is only a region of the skin here, affected: `breast` | `pectoralis major` |
 | Axillary lymph node dissection | removed: `axillary level I nodes`, `axillary level II nodes`; `axillary level III nodes` only if the report says so | `long thoracic nerve`, `thoracodorsal nerve`, `intercostobrachial nerve`, `axillary vein` |
 | Neck dissection | removed: the levels named, such as `neck level II nodes`; central means `neck level VI nodes` | `accessory nerve`, `internal jugular vein`, `vagus nerve` |

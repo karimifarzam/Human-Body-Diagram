@@ -10,6 +10,7 @@ mod fascia;
 mod fat;
 mod flow;
 mod lymph;
+mod near;
 mod pads;
 mod geom;
 mod rig;
@@ -190,6 +191,10 @@ fn main() {
     for r in &mut raw.structures {
         if r.name.contains("part of trapezius muscle") {
             r.name = if r.name.contains("Ascending") { r.name.replace("Ascending", "Descending") } else { r.name.replace("Descending", "Ascending") };
+        }
+        // All the veins between the ribs of a side go by the name of the uppermost there
+        if r.name.ends_with("superior intercostal vein") {
+            r.name = r.name.replace("superior intercostal vein", "posterior intercostal veins");
         }
     }
 
@@ -544,6 +549,11 @@ fn main() {
     // ---- What lies on top of what, and the best angle to see it from ----
     layering(&mut parts, &ctx[&sys("bone")], round_hers.get(&sys("bone")), her.as_ref());
     lap("layering");
+    // Stable numbers: the left and the midline first, then the mirror images, which the app makes itself
+    let mut next = parts.len() as i32 - 1;
+    let mirror: Vec<i32> = parts.iter().map(|p| if p.mirrored { next += 1; next } else { -1 }).collect();
+    let near = near::list(&parts, &mirror, her.as_ref());
+    lap("what is near");
 
     flow::solve(&mut parts, None);
     if let Some(w) = &her {
@@ -556,7 +566,8 @@ fn main() {
         }
     }
 
-    write(out, &parts, &rg, her.as_ref());
+    write(out, &parts, &mirror, &rg, her.as_ref());
+    std::fs::write(format!("{out}/near.json"), near.to_string()).unwrap();
     lap("packed");
 }
 
@@ -1906,7 +1917,7 @@ fn stamped(name: &str, bytes: &[u8]) -> String {
     format!("{name}.{:08x}.bin", c.sum())
 }
 
-fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
+fn write(out: &str, parts: &[Part], mirror_id: &[i32], rg: &rig::Rig, her: Option<&woman::Woman>) {
     std::fs::create_dir_all(out).unwrap();
     for f in std::fs::read_dir(out).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().ends_with(".bin")) {
         std::fs::remove_file(f.path()).unwrap();
@@ -1925,16 +1936,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
     let ext = hi - lo;
     let qp = |v: Vec3| ((v - lo) / ext * 65535.0).round().clamp(Vec3::ZERO, Vec3::splat(65535.0)).to_array().map(|x| x as u16);
 
-    // Stable part ids: left/midline first, client-side mirrors appended.
     let nl = parts.len();
-    let mut mirror_id = vec![-1i32; nl];
-    let mut next = nl as i32;
-    for (i, p) in parts.iter().enumerate() {
-        if p.mirrored {
-            mirror_id[i] = next;
-            next += 1;
-        }
-    }
     let gz = |b: &[u8]| {
         use std::io::Write;
         let mut e = flate2::write::GzEncoder::new(vec![], flate2::Compression::best());
@@ -2156,7 +2158,7 @@ fn write(out: &str, parts: &[Part], rg: &rig::Rig, her: Option<&woman::Woman>) {
         o
     });
     let m = json!({
-        "shape": shape, "glides": glides, "lo": lo.to_array(), "hi": hi.to_array(), "count": next, "systems": man_sys, "parts": ps, "groups": groups,
+        "shape": shape, "glides": glides, "lo": lo.to_array(), "hi": hi.to_array(), "count": nl + mirror_id.iter().filter(|x| **x >= 0).count(), "systems": man_sys, "parts": ps, "groups": groups,
         "joints": rg.joints, "dofs": rg.dofs,
         "lines": {"file": lines_file, "points": a.len(), "sizes": enc.iter().map(|e| e.len()).collect::<Vec<_>>(), "list": lines, "tauMax": tmax, "rMax": rmax},
         "lodError": LOD_ERR,

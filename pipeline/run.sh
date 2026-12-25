@@ -30,7 +30,7 @@ fi
 ./target/release/bake "$work/raw" "$work/out" $fast
 $py -I pipeline/content.py . "$work/raw" "$work/out" "$work/TA2.csv" "$work/out"
 # Static hosts do not all compress JSON, so it ships compressed
-for f in atlas content about; do gzip -9 -n -c "$work/out/$f.json" > "$work/out/$f.bin"; done
+for f in atlas content about near; do gzip -9 -n -c "$work/out/$f.json" > "$work/out/$f.bin"; done
 if [ -z "$fast" ]; then
   rm -f app/public/atlas/*.bin
   cp "$work"/out/*.bin app/public/atlas/

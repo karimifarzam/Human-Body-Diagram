@@ -7,17 +7,10 @@ import { Areas } from '../ui/areas.tsx'
 import { Choice } from '../ui/bits.tsx'
 import { BackIcon, CloseIcon, NextIcon } from '../ui/icons.tsx'
 import { AROUND, TONE } from '../ui/inspector.tsx'
-import { STATES, type Case, type Fate } from './format.ts'
+import { FATES, STATES } from './format.ts'
 import { closeReport, point } from './open.ts'
 import type { Item } from './resolve.ts'
 
-const FATES: Record<Fate, Record<Case['when'], string>> = {
-  removed: { planned: 'Will be removed', done: 'Was removed', now: 'Missing' },
-  repaired: { planned: 'Will be repaired or replaced', done: 'Was repaired or replaced', now: 'Repaired or replaced' },
-  affected: { planned: 'Affected', done: 'Affected', now: 'Affected' },
-  risk: { planned: 'Close by', done: 'Close by', now: 'Close by' },
-  landmark: { planned: 'For orientation', done: 'For orientation', now: 'For orientation' },
-}
 const SIDE = { l: 'left', r: 'right', both: 'both sides' }
 
 const toneOf = (i: Item) => (i.state === 'landmark' ? TONE[i.entity.kind] : `var(--${i.state})`)
