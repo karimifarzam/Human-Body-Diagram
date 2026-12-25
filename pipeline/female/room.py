@@ -1,4 +1,4 @@
-# Step 8. The skin gives way where something inside would come through that does not in the man.
+# Step 7. The skin gives way where something inside would come through that does not in the man.
 from surface import *
 from within import Within
 from scipy.spatial import cKDTree

@@ -22,7 +22,7 @@ cargo build --release -p bake
 if [ ! -f "$work/raw/woman.json" ]; then
   mkdir -p "$work/male"
   ./target/release/bake "$work/raw" "$work/male" --shape
-  for step in match form pelvis bones muscles skin groin room groin parts export; do
+  for step in match form pelvis bones muscles skin room groin parts export; do
     echo "her body: $step"
     WORK="$work" $py "pipeline/female/$step.py"
   done

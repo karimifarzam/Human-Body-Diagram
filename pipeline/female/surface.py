@@ -44,7 +44,8 @@ def lines(v, t, arm, full):
 
 
 sm = sk.sm
-Vn = vnormals(V, T)
+# as the engine has them
+Vn = np.concatenate([sk.m.n(p) for p in sk.m.of("skin") if not any(k in p["n"] for k in NOT_SKIN)])
 
 
 # ------- one closed surface, both sides, for smoothing

@@ -124,11 +124,9 @@ if __name__ == "__main__":
     P = V
     idx = spread_idx = np.random.default_rng(0).permutation(len(V))[:70000]
     idx = np.unique(np.r_[idx, near[::2], np.where(region("Umbilicus", "Gluteal fold", "Inframammary region"))[0]])
-    from groin import relaxed, border_ids
+    from groin import fitted, near_border
 
-    zone = (cKDTree(V[border_ids()]).query(V)[0] < 0.034) & ~GEN
-    idx = idx[~GEN[idx] & ~zone[idx]]
-    zi = np.where(zone)[0]
+    idx = np.setdiff1d(idx[~GEN[idx]], near_border())
     tgt = own.copy()
     ch = (sm(chest, 0.04, 0.6) * w)[near][:, None]
     tgt[near] = tgt[near] * (1 - ch) + start * ch
@@ -155,10 +153,8 @@ if __name__ == "__main__":
             round(time.time() - t0, 1),
             flush=True,
         )
-    R_, _, _ = relaxed(g(V))
-    g = field.solve(np.r_[P[idx], P[zi]], np.r_[t2, R_[zi]], np.r_[c, np.ones(len(zi))], lam=0.015, steps=(0.008,), start=g, verbose=False)
-    e = np.linalg.norm(g(P[zi]) - R_[zi], axis=1)
-    print("between the legs: off mm", round(np.median(e) * 1000, 2), round(np.quantile(e, 0.95) * 1000, 2))
+    g, p = fitted(g, P[idx], t2, c)
+    np.savez(f"{HIS}/patch.npz", **p)
     field.save(g, f"{HIS}/OUT0.npz")
     X = g(V)
     np.save(f"{HIS}/skin_f.npy", X)

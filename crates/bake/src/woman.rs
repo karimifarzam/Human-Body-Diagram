@@ -1,7 +1,7 @@
 //! The woman's body. What she shares with the man is carried from its place in him to its place in her by
 //! two smooth fields, one for all that lies inside and one for the skin. What only she has is stored as it
 //! lies in her. `pipeline/female` works out both.
-use crate::steady::HashSet;
+use crate::steady::{HashMap, HashSet};
 use crate::{Part, Skin, classify::{mat, sys}, even, fat::Fat, flow, rig::Rig, top4, weights};
 use crate::bvh::Bvh;
 use glam::{Vec2, Vec3};
@@ -93,9 +93,10 @@ impl Field {
     }
 
     /// Both fields as the app gets them: an even stretch along the axes, and what is left in whole steps, each
-    /// as the difference from what its neighbours lead to expect. Where nothing lies, that will do.
-    fn pack(&self, used: &[Vec<bool>; 2]) -> (Vec<u8>, Vec<[[f32; 2]; 3]>) {
-        const SLACK: i32 = 50;
+    /// as the difference from what its neighbours lead to expect. Where nothing lies, that will do; `used` says
+    /// how much a place counts: 0 nothing, 1 what lies there gets its light, 2 what lies there gets its place.
+    fn pack(&self, used: &[Vec<u8>; 2]) -> (Vec<u8>, Vec<[[f32; 2]; 3]>) {
+        const SLACK: [i32; 3] = [50, 2, 0];
         let [nx, ny, nz] = self.n;
         let cell = (self.hi - self.lo) / Vec3::new(nx as f32 - 1.0, ny as f32 - 1.0, nz as f32 - 1.0);
         let place = |i: usize| self.lo + cell * Vec3::new((i / (ny * nz)) as f32, (i / nz % ny) as f32, (i % nz) as f32);
@@ -103,7 +104,7 @@ impl Field {
         for f in 0..2 {
             // the even stretch that leaves least
             let mut sum = [[0f64; 5]; 3];
-            for i in (0..used[f].len()).filter(|&i| used[f][i]) {
+            for i in (0..used[f].len()).filter(|&i| used[f][i] > 1) {
                 for k in 0..3 {
                     let (c, d) = (place(i)[k] as f64, self.q[f][i][k] as f64 * self.step as f64);
                     for (s, v) in sum[k].iter_mut().zip([1.0, c, d, c * c, c * d]) {
@@ -120,7 +121,7 @@ impl Field {
             for k in 0..3 {
                 grid::walk(self.n, &mut vec![0; nx * ny * nz], |i, guess| {
                     let want = ((self.q[f][i][k] as f32 * self.step - line[k][0] * place(i)[k] - line[k][1]) / STEP).round() as i32;
-                    let d = if (want - guess).abs() <= if used[f][i] { 0 } else { SLACK } { 0 } else { want - guess };
+                    let d = if (want - guess).abs() <= SLACK[used[f][i] as usize] { 0 } else { want - guess };
                     let u = ((d << 1) ^ (d >> 31)) as u32;
                     assert!(u < 65536);
                     low.push(u as u8);
@@ -345,6 +346,79 @@ pub fn join(parts: &mut Vec<Part>, source: Source, fat: &Fat, rg: &Rig, jb: &[Bv
     Woman { field, edge }
 }
 
+/// How far around her own piece of skin the light evens out, in metres
+const CALM: [f32; 2] = [0.035, 0.055];
+
+/// The skin's normals as they are in her. The field turns them only as finely as its grid, which shows on skin, so
+/// each corner has its own. Around the piece that only she has the field leaves ripples too low to see but for
+/// their light, and there the normals are evened out.
+pub fn light(parts: &mut [Part], w: &Woman) {
+    let own = |p: &Part| p.mat == mat::SKIN && !p.tri.is_empty();
+    for p in parts.iter_mut().filter(|p| own(p) && p.sex == HIS) {
+        p.hers = p.nrm.clone();
+    }
+    // Corners that share a place count as one, unless a sharp fold runs through there
+    let mut ids: Vec<usize> = (0..parts.len()).filter(|&i| own(&parts[i]) && parts[i].sex != HIS).collect();
+    ids.sort_by_key(|&i| parts[i].sex);
+    let mut at: HashMap<Key, Vec<(usize, Vec3)>> = HashMap::default();
+    let (mut sum, mut place, mut calm): (Vec<Vec3>, Vec<Vec3>, Vec<bool>) = Default::default();
+    let one: Vec<Vec<usize>> = ids
+        .iter()
+        .map(|&i| {
+            let p = &parts[i];
+            let home = p.home.as_ref().map_or(&p.pos, |h| &h.0);
+            (0..p.pos.len())
+                .map(|k| {
+                    let here = at.entry(key(home[k])).or_default();
+                    if let Some(c) = here.iter().find(|c| p.sex == HERS || c.1.dot(p.nrm[k]) > 0.7) {
+                        return c.0;
+                    }
+                    here.push((sum.len(), p.nrm[k]));
+                    sum.push(Vec3::ZERO);
+                    place.push(w.place(p, k as u32));
+                    calm.push(p.sex == HERS);
+                    sum.len() - 1
+                })
+                .collect()
+        })
+        .collect();
+    let mut ways: Vec<Vec<usize>> = vec![vec![]; sum.len()];
+    for (&i, one) in ids.iter().zip(&one) {
+        for t in &parts[i].tri {
+            let c = t.map(|v| one[v as usize]);
+            let n = (place[c[1]] - place[c[0]]).cross(place[c[2]] - place[c[0]]);
+            for k in 0..3 {
+                sum[c[k]] += n;
+                ways[c[k]].extend([c[(k + 1) % 3], c[(k + 2) % 3]]);
+            }
+        }
+    }
+    let middle: Vec<bool> = place.iter().map(|p| p.x.abs() < 1e-6).collect();
+    let set = |n: Vec3, k: usize| if middle[k] { Vec3::new(0.0, n.y, n.z) } else { n }.normalize_or(Vec3::Z);
+    let mut n: Vec<Vec3> = sum.iter().enumerate().map(|(k, s)| set(*s, k)).collect();
+    let rim: Vec<Vec3> = (0..n.len()).filter(|&k| calm[k]).map(|k| place[k]).collect();
+    let much: Vec<f32> = place.par_iter().zip(&calm).map(|(p, own)| if *own { 1.0 } else { rim.iter().map(|q| q.distance(*p)).fold(9.0, f32::min) }).map(|d| if d == 1.0 { 1.0 } else { 1.0 - ((d - CALM[0]) / (CALM[1] - CALM[0])).clamp(0.0, 1.0) }).collect();
+    for _ in 0..6 {
+        n = (0..n.len())
+            .into_par_iter()
+            .map(|k| {
+                if much[k] == 0.0 || ways[k].is_empty() {
+                    return n[k];
+                }
+                let mean = ways[k].iter().map(|&j| if middle[k] { Vec3::new(0.0, n[j].y, n[j].z) } else { n[j] }).sum::<Vec3>().normalize_or(n[k]);
+                set(n[k].lerp(mean, 0.6 * much[k]), k)
+            })
+            .collect();
+    }
+    for (&i, one) in ids.iter().zip(&one) {
+        parts[i].hers = one.iter().map(|&k| n[k]).collect();
+        if parts[i].sex == HERS {
+            parts[i].nrm = parts[i].hers.clone();
+        }
+    }
+    println!("  light on her skin: {} corners, {} of them evened out", n.len(), much.iter().filter(|m| **m > 0.0).count());
+}
+
 /// The fat below her own skin between the legs, which goes on from the fat around it: that of the mound in front
 /// and of the folds on both sides
 fn mound(skin: &Part, nrm: &[Vec3], fat: &Fat, field: &Field) -> Part {
@@ -395,22 +469,26 @@ impl Woman {
     /// The fields as a file, with what is needed to read it
     pub fn pack(&self, parts: &[Part]) -> (Vec<u8>, Value) {
         let f = &self.field;
-        let mut used = [vec![false; f.q[0].len()], vec![false; f.q[1].len()]];
+        let mut used = [vec![0u8; f.q[0].len()], vec![0u8; f.q[1].len()]];
         for p in parts.iter().filter(|p| p.sex != HIS) {
             for (q, skin) in p.pos.iter().enumerate().map(|(i, q)| (q, by_skin(p, i))).chain(p.lines.iter().flatten().map(|q| (&q.p, q.cover))) {
-                // normals are carried along two short ways across the surface
+                // normals are carried along two short ways across the surface, as long as in `body.wgsl`
+                let way = 0.003 + 0.005 * skin;
                 for d in [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, -Vec3::X, -Vec3::Y, -Vec3::Z] {
-                    let (i, _) = f.cell(*q + d * 0.002);
-                    for k in 0..8usize {
-                        let at = f.at([i[0] + (k >> 2), i[1] + ((k >> 1) & 1), i[2] + (k & 1)]);
-                        used[0][at] |= skin < 1.0;
-                        used[1][at] |= skin > 0.0;
+                    for (reach, much) in [(0.002, 2), (way, 1)] {
+                        let (i, _) = f.cell(*q + d * reach);
+                        for k in 0..8usize {
+                            let at = f.at([i[0] + (k >> 2), i[1] + ((k >> 1) & 1), i[2] + (k & 1)]);
+                            for (used, on) in used.iter_mut().zip([skin < 1.0, skin > 0.0]) {
+                                used[at] = used[at].max(if on { much } else { 0 });
+                            }
+                        }
                     }
                 }
             }
         }
         let (bytes, even) = f.pack(&used);
-        println!("  fields: {:.0} % and {:.0} % of the grid in use", used[0].iter().filter(|x| **x).count() as f32 * 100.0 / used[0].len() as f32, used[1].iter().filter(|x| **x).count() as f32 * 100.0 / used[1].len() as f32);
+        println!("  fields: {:.0} % and {:.0} % of the grid in use", used[0].iter().filter(|x| **x > 0).count() as f32 * 100.0 / used[0].len() as f32, used[1].iter().filter(|x| **x > 0).count() as f32 * 100.0 / used[1].len() as f32);
         (bytes, json!({ "n": f.n, "lo": f.lo.to_array(), "hi": f.hi.to_array(), "step": STEP, "even": even }))
     }
 }

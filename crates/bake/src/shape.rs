@@ -7,12 +7,15 @@ use std::io::Write;
 pub fn dump(dir: &str, parts: &[Part], rg: &Rig) {
     std::fs::create_dir_all(dir).unwrap();
     let file = |n: &str| std::io::BufWriter::new(std::fs::File::create(format!("{dir}/{n}")).unwrap());
-    let (mut fp, mut ft, mut fl) = (file("shape_v.f32"), file("shape_t.u32"), file("shape_l.f32"));
+    let (mut fp, mut fn_, mut ft, mut fl) = (file("shape_v.f32"), file("shape_n.f32"), file("shape_t.u32"), file("shape_l.f32"));
     let (mut nv, mut nt, mut nl) = (0, 0, 0);
     let mut list = vec![];
     for p in parts {
         for v in &p.pos {
             v.to_array().iter().for_each(|x| fp.write_all(&x.to_le_bytes()).unwrap());
+        }
+        for k in 0..p.pos.len() {
+            p.nrm.get(k).copied().unwrap_or_default().to_array().iter().for_each(|x| fn_.write_all(&x.to_le_bytes()).unwrap());
         }
         p.tri.iter().flatten().for_each(|i| ft.write_all(&i.to_le_bytes()).unwrap());
         for q in p.lines.iter().flatten() {

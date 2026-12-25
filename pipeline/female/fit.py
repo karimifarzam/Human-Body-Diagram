@@ -115,6 +115,9 @@ def mirror_rot(R):
     return m @ R @ m
 
 
+NOT_SKIN = ("Hair", "Eyelash", "Nail", "Perionyx")
+
+
 def our_skin():
     m = Male()
     mx = np.array([-1, 1, 1.0])
@@ -123,7 +126,7 @@ def our_skin():
     N = []
     o = 0
     for p in m.of("skin"):
-        if any(k in p["n"] for k in ("Hair", "Eyelash", "Nail", "Perionyx")):
+        if any(k in p["n"] for k in NOT_SKIN):
             continue
         v, t = m.v(p), m.t(p)
         V.append(v)

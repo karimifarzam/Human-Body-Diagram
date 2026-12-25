@@ -252,8 +252,8 @@ export interface InitOutput {
     readonly body_wave: (a: number, b: number) => void;
     readonly body_weave: (a: number, b: number) => number;
     readonly body_zoom: (a: number, b: number, c: number, d: number) => void;
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___js_sys_41329bcc611c4412___Function_fn_wasm_bindgen_2c29b72922a10963___JsValue_____wasm_bindgen_2c29b72922a10963___sys__Undefined___js_sys_41329bcc611c4412___Function_fn_wasm_bindgen_2c29b72922a10963___JsValue_____wasm_bindgen_2c29b72922a10963___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

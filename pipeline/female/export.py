@@ -2,6 +2,8 @@
 # the parts only she has. Those are stored where the fields would have found them in the man's body.
 from paths import HIS, RAW
 from surface import *
+from groin import both, welded
+from scipy.spatial import cKDTree
 import field as F, pickle, json
 import os
 
@@ -9,6 +11,8 @@ OUT_ = f"{RAW}/"
 
 os.makedirs(OUT_, exist_ok=True)
 STEP = 1e-5
+# how far the engine goes across a surface to see how it turns
+REACH = 0.003
 
 
 def quantised(g):
@@ -36,25 +40,41 @@ def back(g, q, rounds=40):
         s = np.linalg.solve(J, (q - g(best))[..., None])[..., 0]
         l = np.linalg.norm(s, axis=1, keepdims=True)
         p = best + s * np.minimum(1, 0.012 / np.maximum(l, 1e-9)) * (1.0 if k < 20 else 0.6)
+    # Where the field folds, some places are met by none: these go along with those around them
+    lost = e0 > 2e-4
+    if lost.any() and not lost.all():
+        d, i = cKDTree(q[~lost]).query(q[lost], k=min(8, int((~lost).sum())))
+        d, i = d.reshape(len(d), -1), i.reshape(len(d), -1)
+        w = 1 / np.maximum(d, 1e-5) ** 2
+        best[lost] = q[lost] + ((best[~lost] - q[~lost])[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
     return best, e0
 
 
-def carried(g, p, n, h=0.004):
-    "a normal as the engine carries it: two short ways across the surface, moved, and their cross product"
+def carried(g, p, n, h):
+    "a normal as the engine carries it (`pose` in body.wgsl): two short ways across the surface, moved, and their cross product"
     a = np.where(np.abs(n[:, 1:2]) < 0.8, np.array([[0, 1.0, 0]]), np.array([[1.0, 0, 0]]))
     u = np.cross(a, n)
     u /= np.linalg.norm(u, axis=1, keepdims=True)
     w = np.cross(n, u)
     q = g(p)
     r = np.cross(g(p + h * u) - q, g(p + h * w) - q)
-    return r / np.linalg.norm(r, axis=1, keepdims=True)
+    return r / np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-12)
 
 
-def carried_back(g, p, n, h=0.004):
-    "normals that come out right when the engine carries them along two short ways across the surface"
-    J = g.jac(p, h / 2)
-    m = np.einsum("nji,nj->ni", J, n)
-    return m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-12)
+def carried_back(g, p, n, h, rounds=60):
+    "normals that come out right when the engine carries them"
+    unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)
+    n = np.where(np.linalg.norm(n, axis=1, keepdims=True) > 0.5, n, np.array([[0, 1.0, 0]]))
+    m = unit(np.einsum("nji,nj->ni", g.jac(p, h / 2), n))
+    best, least = m.copy(), np.full(len(p), 9.0)
+    for k in range(rounds):
+        c = carried(g, p, m, h)
+        e = np.linalg.norm(c - n, axis=1)
+        b = e < least
+        best[b], least[b] = m[b], e[b]
+        # turned back by as much as it comes out turned
+        m = unit(best + (n - carried(g, p, best, h)) * (0.8 if k % 3 else 0.35) + (0 if k < 40 else 0.02) * np.random.default_rng(k).normal(size=m.shape))
+    return best
 
 
 if __name__ == "__main__":
@@ -76,15 +96,6 @@ if __name__ == "__main__":
     [same.setdefault(INV[i], []).append(i) for i in np.where(~GEN)[0]]
     nm = np.stack([np.mean([Vn[j] for j in same.get(INV[i], [i])], 0) for i in PT["b"]])
     nm /= np.linalg.norm(nm, axis=1, keepdims=True)
-    nb = carried(OUT, edge, nm)
-    G = n.reshape(-1, b, 3)
-    r = np.linspace(0, 1, len(G))
-    k = np.exp(-((r / 0.18) ** 2))
-    G = G + (nb - G[0])[None] * k[:, None, None]
-    G[:, 0] = nb[0]
-    G[:, -1] = nb[-1]
-    n = G.reshape(-1, 3)
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
     parts.append(
         dict(
             n="Vulva",
@@ -111,22 +122,16 @@ if __name__ == "__main__":
         g = OUT if skin else IN_
         if len(p["v"]):
             q, e = back(g, p["v"])
-            m = carried_back(g, q, p["nrm"])
             if skin:
+                # The skin's normals are worked out in both bodies: here as it spans the gap in the man
                 q[:b] = edge
+                m = welded(*both(q, p["t"]))[: len(q)]
                 m[:b] = nm
                 e = np.linalg.norm(g(q) - p["v"], axis=1)
-                c = carried(g, q, m)
-                print(
-                    p["n"],
-                    "worst mm",
-                    round(e.max() * 1000, 3),
-                    "normals off by degrees",
-                    round(np.degrees(np.arccos(np.clip((c * p["nrm"]).sum(1), -1, 1))).max(), 2),
-                    "least volume share",
-                    round(np.linalg.det(g.jac(q, 0.002)).min(), 2),
-                )
-            elif (e > 2e-4).any():
+                print(p["n"], "off by mm: 95%", round(np.quantile(e, 0.95) * 1000, 3), "worst", round(e.max() * 1000, 2), "against the skin around in the man, degrees", np.degrees(np.arccos(np.clip((welded(*both(q, p["t"]))[:b] * nm).sum(1), -1, 1))).round()[::6].tolist())
+            else:
+                m = carried_back(g, q, p["nrm"], REACH)
+            if not skin and (e > 2e-4).any():
                 print("  ", p["n"], p["z"], "has no place in the man:", int((e > 2e-4).sum()), "corners, nearest within mm", round(e.max() * 1000, 1))
             vs.append(np.c_[q, p["v"], m, p["nrm"], p["mask"], p["uv"], p["seam"] * 1.0 + p["flat"] * 2.0])
             ts.append(p["t"])

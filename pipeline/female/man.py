@@ -11,6 +11,7 @@ class Male:
         s.parts = j["parts"]
         s.joints = {x["n"]: np.array(x["p"]) for x in j["joints"]}
         s.V = np.fromfile(d + "shape_v.f32", "<f4").reshape(-1, 3).astype(float)
+        s.normals = np.fromfile(d + "shape_n.f32", "<f4").reshape(-1, 3).astype(float)
         s.T = np.fromfile(d + "shape_t.u32", "<u4").reshape(-1, 3).astype(int)
         s.L = np.fromfile(d + "shape_l.f32", "<f4").reshape(-1, 4).astype(float)
         for i, p in enumerate(s.parts):
@@ -19,6 +20,10 @@ class Male:
     def v(s, p):
         a, n = p["v"]
         return s.V[a : a + n]
+
+    def n(s, p):
+        a, n = p["v"]
+        return s.normals[a : a + n]
 
     def t(s, p):
         a, n = p["t"]

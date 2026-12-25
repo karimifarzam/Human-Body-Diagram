@@ -260,6 +260,23 @@ for k in range(3):
 N[P[:, 0] == 0, 0] = 0
 N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
 
+# The outer genitals rest against the thighs in a sharp fold, where each side keeps its own normals. In the woman
+# another surface goes on from there, so that a mean of both would light the skin around it wrongly.
+folds = names.index('Urogenital region')
+sides = {}
+for own in (True, False):
+    n = np.zeros_like(P)
+    for k in range(3):
+        np.add.at(n, F[(K == folds) == own, k], c[(K == folds) == own])
+    n[P[:, 0] == 0, 0] = 0
+    sides[own] = n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+sharp = np.clip((np.degrees(np.arccos(np.clip((sides[True] * sides[False]).sum(1), -1, 1))) - 8) / 14, 0, 1)
+sharp *= (np.linalg.norm(sides[True], axis=1) > 0.5) & (np.linalg.norm(sides[False], axis=1) > 0.5)
+print(f'fold beside the outer genitals: {(sharp > 0.99).sum()} corners with two normals, {((sharp > 0) & (sharp < 0.99)).sum()} between')
+for own, n in sides.items():
+    n = N + (n - N) * sharp[:, None]
+    sides[own] = n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+
 # Eyebrows are painted where the source has its block of hair
 block = next(x for x in raw if x['name'] == 'Hairs of eyebrow' and x['side'] == 'l')
 block = V[block['v'][0]:sum(block['v'])]
@@ -291,7 +308,7 @@ for k, name in enumerate(names):
     ids, t = np.unique(t, return_inverse=True)
     t = t.reshape(-1, 3)
     meta.append({'name': name, 'v': [nv, len(ids)], 't': [nt, len(t)]})
-    vs.append(np.c_[P[ids], N[ids], brow[ids], lip[ids]].astype(np.float32))
+    vs.append(np.c_[P[ids], sides[k == folds][ids], brow[ids], lip[ids]].astype(np.float32))
     ts.append(t.astype(np.uint32))
     nv += len(ids)
     nt += len(t)

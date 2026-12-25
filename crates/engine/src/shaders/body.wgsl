@@ -111,15 +111,22 @@ fn pose(v: In) -> Posed {
   if (F.shape[0].w > 0.0) {
     let k = F.shape[0].w - f32((code >> 20u) & 1u);
     if (k != 0.0) {
-      // The surface turns as two short ways across it do. On the smooth skin these are as long as a cell
-      // of the grid, whose edges would show otherwise.
-      var skin = select(0.0, 1.0, u32(part(id, 0u).w + 0.5) == 10u);
+      let bare = u32(part(id, 0u).w + 0.5) == 10u;
+      var skin = select(0.0, 1.0, bare);
       if ((code & (1u << 21u)) != 0u) { skin = f32(v.uv.x) / 1024.0; }
       if ((code & (1u << 22u)) != 0u) { skin = v.aux.z; }
+      // The surface turns as two short ways across it do. Those near the skin are as long as a cell of the
+      // grid, whose edges would show otherwise. The skin itself knows how it lies in her.
       let u = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.8), n)) * mix(0.003, 0.008, skin);
       let w = cross(n, u);
       let here = shift(p, skin);
-      n = normalize(cross(u + k * (shift(p + u, skin) - here), w + k * (shift(p + w, skin) - here)));
+      if (bare) {
+        // stored as the way from the one in him, in steps of which 2048 lead around
+        let from_his = vec2i(v.uv >> vec2u(5u)) - 1024 + vec2i(floor((v.nrm + 1.0) * 1023.5 + 0.25));
+        n = normalize(mix(n, oct_decode(vec2f(from_his & vec2i(2047)) / 1023.0 - 1.0), clamp(k, 0.0, 1.0)));
+      } else {
+        n = normalize(cross(u + k * (shift(p + u, skin) - here), w + k * (shift(p + w, skin) - here)));
+      }
       p += k * here;
     }
   }
@@ -163,6 +170,12 @@ fn pose(v: In) -> Posed {
   return Posed(p, n, rest, id, least, lean);
 }
 
+// Where on the texture, or for skin how much of it is lip and nail
+fn texture_at(v: In, id: u32) -> vec2f {
+  if (part(id, 0u).w == 10.0) { return vec2f(v.uv & vec2u(31u)) / 31.0; }
+  return vec2f(v.uv) / 1024.0;
+}
+
 @vertex fn vs(v: In) -> Body {
   let s = pose(v);
   let p = s.p + s.n * s.least + normalize(F.eye.xyz - s.p) * s.lean;
@@ -171,7 +184,7 @@ fn pose(v: In) -> Posed {
   o.wpos = p;
   o.rest = s.rest;
   o.n = s.n;
-  o.uv = vec2f(v.uv) / 1024.0;
+  o.uv = texture_at(v, s.id);
   o.aux = v.aux;
   o.id = s.id;
   return o;
@@ -186,7 +199,7 @@ fn pose(v: In) -> Posed {
   o.wpos = s.p;
   o.rest = s.rest;
   o.n = s.n;
-  o.uv = vec2f(v.uv) / 1024.0;
+  o.uv = texture_at(v, s.id);
   o.aux = v.aux;
   o.id = s.id;
   return o;

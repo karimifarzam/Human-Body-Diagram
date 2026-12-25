@@ -80,6 +80,8 @@ pub struct Part {
     /// corners along a cut, which both sides keep, and those on the flat faces of it
     seam: Vec<bool>,
     flat: Vec<bool>,
+    /// skin: its normals in the woman
+    hers: Vec<Vec3>,
     /// fat: below each corner of its surface that may come to lie on a border, the corners of the wall there
     column: HashMap<u32, [u32; fat::ROWS]>,
     pos: Vec<Vec3>,
@@ -499,6 +501,9 @@ fn main() {
     pads::build(&mut parts, &cover, &sheet, &rg);
     lap("fat");
     let her = source.map(|s| woman::join(&mut parts, s, &layer, &rg, &jb));
+    if let Some(w) = &her {
+        woman::light(&mut parts, w);
+    }
     lap("the woman's own parts");
 
     // ---- Levels of detail as nested vertex subsets ----
@@ -2283,7 +2288,19 @@ fn write(out: &str, parts: &[Part], mirror_id: &[i32], rg: &rig::Rig, her: Optio
                     // An even number of steps, so that a normal along an axis stays there
                     let steps = if k == 0 { 1022.0 } else { 4094.0 };
                     let nn = oct(p.nrm[v]).map(|x| ((x + 1.0) * 0.5 * steps).round() as u16);
-                    let uv = if p.uv.is_empty() { [0; 2] } else { p.uv[v].to_array().map(|x| (x * 1024.0).round().clamp(0.0, 65535.0) as u16) };
+                    let uv = if p.uv.is_empty() { [0.0; 2] } else { p.uv[v].to_array() };
+                    let uv = if p.mat == mat::SKIN {
+                        // Skin has no texture: how much this is lip and nail, and above them how far the normal
+                        // in her is from this one, half way up its range where they are the same
+                        let hers = oct(p.hers.get(v).copied().unwrap_or(p.nrm[v]));
+                        [0, 1].map(|k| {
+                            let here = (nn[k] as f32 / steps * 2047.0 + 0.25).floor() as i32;
+                            let off = ((hers[k] + 1.0) * 1023.0).round() as i32 - here + 1024;
+                            (off & 2047) as u16 * 32 + (uv[k].clamp(0.0, 1.0) * 31.0).round() as u16
+                        })
+                    } else {
+                        uv.map(|x| (x * 1024.0).round().clamp(0.0, 65535.0) as u16)
+                    };
                     c.push([nn[0], nn[1], uv[0], uv[1]]);
                     let un = |x: f32| (x.clamp(0.0, 1.0) * 63.0).round() as u8;
                     d.push([un(p.ao[v][0]), un(p.ao[v][1]), un(p.mask[v]), un(p.thick[v] / 0.05)]);
