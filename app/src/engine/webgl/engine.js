@@ -27,6 +27,13 @@ export class Body {
         wasm.body_activate(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * See `Engine::ahead`
+     * @param {boolean} on
+     */
+    ahead(on) {
+        wasm.body_ahead(this.__wbg_ptr, on);
+    }
+    /**
      * Where a joint angle turns the body. Seven numbers per place: centre, axis, share of the angle
      * @param {number} angle
      * @returns {Float32Array}
@@ -38,7 +45,7 @@ export class Body {
         return v1;
     }
     /**
-     * Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+     * Balls for findings of a known size, eight numbers for each: middle where the atlas has it, radius, the
      * part it goes with, colour. Their parts are numbered on from the last of the atlas.
      * @param {Float32Array | number[]} v
      */
@@ -63,6 +70,21 @@ export class Body {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * See `Engine::carry`. Four numbers in for each place, three out
+     * @param {Float32Array | number[]} v
+     * @param {boolean} back
+     * @returns {Float32Array}
+     */
+    carry(v, back) {
+        const val2 = +back;
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.body_carry(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
     }
     /**
      * @param {number} part
@@ -329,7 +351,7 @@ export class Body {
         return v1;
     }
     /**
-     * Where a point of a part at rest is now
+     * Where a point that the atlas gives for a part is now
      * @param {number} part
      * @param {number} x
      * @param {number} y
@@ -429,6 +451,23 @@ export class Body {
         return v1;
     }
     /**
+     * The fields that turn the man's body into the woman's, as unpacked
+     * @param {Uint8Array | number[]} bytes
+     */
+    shape(bytes) {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.body_shape(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * How far the body has turned into the woman's, 0 to 1
+     * @returns {number}
+     */
+    share() {
+        const ret = wasm.body_share(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
      * @param {Uint32Array | number[]} nerves
      * @param {number} last
@@ -499,6 +538,14 @@ export class Body {
      */
     tint(part, rgb) {
         wasm.body_tint(this.__wbg_ptr, part, rgb);
+    }
+    /**
+     * Turn into the woman (1) or the man (0)
+     * @param {number} share
+     * @param {boolean} snap
+     */
+    turn_into(share, snap) {
+        wasm.body_turn_into(this.__wbg_ptr, share, snap);
     }
     /**
      * Its own colour again
@@ -1618,7 +1665,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1757, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1762, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_);
             return ret;
         },

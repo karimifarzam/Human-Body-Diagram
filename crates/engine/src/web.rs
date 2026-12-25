@@ -241,6 +241,15 @@ impl Body {
     pub fn share(&self) -> f32 {
         self.e.share()
     }
+    /// See `Engine::ahead`
+    pub fn ahead(&mut self, on: bool) {
+        self.e.ahead(on);
+    }
+    /// See `Engine::carry`. Four numbers in for each place, three out
+    pub fn carry(&self, v: &[f32], back: bool) -> Vec<f32> {
+        let v: Vec<Vec4> = v.chunks_exact(4).map(Vec4::from_slice).collect();
+        self.e.carry(&v, back).iter().flat_map(|p| p.to_array()).collect()
+    }
 
     pub fn theme(&mut self, light: bool) {
         self.e.set_theme(light);

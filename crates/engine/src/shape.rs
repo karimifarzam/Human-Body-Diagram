@@ -2,7 +2,7 @@
 //! it is, one for all that lies inside and one for the skin. The atlas stores what both have as it is in him,
 //! and what only she has as it is in her. The vertex shader does the same sums.
 use crate::{Engine, atlas::{Atlas, ShapeDesc}, body::Vitals, grid, rig::Rig};
-use glam::Vec3;
+use glam::{Vec3, Vec4};
 
 /// Seconds in which one body turns into the other
 const TURN: f32 = 1.3;
@@ -66,10 +66,14 @@ impl Shape {
     }
 
     /// What the shader needs besides, with how far the change has come
-    pub fn uniforms(&self, share: f32) -> [glam::Vec4; 6] {
+    pub fn uniforms(&self, share: f32) -> [Vec4; 6] {
         let ([a, b], [c, d]) = (self.even[0], self.even[1]);
         [self.lo.extend(share), self.per.extend(0.0), a.extend(0.0), b.extend(0.0), c.extend(0.0), d.extend(0.0)]
     }
+}
+
+fn eased(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
 }
 
 /// Sixteen bits are enough for a few centimetres
@@ -151,9 +155,31 @@ impl Engine {
         }
         let d = self.share_goal - self.turned;
         self.turned += d.clamp(-dt / TURN, dt / TURN);
-        self.share = self.turned * self.turned * (3.0 - 2.0 * self.turned);
+        self.share = eased(self.turned);
         self.reshape();
         true
+    }
+
+    /// Answer all questions for the body as it will be once it has turned, until this is called with `false`
+    pub fn ahead(&mut self, on: bool) {
+        let share = if on { self.share_goal } else { eased(self.turned) };
+        if self.share != share {
+            self.share = share;
+            self.reshape();
+        }
+    }
+
+    /// Where places of the man's body lie in the woman's, or the other way round. Each has a fourth number:
+    /// how much it goes with the skin rather than with what lies inside
+    pub fn carry(&self, v: &[Vec4], back: bool) -> Vec<Vec3> {
+        let Some(s) = &self.shape else { return v.iter().map(|q| q.truncate()).collect() };
+        let shift = |p: Vec3, skin: f32| if skin == 0.0 { s.shift(p, false) } else { s.shift(p, false).lerp(s.shift(p, true), skin) };
+        v.iter()
+            .map(|q| {
+                let p = q.truncate();
+                if back { (0..9).fold(p, |x, _| p - shift(x, q.w)) } else { p + shift(p, q.w) }
+            })
+            .collect()
     }
 
     /// How far the body has turned into the woman's

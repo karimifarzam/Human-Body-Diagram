@@ -10,11 +10,15 @@ export class Body {
      */
     activate(v: Float32Array | number[]): void;
     /**
+     * See `Engine::ahead`
+     */
+    ahead(on: boolean): void;
+    /**
      * Where a joint angle turns the body. Seven numbers per place: centre, axis, share of the angle
      */
     axes(angle: number): Float32Array;
     /**
-     * Balls for findings of a known size, eight numbers for each: middle with the body at rest, radius, the
+     * Balls for findings of a known size, eight numbers for each: middle where the atlas has it, radius, the
      * part it goes with, colour. Their parts are numbered on from the last of the atlas.
      */
     beads(v: Float32Array | number[]): void;
@@ -23,6 +27,10 @@ export class Body {
      */
     beat(share: number): void;
     bounds(solid: boolean): Float32Array;
+    /**
+     * See `Engine::carry`. Four numbers in for each place, three out
+     */
+    carry(v: Float32Array | number[], back: boolean): Float32Array;
     centre(part: number): Float32Array;
     /**
      * All of a pack has been handed over: draw with it
@@ -102,7 +110,7 @@ export class Body {
      */
     pick(x: number, y: number, tolerance: number): Float32Array;
     /**
-     * Where a point of a part at rest is now
+     * Where a point that the atlas gives for a part is now
      */
     place(part: number, x: number, y: number, z: number): Float32Array;
     /**
@@ -129,6 +137,14 @@ export class Body {
      */
     seat(part: number, x: number, y: number, z: number, r: number): Float32Array;
     /**
+     * The fields that turn the man's body into the woman's, as unpacked
+     */
+    shape(bytes: Uint8Array | number[]): void;
+    /**
+     * How far the body has turned into the woman's, 0 to 1
+     */
+    share(): number;
+    /**
      * See `Engine::signal`. Five numbers per point: x, y, z, distance, part
      */
     signal(nerves: Uint32Array | number[], last: number, segments: Uint32Array | number[], muscle: number, tract: number): Float32Array;
@@ -144,6 +160,10 @@ export class Body {
     stretch(): Float32Array;
     theme(light: boolean): void;
     tint(part: number, rgb: number): void;
+    /**
+     * Turn into the woman (1) or the man (0)
+     */
+    turn_into(share: number, snap: boolean): void;
     /**
      * Its own colour again
      */
@@ -170,10 +190,12 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_body_free: (a: number, b: number) => void;
     readonly body_activate: (a: number, b: number, c: number) => void;
+    readonly body_ahead: (a: number, b: number) => void;
     readonly body_axes: (a: number, b: number) => [number, number];
     readonly body_beads: (a: number, b: number, c: number) => void;
     readonly body_beat: (a: number, b: number) => void;
     readonly body_bounds: (a: number, b: number) => [number, number];
+    readonly body_carry: (a: number, b: number, c: number, d: number) => [number, number];
     readonly body_centre: (a: number, b: number) => [number, number];
     readonly body_complete: (a: number, b: number, c: number) => void;
     readonly body_create: (a: any, b: number, c: number, d: number, e: any) => any;
@@ -209,6 +231,8 @@ export interface InitOutput {
     readonly body_rest_length: (a: number, b: number) => number;
     readonly body_samples: (a: number) => number;
     readonly body_seat: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly body_shape: (a: number, b: number, c: number) => void;
+    readonly body_share: (a: number) => number;
     readonly body_signal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly body_signal_all: (a: number) => void;
     readonly body_speed: (a: number, b: number) => void;
@@ -216,6 +240,7 @@ export interface InitOutput {
     readonly body_stretch: (a: number) => [number, number];
     readonly body_theme: (a: number, b: number) => void;
     readonly body_tint: (a: number, b: number, c: number) => void;
+    readonly body_turn_into: (a: number, b: number, c: number) => void;
     readonly body_untint: (a: number, b: number) => void;
     readonly body_view: (a: number, b: number) => [number, number];
     readonly body_vitals: (a: number, b: number, c: number, d: number) => void;
@@ -225,10 +250,10 @@ export interface InitOutput {
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined___js_sys_7dee80134db4256c___Function_fn_wasm_bindgen_89155c2ecb7aef14___JsValue_____wasm_bindgen_89155c2ecb7aef14___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__58: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__59: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__63: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wasm_bindgen_89155c2ecb7aef14___sys__JsNullable_wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_89155c2ecb7aef14___JsError___true__64: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__57: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_89155c2ecb7aef14___convert__closures_____invoke___wgpu_86a7b134ad90d1a5___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__62: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
