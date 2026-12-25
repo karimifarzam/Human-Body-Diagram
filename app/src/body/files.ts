@@ -2,19 +2,25 @@
 // file types (`npm run build:text`). The rest of the app sees the same bytes either way.
 const TEXT = import.meta.env.MODE === 'text'
 
+/** Marks of the content of files whose names stay the same from version to version. Filled in by vite.config.ts. */
+declare const STAMPS: Record<string, string>
+
 /** Where the build keeps a file */
 export const address = (url: string) => (TEXT ? url.replace(/bin$/, 'json') : url)
+/** Address of a file of public/ whose name stays the same, and how to ask for it */
+export const fixed = (name: string): [url: string, how: RequestInit] =>
+  [`${import.meta.env.BASE_URL}${address(name)}${STAMPS[name] ?? ''}`, STAMPS[name] ? {} : { cache: 'no-cache' }]
 
 /** The bytes of a file. `got` is the answer when it was already asked for. */
-export async function read(url: string, got?: Response, init?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
-  const res = got ?? await fetch(address(url), init)
+export async function read(url: string, got?: Response, how?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
+  const res = got ?? await fetch(url, how)
   if (!res.ok || !res.body) throw new Error(`Could not load ${url} (${res.status})`)
   return new Uint8Array(await (TEXT ? res : new Response(res.body.pipeThrough(new DecompressionStream('gzip')))).arrayBuffer())
 }
 
 /** A pack of geometry */
 export async function readPack(url: string, got?: Response): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = await read(url, got)
+  const bytes = await read(address(url), got)
   return TEXT ? fromBase64((JSON.parse(new TextDecoder().decode(bytes)) as { data: string }).data) : bytes
 }
 

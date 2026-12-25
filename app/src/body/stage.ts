@@ -5,7 +5,7 @@ import type { Kind } from '../early.ts'
 import { LINES, Ways } from '../flow/ways.ts'
 import { early } from '../start.ts'
 import { Atlas, type Content, type Manifest } from './atlas.ts'
-import { address, read } from './files.ts'
+import { fixed, read } from './files.ts'
 import { Loader } from './loader.ts'
 
 export interface Insets { l: number; t: number; r: number; b: number }
@@ -49,9 +49,9 @@ const frame = () => new Promise<void>((r) => {
 /** Neither WebGPU nor WebGL 2 would start */
 export class NoGraphics extends Error {}
 
-// Packs carry a content hash in their names; these few files do not, so ask whether they changed
 async function readIndex<T>(name: string): Promise<[T, Uint8Array<ArrayBuffer>]> {
-  const bytes = await read(BASE + name, await early.take(address(BASE + name))?.catch(() => undefined), { cache: 'no-cache' })
+  const [url, how] = fixed(`atlas/${name}`)
+  const bytes = await read(url, await early.take(url)?.catch(() => undefined), how)
   return [JSON.parse(new TextDecoder().decode(bytes)) as T, bytes]
 }
 

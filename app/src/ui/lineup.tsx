@@ -1,4 +1,5 @@
 // The line-up: nine small bodies, one per system. Tapping one shows it on the stage.
+import { fixed } from '../body/files.ts'
 import { SYSTEMS } from '../body/systems.ts'
 import { setDepth, showSystem, depthOf, theDirector } from '../actions.ts'
 import { set, use } from '../store.ts'
@@ -12,7 +13,7 @@ export function Lineup({ short = false }: { short?: boolean }) {
       <div className="figures" role="group" aria-label="Body systems">
         {SYSTEMS.map((s, i) => (
           <button key={s.key} className="figure" aria-pressed={shown.includes(s.key)} aria-keyshortcuts={`${i + 1}`} onClick={(e) => showSystem(s.key, combine || e.shiftKey || e.metaKey || e.ctrlKey)}>
-            <img src={`${import.meta.env.BASE_URL}figures/${s.key}.webp`} alt="" width="66" height="180" draggable={false} />
+            <img src={fixed(`figures/${s.key}.webp`)[0]} alt="" width="66" height="180" draggable={false} />
             <span>{(short && s.short) || s.name}</span>
           </button>
         ))}

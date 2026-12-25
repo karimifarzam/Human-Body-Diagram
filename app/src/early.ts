@@ -5,8 +5,8 @@
 export type Kind = 'webgpu' | 'webgl'
 
 export interface Plan {
-  /** address, size in bytes once it is out of any transfer compression, and whether to ask if it changed */
-  files: [url: string, size: number, fresh?: boolean][]
+  /** address, size in bytes once it is out of any transfer compression, and how to ask for it */
+  files: [url: string, size: number, how: RequestInit][]
   /** files to ask for as soon as all of these are there */
   next: string[]
   /** the renderer: its code and its program, with the size of the program and what is sent of it */
@@ -106,7 +106,7 @@ const begin = (kind: Promise<Kind>): Promise<Kind> => {
   waiting.clear()
   const first = Promise.allSettled([
     kind.then(engine),
-    ...PLAN.files.map(([url, size, fresh]) => ask(url, url, size, size, fresh ? { cache: 'no-cache' } : { priority: 'low' })),
+    ...PLAN.files.map(([url, size, how]) => ask(url, url, size, size, how)),
   ])
   for (const url of PLAN.next) keep(url, first.then(() => get(url)))
   return kind
