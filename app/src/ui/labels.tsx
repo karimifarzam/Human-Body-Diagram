@@ -2,16 +2,16 @@
 import { useEffect, useRef } from 'react'
 import { theDirector } from '../actions.ts'
 import { use } from '../store.ts'
+import { useEntity } from './atlas.ts'
 import { Pivot } from './pivot.tsx'
 
 export function Labels() {
-  const selected = use((s) => s.selected)
+  const e = useEntity((s) => s.selected)
   const side = use((s) => s.side)
   const mode = use((s) => s.mode)
   const on = use((s) => s.labels)
   const a = useRef<HTMLDivElement>(null), b = useRef<HTMLDivElement>(null)
   const d = theDirector()
-  const e = selected === null ? null : d?.stage.atlas.entities[selected] ?? null
   const show = on && mode === 'explore' && !!e?.muscle
   useEffect(() => {
     if (!d || !show || !e) return
@@ -47,7 +47,7 @@ export function Labels() {
 }
 
 function Hover() {
-  const i = use((s) => s.hover)
+  const e = useEntity((s) => s.hover)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const follow = (e: PointerEvent) => {
@@ -56,6 +56,5 @@ function Hover() {
     addEventListener('pointermove', follow, { passive: true })
     return () => removeEventListener('pointermove', follow)
   }, [])
-  const e = i === null ? null : theDirector()?.stage.atlas.entities[i]
   return <div ref={box} className="hover" data-on={e ? '' : undefined}>{e && <span>{e.title}</span>}</div>
 }

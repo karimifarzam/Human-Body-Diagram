@@ -21,37 +21,50 @@ export interface Scene {
   patches: number[]
 }
 
-const EYE = 15, CLEAR = 19
+const EYE = 15, GRISTLE = 16, CLEAR = 19
 /** Coverings of the whole body, from outside in */
-const WRAPS: System[] = ['skin', 'fascia']
+export const WRAPS: System[] = ['skin', 'fat', 'fascia']
 /** Sheets and bands beside the muscles: as clear shells they are only a film over the parts that matter */
 const FILM = /aponeurosis|retinaculum|ligament/i
+/** The apron of fat over the bowel, which is folded away once something is picked */
+const APRON = 'Greater omentum'
 
 /** Kind used for display: the visible eye belongs with the skin and muscles as well as with the brain,
- *  and the spleen and thymus with the organs as well as with the lymph */
+ *  and the spleen and thymus with the organs as well as with the lymph. The cartilage of the ear and what lets the
+ *  skin glide show as soon as the skin is off, and pads of fat between deeper structures are no part of the layer
+ *  under the skin. */
 export function kindOf(atlas: Atlas, i: number): string {
   const s = atlas.system[i]
-  const m = atlas.raw(i).m
-  if (s === 'lymph' && /^Spleen$|lobe of thymus$/.test(atlas.raw(i).n)) return 'spleen'
+  const { m, n, g } = atlas.raw(i)
+  if (s === 'lymph' && /^Spleen$|lobe of thymus$/.test(n)) return 'spleen'
+  if (s === 'fat' && atlas.man.groups[g][0] === 'Deep fat') return 'pad'
+  if (s === 'deep' && (m === GRISTLE || /^Subcutaneous .*bursa/.test(n))) return 'shallow'
   return m === EYE ? 'eye' : m === CLEAR ? 'clear' : s
 }
 
+/** What lies right under the skin without being fat itself */
+export const inFat = (atlas: Atlas, i: number) => atlas.raw(i).t === 1 || kindOf(atlas, i) === 'shallow'
+
 export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array {
   const solid = new Set<string>(), ghost = new Set<string>()
-  // Over anything that lies deeper, skin and fascia turn to glass
+  // Over anything that lies deeper, skin, fat and fascia turn to glass
   const deepest = Math.max(...s.shown.map((k) => WRAPS.indexOf(k)).map((i) => (i < 0 ? WRAPS.length : i)))
   for (const k of s.shown) {
     const wrap = WRAPS.indexOf(k)
     if (wrap >= 0 && wrap < deepest) {
       ghost.add(k)
+      // What runs in the glass, and the pads of fat below it, stay
+      if (k === 'fat') ['strand', 'pad'].forEach((x) => solid.add(x))
       continue
     }
     systemInfo(k).solid.forEach((x) => solid.add(x))
     systemInfo(k).ghost.forEach((x) => ghost.add(x))
   }
-  if (s.deep && solid.has('muscle')) solid.add('deep')
+  if (s.deep && solid.has('muscle')) ['deep', 'pad'].forEach((x) => solid.add(x))
   const focus = new Set(s.focus), cast = new Set(s.cast), patches = new Set(s.patches), firm = new Set(s.firm)
   const picked = focus.size + cast.size > 0
+  // The breast as a whole is shown with the gland inside its fat
+  const inside = s.focus.some((i) => atlas.system[i] === 'organ')
   // A joint in hand is seen between its bones, not in thin air
   const bones = picked && s.around === 'solid' && s.shown.every((k) => k === 'joint')
   out.fill(0)
@@ -63,7 +76,7 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       continue
     }
     if (focus.has(i)) {
-      out[at] = 1
+      out[at + (sys === 'fat' && inside ? 1 : 0)] = 1
       out[at + 2] = 1
       continue
     }
@@ -71,9 +84,9 @@ export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array
       out[at] = 1
       continue
     }
-    if (atlas.raw(i).n === 'Motor branch') continue
+    if (!sys || atlas.raw(i).n === 'Motor branch' || (picked && atlas.raw(i).n === APRON)) continue
     const muscle = sys === 'muscle' || sys === 'deep'
-    let on = solid.has(sys)
+    let on = solid.has(sys) || (solid.has('strand') && atlas.raw(i).t === 1)
     if (muscle && (atlas.layer[i] < s.peel || atlas.layers - 1 - atlas.layer[i] >= s.reveal)) on = false
     if (!on) {
       if (bones && sys === 'bone') {

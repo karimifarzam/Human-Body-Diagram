@@ -2,6 +2,8 @@
 import { UNITS } from '../move/units.ts'
 
 export type Side = 'l' | 'r'
+/** Which of the two bodies */
+export type Sex = 'male' | 'female'
 
 interface RawPart {
   n: string
@@ -23,6 +25,10 @@ interface RawPart {
   f?: number
   /** which piece of the organ this is: the liver and a few others can be taken apart as surgeons do */
   z?: string
+  /** 1 for what only the woman has, stored as it lies in her; 2 for what only the man has */
+  w?: 1 | 2
+  /** a vessel or nerve that runs in the fat under the skin */
+  t?: 1
 }
 
 export interface Level {
@@ -35,8 +41,16 @@ export interface Level {
   sizes: number[]
 }
 
+/**
+ * Moves places of the man's body to where they lie in the woman's. Four numbers for each: where it is, and how
+ * much it goes with the skin rather than with what lies inside. Three come back.
+ */
+export type Carry = (places: Float32Array) => Float32Array
+
 export interface Manifest {
   count: number
+  /** the fields that turn the man's body into the woman's: the engine and the tool each read them */
+  shape: { file: string; bytes: number }
   /** the box that places are measured in */
   lo: number[]
   hi: number[]
@@ -73,8 +87,9 @@ export interface Content {
   muscles: MuscleText[]
   routes: Record<string, { p: number[]; own: number; last: number; tract: number }>
   also: Record<string, string[]>
-  /** groups that surgeons and pathologists name, such as the levels of the axillary nodes */
-  sets: { n: string; p: string[]; also?: string[] }[]
+  /** groups that surgeons and pathologists name, such as the levels of the axillary nodes. `w`: 1 for one that is
+   *  only a group in the woman */
+  sets: { n: string; p: string[]; also?: string[]; w?: number }[]
   places: Place[]
 }
 
@@ -103,11 +118,17 @@ export interface Entity {
   size: number
 }
 
-export type Kind = 'Muscle' | 'Tendon and fascia' | 'Bone' | 'Joint' | 'Artery' | 'Vein' | 'Nerve' | 'Brain and senses' | 'Heart' | 'Organ' | 'Lymph' | 'Skin'
+export type Kind = 'Muscle' | 'Tendon and fascia' | 'Fat' | 'Bone' | 'Joint' | 'Artery' | 'Vein' | 'Nerve' | 'Brain and senses' | 'Heart' | 'Organ' | 'Lymph' | 'Skin'
 
 const KINDS: Record<string, Kind> = {
-  muscle: 'Muscle', fascia: 'Tendon and fascia', deep: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
+  muscle: 'Muscle', fascia: 'Tendon and fascia', fat: 'Fat', deep: 'Tendon and fascia', bone: 'Bone', joint: 'Joint', artery: 'Artery', vein: 'Vein', nerve: 'Nerve', brain: 'Brain and senses', heart: 'Heart', organ: 'Organ', lymph: 'Lymph', skin: 'Skin',
 }
+/** Material of cartilage, and of a sheet of fibres */
+const GRISTLE = 16, FILM = 20
+const kindOfPart = (p: RawPart): Kind => (p.s === 'fat' && p.m === FILM ? 'Tendon and fascia' : p.s === 'deep' && p.m === GRISTLE ? 'Bone' : KINDS[p.s])
+
+/** What a structure is, in a word: some that stand among the bones or tendons are neither */
+export const wordFor = (e: Entity): string => (/bursa/i.test(e.title) ? 'Bursa' : /^Auricular cartilage/.test(e.title) ? 'Cartilage' : e.kind)
 
 /** Flow group of the lymph vessels */
 const LYMPH = 7
@@ -121,6 +142,8 @@ const HEADS = new Map(Object.entries(UNITS).filter(([, p]) => p.length === 1).ma
 const RENAMED: Record<string, string> = {
   'Lat_Fis-ant-Vertical': 'Lateral sulcus, ascending branch', 'Lat_Fis-ant-Horizont': 'Lateral sulcus, anterior branch', 'Lat_Fis-post': 'Lateral sulcus, posterior branch',
   'Sulcus interm_prim-Jensen': 'Intermediate sulcus of Jensen', 'Insula (Subcentral gyrus and ant. and post. sulci*)': 'Subcentral gyrus and sulci', Hypophysis: 'Pituitary gland',
+  // Each body has its own, so there is no need to say whose it is
+  'Female urethra': 'Urethra',
 }
 
 /** Atlas name to the words shown on screen */
@@ -140,7 +163,9 @@ export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 /** Whether a place lies in a box, or just outside it */
 export const inside = (b: number[], p: number[], slack = 0.002) => [0, 1, 2].every((c) => Math.abs(p[c] - b[c]) < b[c + 3] + slack)
 
+/** One of the two bodies */
 export class Atlas {
+  readonly sex: Sex
   readonly entities: Entity[] = []
   /** entity of every part, or -1 */
   readonly owner: Int32Array
@@ -149,6 +174,7 @@ export class Atlas {
   /** stored part behind every part */
   readonly source: Int32Array
   readonly twin: Int32Array
+  /** system of every part, or nothing if this body does not have it */
   readonly system: string[]
   /** how many muscles deep a part lies: 0 on the surface */
   readonly layer: Uint8Array
@@ -160,23 +186,29 @@ export class Atlas {
   readonly attached = new Map<string, Entity[]>()
   readonly man: Manifest
   readonly content: Content
+  /** for the woman, whose body is stored as the man's */
+  readonly carry?: Carry
 
-  constructor(man: Manifest, content: Content) {
+  constructor(man: Manifest, content: Content, sex: Sex = 'male', carry?: Carry) {
     this.man = man
     this.content = content
-    const { parts, count } = man
+    this.sex = sex
+    this.carry = carry
+    const { count } = man, other = sex === 'male' ? 1 : 2
+    // The other body's own parts keep their numbers, and are nothing here
+    const parts = man.parts.map((p) => (p.w === other ? undefined : p))
     this.owner = new Int32Array(count).fill(-1)
     this.sideOf = new Uint8Array(count)
     this.source = new Int32Array(count)
     this.twin = new Int32Array(count).fill(-1)
-    this.system = new Array<string>(count)
-    parts.forEach((p, i) => {
+    this.system = new Array<string>(count).fill('')
+    man.parts.forEach((p, i) => {
       this.source[i] = i
-      this.system[i] = p.s
+      this.system[i] = parts[i]?.s ?? ''
       this.sideOf[i] = p.d === 'l' ? 1 : p.d === 'r' ? 2 : 0
       if (p.x !== undefined) {
         this.source[p.x] = i
-        this.system[p.x] = p.s
+        this.system[p.x] = this.system[i]
         this.twin[i] = p.x
         this.twin[p.x] = i
         this.sideOf[i] = 1
@@ -187,7 +219,7 @@ export class Atlas {
     const stored = new Map<string, number[]>(), pieces = new Map<string, number[]>(), pairs = new Map<string, number[]>()
     const put = (m: Map<string, number[]>, k: string, i: number) => (m.get(k) ?? m.set(k, []).get(k)!).push(i)
     parts.forEach((p, i) => {
-      if (p.s === 'patch') return
+      if (!p || p.s === 'patch') return
       for (const k of p.x === undefined ? [i] : [i, p.x]) {
         put(stored, `${p.s}|${p.n}`, k)
         put(pairs, `${p.s}|${p.n}|${p.z}`, k)
@@ -206,7 +238,7 @@ export class Atlas {
     const also = (n: string) => [...(content.also[n] ?? []), ...content.places.filter((p) => p.on === n).flatMap((p) => [p.n, ...(p.also ?? [])])]
     const taken = new Set<number>()
     for (const m of content.muscles) {
-      const names = new Set(m.p.map((i) => parts[i].n))
+      const names = new Set(m.p.map((i) => man.parts[i].n))
       const ids = [...names].flatMap((n) => stored.get(`muscle|${n}`) ?? stored.get(`deep|${n}`) ?? [])
       ids.forEach((i) => taken.add(i))
       this.add(m.n, m.n, 'Muscle', ids, { muscle: m, also: [...(m.also ?? []), ...[...names].flatMap((n) => [readable(n), ...also(n)]).filter((n) => n !== m.n)] })
@@ -223,13 +255,14 @@ export class Atlas {
       const s = k.slice(0, k.indexOf('|'))
       if (ids.some((i) => taken.has(i)) || n === 'Motor branch') continue
       const tendon = s === 'muscle'
-      this.add(readable(n), n, tendon ? 'Tendon and fascia' : KINDS[s], ids, { also: also(n), variable: n.startsWith('(') })
+      this.add(readable(n), n, tendon ? 'Tendon and fascia' : kindOfPart(this.raw(ids[0])), ids, { also: also(n), variable: n.startsWith('(') })
     }
-    for (const [n, ids] of pieces) this.add(n, n, KINDS[parts[this.source[ids[0]]].s], ids, { also: also(n), piece: true })
+    for (const [n, ids] of pieces) this.add(n, n, kindOfPart(this.raw(ids[0])), ids, { also: also(n), piece: true })
+    const sets = content.sets.filter((s) => s.w !== other)
     // Groups with a few members, such as the lumbar vertebrae or the brachial plexus
     const members = new Map<string, Set<number>>()
     parts.forEach((p, i) => {
-      if (p.s === 'patch' || p.s === 'skin' || p.n === 'Motor branch') return
+      if (!p || p.s === 'patch' || p.s === 'skin' || p.n === 'Motor branch') return
       for (const g of man.groups[p.g] ?? []) {
         if (!members.has(g)) members.set(g, new Set())
         members.get(g)!.add(i)
@@ -238,13 +271,13 @@ export class Atlas {
     })
     for (const [g, ids] of members) {
       const owners = new Set([...ids].map((i) => this.owner[i]))
-      if (owners.size < 2 || owners.size > 140 || this.byName.has(g) || /^Regions? |system|^Muscles? of (upper|lower) limb/i.test(g)) continue
+      if (owners.size < 2 || owners.size > 140 || this.byName.has(g) || sets.some((s) => s.n === g) || /^Regions? |system|^Muscles? of (upper|lower) limb/i.test(g)) continue
       const kinds = new Map<Kind, number>()
       for (const o of owners) kinds.set(this.entities[o].kind, (kinds.get(this.entities[o].kind) ?? 0) + 1)
       const kind = [...kinds].sort((a, b) => b[1] - a[1])[0][0]
       this.add(readable(g), g, kind, [...ids], { also: also(g), group: true })
     }
-    for (const { n, p, also = [] } of content.sets) {
+    for (const { n, p, also = [] } of sets) {
       const of = p.map((x) => this.byName.get(x)).filter((e) => e !== undefined)
       if (of.length) this.add(n, n, of[0].kind, of.flatMap((e) => [...e.left, ...e.right]), { also, group: true, set: true })
     }
@@ -257,9 +290,9 @@ export class Atlas {
       this.movers.get(k)!.push(e.index)
     }
     const muscles = new Map<string, number>(), known = new Map<string, Entity | undefined>()
-    parts.forEach((p, i) => p.s === 'muscle' && !muscles.has(p.n) && muscles.set(p.n, i))
+    parts.forEach((p, i) => p?.s === 'muscle' && !muscles.has(p.n) && muscles.set(p.n, i))
     for (const p of parts) {
-      if (p.s !== 'patch' || !p.b) continue
+      if (p?.s !== 'patch' || !p.b) continue
       const bone = p.b.replace(/\.[lr]$/, '')
       if (!known.has(p.n)) known.set(p.n, this.muscleNamed(p.n, muscles))
       const m = known.get(p.n)
@@ -322,10 +355,26 @@ export class Atlas {
     return e.kind === 'Artery' || e.kind === 'Vein' ? 'blood' : e.kind === 'Lymph' && f === LYMPH ? 'lymph' : undefined
   }
 
-  /** The box around a lymph node, or a group of them, with the body at rest: its middle, then half its size */
+  /** The box around a part with the body at rest, as it is stored: its middle, then half its size */
   box(i: number): [number, number, number, number, number, number] {
     const { c, h } = this.raw(i)
     return [this.source[i] === i ? c[0] : -c[0], c[1], c[2], h[0], h[1], h[2]]
+  }
+
+  private rooms = new Map<number, number[]>()
+  /** The same where the part lies in this body */
+  room(i: number): number[] {
+    const b = this.box(i)
+    if (!this.carry || this.raw(i).w) return b
+    let out = this.rooms.get(i)
+    if (!out) {
+      const skin = this.system[i] === 'skin' ? 1 : 0
+      const p = this.carry(Float32Array.from([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap((d) => [0, 1, 2].map((k) => b[k] + d[k] * b[k + 3]).concat(skin))))
+      const mid = [p[0], p[1], p[2]]
+      out = [...mid, ...mid.map((x, k) => Math.abs(p[3 + k * 4] - x))]
+      this.rooms.set(i, out)
+    }
+    return out
   }
 
   /** Lymph nodes that a way leads through */
@@ -333,7 +382,7 @@ export class Atlas {
     const out: number[] = []
     this.system.forEach((k, i) => {
       if (k !== 'lymph' || this.raw(i).f !== undefined) return
-      const b = this.box(i)
+      const b = this.room(i)
       if (way.some((p) => inside(b, p))) out.push(i)
     })
     return out

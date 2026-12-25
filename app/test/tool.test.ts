@@ -8,9 +8,11 @@ import { Names } from '../src/case/names.ts'
 import { resolve } from '../src/case/resolve.ts'
 import { guide, names as listed, skill } from '../tool/guide.ts'
 import { hintFor } from '../tool/hints.ts'
-import { atlas } from './data.ts'
+import { atlas, bodies, her } from './data.ts'
 
 const names = new Names(atlas)
+/** On either body */
+const known = (n: string) => names.find(n).length + her.names.find(n).length > 0
 const run = (args: string[], input = '') => {
   const { status, stdout, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, '../tool/cli.ts'), ...args], { input, encoding: 'utf8' })
   return { status, out: stdout, err: stderr }
@@ -18,34 +20,35 @@ const run = (args: string[], input = '') => {
 const caseIn = async (out: string) => (await read(out.slice(out.indexOf('#') + 1).split(/\s/)[0]))!
 
 test('every name in the guide is a name in the body', () => {
-  const text = guide('link', atlas), table = text.slice(text.indexOf('## What common operations'), text.indexOf('Not in this body'))
+  const text = guide('link', bodies), table = text.slice(text.indexOf('## What common operations'), text.indexOf('Not in this body'))
   const said = [...table.matchAll(/`([^`]+)`/g)].map((m) => m[1])
   assert.ok(said.length > 70)
-  for (const n of said) if (n !== 'human-body') assert.ok(names.find(n.split(', ')[0]).length, n)
-  for (const line of listed(atlas).split('\n')) for (const n of line.slice(line.indexOf(':') + 1).split(', ')) {
+  for (const n of said) if (n !== 'human-body') assert.ok(known(n.split(', ')[0]), n)
+  for (const line of listed(bodies).split('\n')) for (const n of line.slice(line.indexOf(':') + 1).split(', ')) {
     const clean = n.trim().replace(/^discs such as |^nerve roots such as /, '')
-    for (const x of clean.split(/ to | and /)) assert.ok(names.find(x).length, `${x} in "${line.slice(0, 40)}"`)
+    for (const x of clean.split(/ to | and /)) assert.ok(known(x), `${x} in "${line.slice(0, 40)}"`)
   }
 })
 
 test('the links in the guide open as they stand', async () => {
-  const links = [...guide('link', atlas).matchAll(/#(case\?title=Left\S+)/g)]
+  const links = [...guide('link', bodies).matchAll(/#(case\?title=Left\S+)/g)]
   assert.equal(links.length, 1)
   const got = await read(links[0][1])
   assert.deepEqual(got?.problems, [])
-  const { items, snags } = resolve(got!.value, names, atlas)
+  assert.equal(got!.value.body, 'female')
+  const { items, snags } = resolve(got!.value, her.names, her.atlas)
   assert.deepEqual(snags, [])
   assert.deepEqual(items.map((i) => i.state), ['affected', 'removed', 'removed', 'risk', 'risk'])
   assert.equal(items[0].size, 2.3)
 })
 
 test('the instructions for assistants keep to the form that they read', () => {
-  const s = skill(atlas)
+  const s = skill(bodies)
   const [, head] = /^---\n([^]*?)\n---\n/.exec(s) ?? []
   assert.match(head, /^name: human-body\ndescription: /)
   const about = head.split('\n')[1].slice('description: '.length)
   assert.ok(about.length < 1024 && !about.includes(': ') && !about.includes(' #'), 'plain YAML text')
-  assert.ok(!/\{\{|\}\}|\{(SITE|TGZ|NAMES|LISTS)\}/.test(s + guide('link', atlas, 'x')))
+  assert.ok(!/\{\{|\}\}|\{(SITE|TGZ|NAMES|LISTS)\}/.test(s + guide('link', bodies, 'x')))
 })
 
 test('show makes a link that holds the case', async () => {

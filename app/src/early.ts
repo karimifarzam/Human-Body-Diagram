@@ -7,6 +7,8 @@ export type Kind = 'webgpu' | 'webgl'
 export interface Plan {
   /** address, size in bytes once it is out of any transfer compression, and how to ask for it */
   files: [url: string, size: number, how: RequestInit][]
+  /** what the woman's body needs besides, before the first picture */
+  hers: Plan['files']
   /** files to ask for as soon as all of these are there */
   next: string[]
   /** the renderer: its code and its program, with the size of the program and what is sent of it */
@@ -16,6 +18,8 @@ export interface Plan {
 export interface Early {
   /** which renderer this browser can run */
   kind: Promise<Kind>
+  /** the body to begin with: the one that the address names, or that the person chose last time */
+  body: 'male' | 'female'
   /** a file that was asked for here, by its address, or the program of a renderer, by its kind. Only once. */
   take(name: string): Promise<Response> | undefined
   /** note how far a job has come, 0 to 1; or, with `ms`, how far it should be after a wait that cannot be measured */
@@ -35,9 +39,14 @@ declare const PLAN: Plan
 const box = document.querySelector<HTMLElement>('.loading')!
 const bar = box.firstElementChild as HTMLElement
 
+let chosen = false
 try {
-  if (JSON.parse(localStorage.getItem('human-body')!).theme === 'light') document.documentElement.dataset.look = 'light'
+  const saved = JSON.parse(localStorage.getItem('human-body')!)
+  if (saved.theme === 'light') document.documentElement.dataset.look = 'light'
+  chosen = saved.body === 'female'
 } catch { /* nothing saved, or not allowed to look */ }
+const named = /^#(?:(female)\b|case\?(?:.*&)?body=(fe)?male\b)/.exec(location.hash)
+const her = named ? !!(named[1] ?? named[2]) : chosen
 
 /** Weight and share done. Weights are bytes; work that is not a download weighs as much as the bytes that take as long. */
 let jobs: Record<string, [number, number]> = {}
@@ -106,7 +115,7 @@ const begin = (kind: Promise<Kind>): Promise<Kind> => {
   waiting.clear()
   const first = Promise.allSettled([
     kind.then(engine),
-    ...PLAN.files.map(([url, size, how]) => ask(url, url, size, size, how)),
+    ...[...PLAN.files, ...(her ? PLAN.hers : [])].map(([url, size, how]) => ask(url, url, size, size, how)),
   ])
   for (const url of PLAN.next) keep(url, first.then(() => get(url)))
   return kind
@@ -117,6 +126,7 @@ const early: Early = {
     const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
     return !new URLSearchParams(location.search).has('gl') && gpu && (await gpu.requestAdapter().catch(() => null)) ? 'webgpu' : 'webgl'
   })()),
+  body: her ? 'female' : 'male',
   take(name) {
     const job = waiting.get(name)
     waiting.delete(name)

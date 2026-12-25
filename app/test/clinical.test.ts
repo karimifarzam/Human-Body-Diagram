@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inside } from '../src/body/atlas.ts'
-import { about, atlas, content, man } from './data.ts'
+import { about, atlas, content, her, man } from './data.ts'
 
 const parts = (n: string) => {
   const e = atlas.named(n)
@@ -44,10 +44,10 @@ test('tapping a piece gives the whole organ', () => {
 
 test('every group and every place stands on structures of the atlas', () => {
   for (const s of content.sets) {
-    const e = atlas.named(s.n)
-    assert.ok(e?.group && e.left.length, s.n)
-    for (const n of s.p) assert.ok(atlas.named(n), `${s.n}: ${n}`)
-    assert.ok(about[s.n]?.t, `${s.n} is described`)
+    const on = [atlas, her.atlas].filter((a) => a.named(s.n)?.set)
+    assert.ok(on.length && on.every((a) => a.named(s.n)!.group && a.named(s.n)!.left.length), s.n)
+    for (const n of s.p) assert.ok(on.every((a) => a.named(n)), `${s.n}: ${n}`)
+    assert.ok(about(s.n)?.t, `${s.n} is described`)
   }
   for (const p of content.places) {
     const i = man.parts.findIndex((x) => x.n === p.on && x.s !== 'patch' && x.d !== 'r')

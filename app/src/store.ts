@@ -1,9 +1,10 @@
 // What the person has chosen. Everything on screen follows from this.
 import { useSyncExternalStore } from 'react'
-import type { Side } from './body/atlas.ts'
+import type { Sex, Side } from './body/atlas.ts'
 import type { System } from './body/systems.ts'
 import type { Report } from './case/scene.ts'
 import type { Load } from './move/run.ts'
+import { early } from './start.ts'
 
 export type Mode = 'explore' | 'move' | 'blood' | 'signals'
 export type Around = 'solid' | 'clear' | 'hidden'
@@ -15,6 +16,12 @@ export interface State {
   failed: string | null
   /** goes up each time a lost picture has been drawn again */
   round: number
+  /** the body on show; the one the person chose last, kept for the next visit; and whether hers is still on its way */
+  body: Sex
+  own: Sex
+  coming: boolean
+  /** she was asked for and did not arrive */
+  missed: boolean
   mode: Mode
   shown: System[]
   /** taps in the line-up add a system instead of switching to it */
@@ -66,14 +73,14 @@ export interface State {
 const saved = (): Partial<State> => {
   try {
     const s = JSON.parse(localStorage.getItem('human-body') ?? '{}')
-    return { theme: s.theme === 'light' ? 'light' : 'dark', labels: s.labels !== false, quality: ['fine', 'light'].includes(s.quality) ? s.quality : 'auto' }
+    return { own: s.body === 'female' ? 'female' : 'male', theme: s.theme === 'light' ? 'light' : 'dark', labels: s.labels !== false, quality: ['fine', 'light'].includes(s.quality) ? s.quality : 'auto' }
   } catch {
     return {}
   }
 }
 
 let state: State = {
-  loaded: 0, failed: null, round: 0, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, deep: false, selected: null, side: 'l', around: 'solid',
+  loaded: 0, failed: null, round: 0, body: early.body, own: 'male', coming: false, missed: false, mode: 'explore', shown: ['muscle'], combine: false, peel: 0, deep: false, selected: null, side: 'l', around: 'solid',
   contract: null, way: 0, turn: null, pumping: false, hover: null, movement: null, playing: true, speed: 1, load: 'light', solo: null, bpm: 68, held: false, slow: false, vessel: null,
   target: null, report: null, after: false, finding: null, asking: false, labels: true, theme: 'dark', quality: 'auto', search: false, texts: false, ...saved(),
 }
@@ -96,9 +103,9 @@ export function set(patch: Partial<State>) {
     break
   }
   if (state === before) return
-  if (state.theme !== before.theme || state.labels !== before.labels || state.quality !== before.quality) {
+  if (state.own !== before.own || state.theme !== before.theme || state.labels !== before.labels || state.quality !== before.quality) {
     try {
-      localStorage.setItem('human-body', JSON.stringify({ theme: state.theme, labels: state.labels, quality: state.quality }))
+      localStorage.setItem('human-body', JSON.stringify({ body: state.own, theme: state.theme, labels: state.labels, quality: state.quality }))
     } catch { /* private browsing */ }
   }
   for (const l of [...listeners]) l(state, before)

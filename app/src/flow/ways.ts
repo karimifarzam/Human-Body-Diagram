@@ -11,7 +11,9 @@ export const LINES = [8, 8, 4, 4]
 export class Ways {
   private atlas: Atlas
   private n: number
-  private place: Uint16Array
+  /** where every point lies in this body, and half the width of its vessel there */
+  private xyz: Float32Array
+  private r: Float32Array
   private far: Uint16Array
   /** how many points back the way from the heart, or to the neck, goes on; 0 at its end */
   private back: Int32Array
@@ -22,31 +24,37 @@ export class Ways {
   /** `bytes`: the centrelines once unpacked */
   constructor(bytes: Uint8Array, atlas: Atlas) {
     this.atlas = atlas
-    const { points, list } = atlas.man.lines
+    const { lines: { points, list, rMax }, lo, hi, parts } = atlas.man
     const own = bytes.slice()
     this.n = points
-    this.place = new Uint16Array(own.buffer, 0, points * 4)
+    const place = new Uint16Array(own.buffer, 0, points * 4)
     this.far = new Uint16Array(own.buffer, points * 16, points * 2)
     this.back = new Int32Array(own.buffer, points * 20, points)
     this.part = new Int32Array(points)
     let at = 0
     for (const [part, length] of list) {
-      this.first.set(part, [...(this.first.get(part) ?? []), at, at + length - 1])
+      if (atlas.system[part]) this.first.set(part, [...(this.first.get(part) ?? []), at, at + length - 1])
       this.part.fill(part, at, (at += length))
+    }
+    this.r = Float32Array.from({ length: points }, (_, k) => (place[k * 4 + 3] / 65535) * rMax)
+    this.xyz = Float32Array.from({ length: points * 3 }, (_, i) => lo[i % 3] + (place[((i / 3) | 0) * 4 + (i % 3)] / 65535) * (hi[i % 3] - lo[i % 3]))
+    if (atlas.carry) {
+      // The second number beside the distance says how much a point goes with the skin
+      const moved = atlas.carry(Float32Array.from({ length: points * 4 }, (_, i) => (i % 4 < 3 ? this.xyz[((i / 4) | 0) * 3 + (i % 4)] : this.far[((i / 4) | 0) * 2 + 1] / 65535)))
+      for (let k = 0; k < points; k++) if (!parts[this.part[k]].w) for (let c = k * 3; c < k * 3 + 3; c++) this.xyz[c] = moved[c]
     }
   }
 
   private at(k: number, flip: boolean): [number, number, number] {
-    const { lo, hi } = this.atlas.man
-    const [x, y, z] = [0, 1, 2].map((c) => lo[c] + (this.place[k * 4 + c] / 65535) * (hi[c] - lo[c]))
-    return [flip ? -x : x, y, z]
+    const x = this.xyz[k * 3]
+    return [flip ? -x : x, this.xyz[k * 3 + 1], this.xyz[k * 3 + 2]]
   }
 
   private twin = (k: number) => this.atlas.man.parts[this.part[k]].x
 
   /** The point before this one, on the side the way is on. `null` at the heart, or where lymph joins the blood. */
   private before(k: number, flip: boolean): [number, boolean] | null {
-    const { parts } = this.atlas.man
+    const { system, man: { parts } } = this.atlas
     if (!this.back[k]) return null
     const here = this.at(k, flip), up = k - this.back[k]
     if (flip && this.twin(up) === undefined) {
@@ -54,9 +62,9 @@ export class Ways {
       const flow = parts[this.part[up]].f
       let best = up, least = Infinity
       for (let i = 0; i < this.n; i++) {
-        if (this.twin(i) !== undefined || parts[this.part[i]].f !== flow) continue
+        if (this.twin(i) !== undefined || parts[this.part[i]].f !== flow || !system[this.part[i]]) continue
         const [x, y, z] = this.at(i, false)
-        const gap = Math.hypot(x - here[0], y - here[1], z - here[2]) - (this.place[i * 4 + 3] / 65535) * this.atlas.man.lines.rMax
+        const gap = Math.hypot(x - here[0], y - here[1], z - here[2]) - this.r[i]
         if (gap < least) [best, least] = [i, gap]
       }
       return [best, false]
@@ -72,7 +80,7 @@ export class Ways {
   /** Where a vessel or nerve runs with the body at rest, and half its width there; nothing for anything else */
   course(part: number): { at: [number, number, number]; r: number }[] {
     const src = this.atlas.source[part], ends = this.first.get(src) ?? [], out: { at: [number, number, number]; r: number }[] = []
-    for (let i = 0; i < ends.length; i += 2) for (let k = ends[i]; k <= ends[i + 1]; k++) out.push({ at: this.at(k, src !== part), r: (this.place[k * 4 + 3] / 65535) * this.atlas.man.lines.rMax })
+    for (let i = 0; i < ends.length; i += 2) for (let k = ends[i]; k <= ends[i + 1]; k++) out.push({ at: this.at(k, src !== part), r: this.r[k] })
     return out
   }
 
@@ -98,7 +106,7 @@ export class Ways {
    */
   past(parts: number[], sides: Side[]): Map<number, number> {
     const { atlas } = this, { system } = atlas
-    const boxes = parts.filter((i) => system[i] === 'lymph' && !this.first.has(atlas.source[i])).map((i) => atlas.box(i))
+    const boxes = parts.filter((i) => system[i] === 'lymph' && !this.first.has(atlas.source[i])).map((i) => atlas.room(i))
     const vessels = new Set(parts.filter((i) => this.first.has(atlas.source[i])))
     const known = new Map<number, boolean>()
     const out = new Map<number, number>()
@@ -130,7 +138,7 @@ export class Ways {
     const flows = new Set(parts.map((i) => system[i]))
     for (const [part, ends] of this.first) {
       const raw = atlas.man.parts[part]
-      if (!flows.has(raw.s)) continue
+      if (!flows.has(system[part])) continue
       for (const flip of raw.x === undefined ? [false] : [false, true]) {
         const id = flip ? raw.x! : part, side = atlas.sideOf[id]
         if (side && !sides.includes(side === 1 ? 'l' : 'r')) continue

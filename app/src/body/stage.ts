@@ -4,8 +4,8 @@ import type { Body } from '../engine/webgpu/engine.js'
 import type { Kind } from '../early.ts'
 import { LINES, Ways } from '../flow/ways.ts'
 import { early } from '../start.ts'
-import { Atlas, type Content, type Manifest } from './atlas.ts'
-import { fixed, read } from './files.ts'
+import { Atlas, type Content, type Manifest, type Sex } from './atlas.ts'
+import { address, fixed, read, readPack } from './files.ts'
 import { Loader } from './loader.ts'
 
 export interface Insets { l: number; t: number; r: number; b: number }
@@ -34,6 +34,8 @@ export function guessTier(): Tier {
 
 /** Bytes a vertex takes in the streams of a pack: position, skin, surface, shade */
 const MESH = [8, 8, 8, 4]
+/** Seconds in which one body turns into the other, as in `crates/engine/src/shape.rs` */
+const TURN = 1.3
 /** How much is handed to the graphics chip in one frame */
 const SLICE = 1.5e6
 
@@ -60,9 +62,10 @@ export const loadTexts = async () => (await readIndex<Record<string, { l?: strin
 export class Stage {
   readonly canvas: HTMLCanvasElement
   readonly body: Body
-  readonly atlas: Atlas
-  /** where vessels lead, once they have arrived */
-  ways: Ways | null = null
+  private readonly man: Manifest
+  private readonly content: Content
+  /** the body on show, or the one that it is turning into */
+  atlas: Atlas
   /** joint name to slot */
   readonly dofs = new Map<string, number>()
   readonly gpu: Kind
@@ -77,6 +80,8 @@ export class Stage {
   gone = false
 
   private loader: Loader
+  private bodies = new Map<Sex, { atlas: Atlas; ways?: Ways }>()
+  private lines: Uint8Array | null = null
   private level: number[]
   private wanted: string[] = []
   private inset: Insets = { l: 0, t: 0, r: 0, b: 0 }
@@ -97,7 +102,7 @@ export class Stage {
   private rested = 0
   private lighter = 0
 
-  static async open(canvas: HTMLCanvasElement, tier: Tier): Promise<Stage> {
+  static async open(canvas: HTMLCanvasElement, tier: Tier, sex: Sex): Promise<Stage> {
     const loader = new Loader()
     const files = Promise.all([readIndex<Manifest>('atlas.bin'), readIndex<Content>('content.bin')])
     files.catch(() => {})
@@ -127,18 +132,20 @@ export class Stage {
       body = await start(kind)
     }
     const [[man], [content]] = await files
-    return new Stage(canvas, body, new Atlas(man, content), kind, tier, loader)
+    return new Stage(canvas, body, man, content, sex, kind, tier, loader)
   }
 
-  private constructor(canvas: HTMLCanvasElement, body: Body, atlas: Atlas, gpu: Kind, tier: Tier, loader: Loader) {
+  private constructor(canvas: HTMLCanvasElement, body: Body, man: Manifest, content: Content, sex: Sex, gpu: Kind, tier: Tier, loader: Loader) {
     this.canvas = canvas
     this.body = body
-    this.atlas = atlas
+    this.man = man
+    this.content = content
+    this.atlas = this.atlasOf(sex)
     this.gpu = gpu
     this.tier = tier
     this.loader = loader
-    this.level = atlas.man.systems.map(() => -1)
-    atlas.man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
+    this.level = man.systems.map(() => -1)
+    man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
     this.size = new ResizeObserver(() => this.measure())
     this.size.observe(canvas)
     this.measure()
@@ -173,10 +180,10 @@ export class Stage {
 
   /** Bring in one system at a level of detail: 0 coarse, 1 good, 2 fine */
   async fetch(system: string, level: number): Promise<void> {
-    const { man } = this.atlas
-    const i = man.systems.findIndex((s) => s.key === system)
+    const { systems } = this.man
+    const i = systems.findIndex((s) => s.key === system)
     if (i < 0) return
-    const { levels } = man.systems[i], d = levels[level]
+    const { levels } = systems[i], d = levels[level]
     const base = levels.slice(0, level).reduce((n, l) => n + l.verts, 0)
     const bytes = await this.loader.load({ url: BASE + d.file, sizes: d.sizes, count: d.verts, strides: MESH, corners: { count: d.indices, old: d.old, base } })
     // A big pack goes to the graphics chip over several frames, so that none of them has to wait for it
@@ -202,14 +209,90 @@ export class Stage {
   }
 
   async fetchLines(): Promise<void> {
-    const l = this.atlas.man.lines
+    const l = this.man.lines
     const bytes = await this.loader.load({ url: BASE + l.file, sizes: l.sizes, count: l.points, strides: LINES })
     if (this.gone) return
     this.body.lines(bytes)
-    this.ways = new Ways(bytes, this.atlas)
+    this.lines = bytes
     while (!this.gone && this.body.weave(3000)) await frame()
     this.wake()
   }
+
+  /** Where vessels lead in the body on show, once they have arrived */
+  get ways(): Ways | null {
+    const b = this.bodies.get(this.atlas.sex)!
+    return this.lines && (b.ways ??= new Ways(this.lines, this.atlas))
+  }
+
+  // ---- The two bodies ----
+
+  atlasOf(sex: Sex): Atlas {
+    let b = this.bodies.get(sex)
+    if (!b) {
+      b = { atlas: new Atlas(this.man, this.content, sex, sex === 'female' ? (p) => this.body.carry(p, false) : undefined) }
+      this.bodies.set(sex, b)
+    }
+    return b.atlas
+  }
+
+  private shaped: Promise<void> | null = null
+  /** Bring in the fields that turn the man's body into the woman's */
+  fetchShape(): Promise<void> {
+    const get = async () => {
+      const url = BASE + this.man.shape.file
+      const bytes = await readPack(url, await early.take(address(url))?.catch(() => undefined))
+      if (!this.gone) this.body.shape(bytes)
+    }
+    return (this.shaped ??= get().catch((e) => {
+      this.shaped = null
+      throw e
+    }))
+  }
+
+  private hers: Promise<unknown> | null = null
+  /** The same, and what only she has */
+  async fetchHer(): Promise<void> {
+    const have = this.level[this.man.systems.findIndex((s) => s.key === 'woman')] >= 0
+    await (this.hers ??= Promise.all([this.fetchShape(), have || this.fetch('woman', 0)]).catch((e) => {
+      this.hers = null
+      throw e
+    }))
+  }
+
+  /** Turn into the other body. For the woman, once `fetchHer` is through. */
+  become(sex: Sex) {
+    if (this.atlas.sex === sex) return
+    this.atlas = this.atlasOf(sex)
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, secs = calm ? 0 : TURN
+    this.body.turn_into(sex === 'female' ? 1 : 0, calm)
+    // The camera goes with what it looks at
+    if (this.homing) this.home(secs, this.homing.yaw, this.homing.pitch)
+    else {
+      const [x, y, z, yaw, pitch, span] = this.body.view(true)
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = this.body.carry(Float32Array.of(x, y - span, z, 0, x, y, z, 0, x, y + span, z, 0), sex === 'male')
+      this.body.fly(bx, by, bz, yaw, pitch, Math.hypot(cx - ax, cy - ay, cz - az) / 2, secs)
+    }
+    this.wake()
+  }
+
+  /** Be the woman before anything has been drawn, once `fetchShape` is through */
+  begin() {
+    this.body.turn_into(1, true)
+    if (this.homing) this.home(0, this.homing.yaw, this.homing.pitch)
+  }
+
+  /** Work something out for the body as it will be, though it is still turning */
+  ahead<T>(work: () => T): T {
+    this.body.ahead(true)
+    try {
+      return work()
+    } finally {
+      this.body.ahead(false)
+    }
+  }
+
+  /** Box around some parts as seen from a direction */
+  extent = (parts: ArrayLike<number>, yaw: number, pitch: number) => this.ahead(() => this.body.extent(Uint32Array.from(parts), yaw, pitch))
 
   /** Bring out the grain of tissue, which the first picture did without */
   async grain(): Promise<void> {
@@ -244,6 +327,8 @@ export class Stage {
         // Let drawing and gestures breathe between packs
         await new Promise((r) => setTimeout(r, 60))
       }
+      // With everything there, the other body is best brought in before anyone asks for it, unless that costs money
+      if (this.tier > 0 && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) await this.fetchHer()
     } catch {
       // Detail is a bonus: the coarser body stays usable without it
     }
@@ -251,8 +336,8 @@ export class Stage {
   }
 
   private nextPack(): [string, number] | null {
-    const keys = this.atlas.man.systems.map((s) => s.key)
-    const all = [...this.wanted, ...keys.filter((k) => !this.wanted.includes(k))]
+    const keys = this.man.systems.map((s) => s.key)
+    const all = [...this.wanted, ...keys.filter((k) => !this.wanted.includes(k) && (k !== 'woman' || this.atlas.sex === 'female'))]
     const at = (k: string) => this.level[keys.indexOf(k)]
     for (const k of this.wanted) if (at(k) === 0) return [k, 1]
     const close = this.body.view(true)[5] < 0.34
@@ -386,7 +471,7 @@ export class Stage {
   /** Fly to where some parts fill the free area, seen from a direction */
   frame(parts: number[], yaw: number, pitch: number, { margin = 1.15, least = 0.05, secs = 1.1 } = {}) {
     if (!parts.length) return
-    this.goTo(this.body.extent(Uint32Array.from(parts), yaw, pitch), yaw, pitch, { margin, least, secs })
+    this.goTo(this.extent(parts, yaw, pitch), yaw, pitch, { margin, least, secs })
   }
 
   goTo(extent: Float32Array, yaw: number, pitch: number, { margin = 1.15, least = 0.05, secs = 1.1 } = {}) {

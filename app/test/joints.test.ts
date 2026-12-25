@@ -47,7 +47,7 @@ test('every joint names bones and movements that exist', () => {
 
 test('every bone that moves, and every movable joint, has its control', () => {
   // Joints that give by no more than a degree or two, and teeth of the upper jaw
-  const still = /sacro-iliac|pubic|pelvi|sacrotuberous|sacrospinous|obturator|triradiate|skull|cranial|pterygospinous|^upper |teeth|nasal|alar cartilage/i
+  const still = /sacro-iliac|pubic|pelvi|sacrotuberous|sacrospinous|obturator|triradiate|skull|cranial|pterygospinous|^upper |teeth|nasal|(alar|auricular) cartilage/i
   const path = (i: number) => (man.groups[atlas.raw(i).g] ?? []).join(' ')
   for (const e of atlas.entities) {
     if (e.kind !== 'Bone' && e.kind !== 'Joint') assert.equal(jointOf(atlas, e), null, e.title)

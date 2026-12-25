@@ -4,6 +4,7 @@ import { chooseWay, clear, focusVessel, openMovement, pump, select, sendSignal, 
 import type { Entity, Kind } from '../body/atlas.ts'
 import { drained, nodesIn } from '../case/drain.ts'
 import { hasSignal } from '../flow/signal.ts'
+import { useAtlas, useEntity } from './atlas.ts'
 import { IDEAS } from './ideas.ts'
 import { jointOf, least, movers, sideAt, turnAt, type Joint, type Way } from '../move/joints.ts'
 import { MOVEMENTS } from '../move/library.ts'
@@ -18,15 +19,12 @@ import { CloseIcon, PauseIcon, PlayIcon } from './icons.tsx'
 const whole = (text: string) => text.replace(/–/g, '\u2060–\u2060')
 
 export const TONE: Record<Kind, string> = {
-  Muscle: 'var(--muscle)', 'Tendon and fascia': 'var(--tendon)', Bone: 'var(--bone)', Joint: 'var(--joint)', Artery: 'var(--artery)', Vein: 'var(--vein)', Nerve: 'var(--nerve)', 'Brain and senses': 'var(--brain)', Heart: 'var(--muscle)', Organ: 'var(--organ)', Lymph: 'var(--lymph)', Skin: 'var(--skin)',
+  Muscle: 'var(--muscle)', 'Tendon and fascia': 'var(--tendon)', Fat: 'var(--fat)', Bone: 'var(--bone)', Joint: 'var(--joint)', Artery: 'var(--artery)', Vein: 'var(--vein)', Nerve: 'var(--nerve)', 'Brain and senses': 'var(--brain)', Heart: 'var(--muscle)', Organ: 'var(--organ)', Lymph: 'var(--lymph)', Skin: 'var(--skin)',
 }
 
 export const AROUND: { value: Around; name: string }[] = [{ value: 'solid', name: 'Solid' }, { value: 'clear', name: 'Clear' }, { value: 'hidden', name: 'Hidden' }]
 
-export function useSelected(): Entity | null {
-  const i = use((s) => s.selected)
-  return i === null ? null : theDirector()?.stage.atlas.entities[i] ?? null
-}
+export const useSelected = () => useEntity((s) => s.selected)
 
 export function Heading({ e, close = true }: { e: Entity; close?: boolean }) {
   use((s) => s.texts)
@@ -208,8 +206,8 @@ const Share = ({ value }: { value: number }) => <i className="share" style={{ '-
 
 export function Suggestions() {
   const system = use((s) => s.shown.at(-1) ?? 'muscle')
-  const d = theDirector()
-  if (!d) return null
+  const atlas = useAtlas()
+  if (!atlas) return null
   const { title, say, list } = IDEAS[system]
   return (
     <section className="suggestions">
@@ -217,7 +215,7 @@ export function Suggestions() {
       <p className="say">{say}</p>
       <ul>
         {list.map(([n, why]) => {
-          const e = d.stage.atlas.named(n)
+          const e = atlas.named(n)
           return e && <li key={n}><button className="suggestion" onClick={() => select(e)}><b>{e.title}</b><span>{why}</span></button></li>
         })}
       </ul>

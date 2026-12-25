@@ -2,7 +2,8 @@ import '@fontsource-variable/schibsted-grotesk/wght.css'
 import '@fontsource-variable/newsreader/wght-italic.css'
 import './ui/app.css'
 import { createRoot } from 'react-dom/client'
-import { attach, openMode, openMovement, select, sendSignal, focusVessel, showSystem } from './actions.ts'
+import { attach, openMode, openMovement, select, sendSignal, focusVessel, showBody, showSystem } from './actions.ts'
+import type { Sex } from './body/atlas.ts'
 import { guessTier, NoGraphics, Stage } from './body/stage.ts'
 import { addressOf, systemsIn } from './body/systems.ts'
 import { Director } from './director.ts'
@@ -28,7 +29,7 @@ async function boot(view?: Float32Array) {
     canvas.replaceWith(fresh)
     canvas = fresh
   }
-  const stage = await Stage.open(canvas, tier)
+  const stage = await Stage.open(canvas, tier, get().body)
   const director = new Director(stage)
   director.auto = tier
   stage.lost = () => void revive(director).catch(fail)
@@ -65,7 +66,7 @@ async function revive(old: Director) {
 
 /** The address names what is on screen, so a view can be shared or returned to */
 function followAddress(d: Director) {
-  const { atlas } = d.stage
+  const { stage } = d
   /** a report is on its way: its address stays until it is there */
   let held = false
   const go = () => {
@@ -78,8 +79,17 @@ function followAddress(d: Director) {
     try {
       h = decodeURIComponent(location.hash.slice(1))
     } catch { /* cut off in the middle of a character */ }
+    const her = /^female(?:-(.*))?$/.exec(h)
+    // Some names begin with that word themselves
+    if (!her || stage.atlasOf('female').bySlug.has(h)) return see(h)
+    // Nobody else's link changes which body a person finds here next time
+    void showBody('female').then((there) => there && see(her[1] ?? ''))
+  }
+  const see = (h: string) => {
     if (!h) return
     const [, mode, rest] = /^(move|blood|signals)(?:-(.+))?$/.exec(h) ?? []
+    // What only the other body has brings that body
+    const atlas = [stage.atlas.sex, 'male', 'female'].map((x) => stage.atlasOf(x as Sex)).find((a) => a.bySlug.has(rest ?? h)) ?? stage.atlas
     const e = atlas.bySlug.get(rest ?? h)
     if (mode === 'move') return MOVEMENTS.some((m) => m.id === rest) ? openMovement(rest) : openMode('move')
     if (mode === 'blood') return e && atlas.carries(e) ? focusVessel(e) : openMode('blood')
@@ -92,9 +102,10 @@ function followAddress(d: Director) {
   addEventListener('hashchange', () => location.hash !== mine && go())
   watch((s) => {
     if (held && !s.report) return
-    const slug = (i: number | null) => (i === null ? '' : `-${atlas.entities[i].slug}`)
+    const slug = (i: number | null) => (i === null ? '' : `-${stage.atlas.entities[i].slug}`)
     const system = s.shown.length === 1 && s.shown[0] === 'muscle' ? '' : addressOf(s.shown)
-    const h = s.report && s.mode === 'explore' ? s.report.link : s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1) || system
+    const view = s.mode === 'move' ? `move-${s.movement}` : s.mode === 'blood' ? `blood${slug(s.vessel)}` : s.mode === 'signals' ? `signals${slug(s.target)}` : slug(s.selected).slice(1) || system
+    const h = s.report && s.mode === 'explore' ? s.report.link : [s.body === 'female' && 'female', view].filter(Boolean).join('-')
     if (`#${h}` === mine || (!h && !mine)) return
     mine = h ? `#${h}` : ''
     try {

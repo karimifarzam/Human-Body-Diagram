@@ -1,4 +1,5 @@
 // How a report is drawn: what it names in the colour of what becomes of it, on a body turned to glass.
+import type { Sex } from '../body/atlas.ts'
 import type { Scene } from '../body/looks.ts'
 import { HOME, type System } from '../body/systems.ts'
 import type { Director, Guest } from '../director.ts'
@@ -12,6 +13,8 @@ type Vec = [number, number, number]
 /** A report that is on show */
 export interface Report {
   case: Case
+  /** the body that its items belong to */
+  body: Sex
   items: Item[]
   /** what it names and the body does not have */
   missing: string[]
@@ -95,9 +98,9 @@ export class ReportScene implements Guest {
       }
     }
     // What is only there for orientation must not hide what the report is about
-    const about = main(report.items).filter((i) => i.state !== 'landmark').flatMap((i) => i.parts.map((p) => atlas.box(p)))
+    const about = main(report.items).filter((i) => i.state !== 'landmark').flatMap((i) => i.parts.map((p) => atlas.room(p)))
     for (const [p, i] of this.of) {
-      const b = atlas.box(p)
+      const b = atlas.room(p)
       if (i.state === 'landmark' && !NETS.includes(atlas.system[p]) && about.some((a) => [0, 1, 2].every((k) => Math.abs(a[k] - b[k]) < b[k + 3] + a[k + 3] * 0.4))) this.thin.add(p)
     }
     this.pins = report.items.map((i) => {
@@ -109,7 +112,7 @@ export class ReportScene implements Guest {
         return { part, at: [x, y, z] }
       }
       // The middle of a curved vessel or of a group lies beside it, so take the nearest point that is on it
-      const boxes = own.map((p) => ({ p, b: atlas.box(p), w: 0 }))
+      const boxes = own.map((p) => ({ p, b: atlas.room(p), w: 0 }))
       let all = 0
       const mid: Vec = [0, 0, 0]
       for (const x of boxes) {
@@ -120,7 +123,7 @@ export class ReportScene implements Guest {
       mid.forEach((v, k) => (mid[k] = v / all))
       const off = ({ b }: { b: number[] }) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, Math.abs(mid[k] - b[k]) - b[k + 3])))
       const { p, b } = boxes.reduce((a, c) => (off(c) < off(a) || (off(c) === off(a) && c.w > a.w) ? c : a))
-      const near = [0, 1, 2].map((k) => Math.max(b[k] - b[k + 3], Math.min(b[k] + b[k + 3], mid[k]))) as Vec
+      const box = atlas.box(p), near = [0, 1, 2].map((k) => box[k] + box[k + 3] * Math.max(-1, Math.min(1, (mid[k] - b[k]) / (b[k + 3] || 1)))) as Vec
       const [x, y, z] = body.seat(p, ...near, 0)
       return { part: p, at: [x, y, z] }
     })
@@ -241,7 +244,7 @@ export class ReportScene implements Guest {
       const x = a[0] * p[0] + a[1] * p[1] + a[2] * p[2]
       return [x - size, x + size]
     }))
-    for (const i of items) {
+    this.d.stage.ahead(() => items.forEach((i) => {
       const spots = i.spot ? patches(atlas, i) : []
       if (i.size) this.beads.filter((x) => x.item === i).forEach((x) => ball(body.place(x.on, ...x.at), Math.max(0.03, x.r * 3)))
       // A named place on a long bone is what to look at, not the bone
@@ -250,7 +253,7 @@ export class ReportScene implements Guest {
         ball(body.place(s.part, s.at[0] * flip, s.at[1], s.at[2]), s.r * 1.6)
       }
       else add(body.extent(Uint32Array.from(i.parts), yaw, pitch))
-    }
+    }))
     this.d.stage.goTo(Float32Array.from(box), yaw, pitch, { margin: only ? 1.7 : 1.5, least: only ? 0.07 : 0.1, secs })
   }
 

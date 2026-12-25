@@ -1,11 +1,13 @@
 // Opens the report that a link holds, and puts it away again.
-import { theDirector } from '../actions.ts'
+import { showBody, theDirector } from '../actions.ts'
+import type { Sex } from '../body/atlas.ts'
+import type { Director } from '../director.ts'
 import { get, set, STILL, watch } from '../store.ts'
 import { bringTexts, texts } from '../texts.ts'
 import { drained } from './drain.ts'
-import { read, type Case } from './format.ts'
+import { plain, read, type Case } from './format.ts'
 import { Names } from './names.ts'
-import { resolve } from './resolve.ts'
+import { misfit, resolve } from './resolve.ts'
 import { around, ReportScene, type Report } from './scene.ts'
 
 let scene: ReportScene | null = null
@@ -17,35 +19,47 @@ const BROKEN: Case = {
   note: 'Part of the text behind “case=” is missing or was changed on the way, as some apps do with long links. Copy the whole link again, or ask your assistant for a new one.',
 }
 
+/** What a case speaks of, on one of the two bodies */
+function find(d: Director, value: Case, body: Sex) {
+  const atlas = d.stage.atlasOf(body), names = new Names(atlas)
+  if (get().texts) names.latin((e) => texts.get(e.name)?.l)
+  const { items, snags } = resolve(value, names, atlas)
+  return { body, items, misfit: misfit({ items, snags }), missing: [...new Set(snags.filter((s) => s.kind === 'unknown').map((s) => s.part))] }
+}
+
+/** On the body that the case is about, or else on the one that suits it better */
+function where(d: Director, value: Case) {
+  const { body } = get(), first = find(d, value, value.body ?? body)
+  if (value.body || !first.misfit) return first
+  const other = find(d, value, body === 'male' ? 'female' : 'male')
+  return other.misfit < first.misfit ? other : first
+}
+
+/** With what the removal of nodes does to the parts that drain through them. The body has to be on show for that. */
+function reportOf(d: Director, value: Case, found: ReturnType<typeof find>, link: string): Report {
+  const out = found.items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts), { atlas, ways } = d.stage
+  return { case: value, ...found, link, drained: ways && out.length ? drained(atlas, ways, out) : null }
+}
+
 /** `hash`: the part of an address after the # */
 export async function openReport(hash: string) {
   const d = theDirector()
   if (!d) return
-  const { atlas } = d.stage
   let value = BROKEN
   try {
     value = (await read(hash))?.value ?? BROKEN
   } catch { /* told in the panel */ }
-  const names = new Names(atlas)
-  let found = resolve(value, names, atlas)
-  if (found.snags.some((s) => s.kind === 'unknown')) {
+  let found = where(d, value)
+  if (found.missing.length && !get().texts) {
     // Perhaps it is a Latin name, and these are still on their way
     await bringTexts().catch(() => {})
-    names.latin((e) => texts.get(e.name)?.l)
-    found = resolve(value, names, atlas)
+    found = where(d, value)
   }
-  const { items, snags } = found
-  const out = items.filter((i) => i.state === 'removed' && !i.spot && !i.size).flatMap((i) => i.parts)
-  const report: Report = {
-    case: value, items, link: hash.replace(/^#/, ''),
-    missing: [...new Set(snags.filter((s) => s.kind === 'unknown').map((s) => s.part))],
-    drained: d.stage.ways && out.length ? drained(atlas, d.stage.ways, out) : null,
-  }
-  show(report)
+  if (!(await showBody(found.body))) found = find(d, value, get().body)
+  if (d === theDirector()) show(d, reportOf(d, value, found, hash.replace(/^#/, '')))
 }
 
-function show(report: Report) {
-  const d = theDirector()!
+function show(d: Director, report: Report) {
   scene?.close()
   d.guest = scene = new ReportScene(d, report)
   const shown = report.items.length ? around(d, report.items) : get().shown
@@ -72,6 +86,16 @@ export function point(n: number | null) {
   theScene()?.frame(i)
 }
 
+/** The same report on the other body, which the person has just turned to */
+function turn(d: Director, { case: value }: Report) {
+  const { body } = get()
+  const report = reportOf(d, value, find(d, value, body), plain({ ...value, body }))
+  scene?.close()
+  d.guest = scene = new ReportScene(d, report)
+  set({ report, finding: null })
+  d.draw()
+}
+
 let before: { shown: ReturnType<typeof get>['shown']; around: ReturnType<typeof get>['around']; peel: number } | null = null
 watch((now, was) => {
   if (!now.report) {
@@ -90,5 +114,5 @@ watch((now, was) => {
   if (now.round !== was.round && d) {
     d.guest = scene = new ReportScene(d, now.report)
     d.draw()
-  }
+  } else if (now.body !== was.body && now.body !== now.report.body && d) turn(d, now.report)
 })

@@ -4,6 +4,7 @@ import type { Case } from './format.ts'
 export const EXAMPLE: Case = {
   title: 'Lymph nodes of the left armpit',
   when: 'planned',
+  body: 'female',
   note: 'An example. A node beside a breast tumour held cancer cells, so the nodes of levels I and II are to be taken out. Those of level III stay.',
   items: [
     { part: 'Axillary level I nodes', side: 'left', state: 'removed', note: 'Below the smaller chest muscle. Most of the lymph of the breast and arm comes here first.' },

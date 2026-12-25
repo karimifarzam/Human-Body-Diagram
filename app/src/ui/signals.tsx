@@ -2,14 +2,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { select, sendSignal, theDirector } from '../actions.ts'
 import { use } from '../store.ts'
+import { useEntity } from './atlas.ts'
 import { Go, plot, SideChoice, Track, useFrame } from './bits.tsx'
 import { PauseIcon, PlayIcon } from './icons.tsx'
 import { PICKS } from './ideas.ts'
 
-export const useTarget = () => {
-  const i = use((s) => s.target)
-  return i === null ? null : theDirector()?.stage.atlas.entities[i] ?? null
-}
+export const useTarget = () => useEntity((s) => s.target)
 
 export function SignalHeading({ clock }: { clock?: boolean }) {
   const e = useTarget()

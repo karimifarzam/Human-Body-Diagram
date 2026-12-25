@@ -68,6 +68,10 @@ export function resolve(c: Case, names: Names, atlas: Atlas): { items: Item[]; s
   return { items, snags }
 }
 
+/** How badly a body suits a report: by the names it does not have, then by those it only has for something else.
+ *  Breast is a word for a region of the man's skin, and a structure in the woman. */
+export const misfit = ({ items, snags }: { items: Item[]; snags: Snag[] }) => snags.filter((s) => s.kind === 'unknown').length * 100 + items.filter((i) => i.known).length
+
 function match(q: CaseItem, names: Names, atlas: Atlas, snag: (k: Snag['kind'], text: string) => void): (Match & { known?: string })[] {
   let found = names.find(q.part)
   if (!found.length && (q.side === 'left' || q.side === 'right')) found = names.find(`${q.side} ${q.part}`)

@@ -1,5 +1,5 @@
 // Plays movements on the body: joint angles, muscle effort, and what every muscle does meanwhile.
-import type { Entity, Side } from '../body/atlas.ts'
+import type { Atlas, Entity, Side } from '../body/atlas.ts'
 import type { Stage } from '../body/stage.ts'
 import type { Movement } from './library.ts'
 import type { Pose } from './pose.ts'
@@ -45,6 +45,8 @@ export class Player {
   private byHand: { what: string; pose: Pose; work: [part: number, level: number][]; feet: number } | null = null
 
   private stage: Stage
+  /** the body that the rows are about */
+  private of: Atlas | null = null
   private index = new Map<number, number>()
   private angles: Float32Array
   private from: Float32Array
@@ -67,7 +69,7 @@ export class Player {
   // ---- Commands ----
 
   play(m: Movement, side: Side, load: Load) {
-    const same = m === this.movement && side === this.side && !this.byHand
+    const same = m === this.movement && side === this.side && !this.byHand, { atlas } = this.stage
     this.byHand = null
     this.load = load
     if (!same) {
@@ -75,8 +77,10 @@ export class Player {
       this.side = side
       this.t = 0
       this.ease()
-      this.sample()
-    } else this.efforts()
+    }
+    if (!same || atlas !== this.of) this.stage.ahead(() => this.sample())
+    else this.efforts()
+    this.of = atlas
     this.playing = true
     this.dirty = true
     this.stage.wake()
@@ -259,11 +263,13 @@ export class Player {
     const { body } = this.stage
     const box = Float32Array.of(1e9, -1e9, 1e9, -1e9, 1e9, -1e9)
     const angles = new Float32Array(this.angles.length), ids = Uint32Array.from(parts)
-    for (const p of poses) {
-      body.pose(this.target(p, angles), 0)
-      body.extent(ids, yaw, pitch).forEach((v, k) => (box[k] = k % 2 ? Math.max(box[k], v) : Math.min(box[k], v)))
-    }
-    body.pose(this.angles, this.feet)
+    this.stage.ahead(() => {
+      for (const p of poses) {
+        body.pose(this.target(p, angles), 0)
+        body.extent(ids, yaw, pitch).forEach((v, k) => (box[k] = k % 2 ? Math.max(box[k], v) : Math.min(box[k], v)))
+      }
+      body.pose(this.angles, this.feet)
+    })
     return box
   }
 

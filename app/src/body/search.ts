@@ -1,8 +1,9 @@
 // Finds structures and movements by any name people use for them.
-import type { Atlas, Entity } from './atlas.ts'
+import type { Atlas, Entity, Sex } from './atlas.ts'
 import { MOVEMENTS, type Movement } from '../move/library.ts'
 
-export type Hit = { type: 'entity'; entity: Entity; why?: string } | { type: 'movement'; movement: Movement }
+/** `only`: which body to turn to for it, if the one on show does not have it */
+export type Hit = { type: 'entity'; entity: Entity; why?: string; only?: Sex } | { type: 'movement'; movement: Movement }
 
 interface Row {
   hit: Hit
@@ -19,10 +20,12 @@ const LIFT: Partial<Record<Entity['kind'], number>> = { Muscle: 0.12, Bone: 0.1,
 export class Search {
   private rows: Row[]
 
-  /** `famous` holds names people look for most; they win over obscure ones that match equally well */
-  constructor(atlas: Atlas, famous: ReadonlySet<string> = new Set()) {
-    this.rows = atlas.entities.map((e) => ({
-      hit: { type: 'entity', entity: e },
+  /** `famous` holds names people look for most; they win over obscure ones that match equally well.
+   *  `other` is the body that is not on show: what only that one has is found as well */
+  constructor(atlas: Atlas, famous: ReadonlySet<string> = new Set(), other?: Atlas) {
+    const list = [...atlas.entities.map((e): Hit & { type: 'entity' } => ({ type: 'entity', entity: e })), ...(other?.entities ?? []).filter((e) => !atlas.bySlug.has(e.slug)).map((e): Hit & { type: 'entity' } => ({ type: 'entity', entity: e, only: other!.sex }))]
+    this.rows = list.map((hit) => ({ hit, e: hit.entity })).map(({ hit, e }) => ({
+      hit,
       title: e.title,
       names: [{ text: plain(e.title), weight: 1 }, ...e.also.map((a) => ({ text: plain(a), shown: a, weight: 0.94 }))],
       lift: (LIFT[e.kind] ?? 0) + Math.min(0.1, e.size * 0.25) - (e.group ? 0.04 : 0) - (e.variable ? 0.08 : 0) + (famous.has(e.title) ? 0.1 : 0),

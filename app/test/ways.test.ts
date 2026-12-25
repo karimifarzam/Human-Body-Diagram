@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Side } from '../src/body/atlas.ts'
 import type { Stop } from '../src/flow/ways.ts'
-import { about, atlas, man, ways } from './data.ts'
+import { about, atlas, her, herWays, man, ways } from './data.ts'
 
 const end = (way: Stop[]) => way.at(-1)?.metres ?? 0
 /** The longest way to a structure, and the names along it from the heart or the neck on */
@@ -19,9 +19,9 @@ const inOrder = (names: string[], want: string[]) => {
 
 test('every vessel starts at the heart, the portal vein or the neck', () => {
   const start = { artery: /^(Ascending aorta|Bifurcation of pulmonary trunk)$/, vein: /vena cava|pulmonary vein$|^Coronary sinus$|^Hepatic portal vein$/, lymph: /^(Thoracic duct|Right lymphatic duct)$/ }
-  for (let i = 0; i < man.count; i++) {
-    const want = start[atlas.system[i] as keyof typeof start], way = want ? ways.to(i) : []
-    if (way.length) assert.match(atlas.raw(way[0].part).n, want, atlas.raw(i).n)
+  for (const [{ system, raw }, w] of [[atlas, ways], [her.atlas, herWays]] as const) for (let i = 0; i < man.count; i++) {
+    const want = start[system[i] as keyof typeof start], way = want ? w.to(i) : [], nameOf = (k: number) => raw.call(atlas, k).n
+    if (way.length) assert.match(nameOf(way[0].part), want, nameOf(i))
   }
 })
 
@@ -68,5 +68,5 @@ test('what drains past a group of nodes is known', () => {
 
 test('every lymph vessel and every group of nodes is described', () => {
   assert.ok(atlas.entities.filter((e) => !e.group && atlas.carries(e) === 'lymph').length >= 25)
-  for (const e of atlas.entities) if (e.kind === 'Lymph') assert.ok(about[e.name]?.t, e.name)
+  for (const e of [...atlas.entities, ...her.atlas.entities]) if (e.kind === 'Lymph') assert.ok(about(e.name)?.t, e.name)
 })

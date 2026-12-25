@@ -91,10 +91,18 @@ export class Director {
   /** `view`: where the camera was, when this takes over from a picture that was lost */
   async open(view?: Float32Array) {
     const s = this.stage
+    // Whoever chose the woman last time, or follows a link to her, sees her from the start
+    const her = s.atlas.sex === 'female'
+    const shape = her ? s.fetchShape() : undefined
+    shape?.catch(() => {})
     if (view) this.look(view)
     else this.stage.home(0, 0.5, 0.04)
     this.draw(true)
     await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
+    if (shape) {
+      await shape
+      s.begin()
+    }
     // The graphics driver gets ready for the first picture, and does not say how long it will be
     early.mark('picture', 0.4)
     early.mark('picture', 0.9, 2500)
@@ -116,10 +124,10 @@ export class Director {
       this.draw()
     }, i * 170)
     this.draw()
-    await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve'].map((k) => s.fetch(k, 0))])
+    await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'fat', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve', ...(her ? ['woman'] : [])].map((k) => s.fetch(k, 0))])
     if (s.gone) return
     if (view) {
-      this.update(get(), { ...BLANK, theme: get().theme, quality: get().quality })
+      this.update(get(), { ...BLANK, body: get().body, theme: get().theme, quality: get().quality })
       this.look(view)
       set({ round: get().round + 1 })
     }
@@ -143,6 +151,8 @@ export class Director {
     if (s.mode === 'signals') ['brain', 'muscle', 'bone'].forEach((k) => keys.add(k))
     if (s.selected !== null) this.stage.atlas.ids(this.entity(s.selected), 'l', s.shown.includes('fascia')).forEach((i) => keys.add(this.stage.atlas.system[i]))
     if (s.mode === 'explore') s.shown.flatMap((k) => systemInfo(k).solid).forEach((k) => keys.add(PACK[k] ?? k))
+    // Only a few of her own parts belong to any one system, but what they add matters most
+    if (s.body === 'female') keys.add('woman')
     void this.stage.refine([...keys])
   }
 
@@ -156,17 +166,17 @@ export class Director {
     const changed = (...k: (keyof State)[]) => k.some((x) => now[x] !== was[x])
     if (changed('theme')) this.stage.body.theme(now.theme === 'light')
     if (changed('quality')) this.applyQuality(now.quality)
-    if (changed('mode', 'movement', 'side', 'load')) this.applyMovement(now, was)
+    if (changed('body', 'mode', 'movement', 'side', 'load')) this.applyMovement(now, was)
     if (changed('playing', 'speed')) {
       this.player.speed = now.speed
       if (changed('playing')) this.player.pause(!now.playing)
     }
-    if (changed('mode', 'contract', 'way', 'turn', 'selected', 'side', 'pumping')) this.applyHand(now, was)
-    if (changed('mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
-    if (changed('mode', 'target', 'side')) this.applySignal(now, was)
-    if (changed('mode', 'after')) this.guest?.colours()
-    if (changed('mode', 'shown', 'peel', 'deep', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target', 'after', 'finding')) this.draw()
-    if (changed('mode', 'shown', 'selected')) this.wanted()
+    if (changed('body', 'mode', 'contract', 'way', 'turn', 'selected', 'side', 'pumping')) this.applyHand(now, was)
+    if (changed('body', 'mode', 'bpm', 'slow', 'held', 'vessel')) this.applyBlood(now, was)
+    if (changed('body', 'mode', 'target', 'side')) this.applySignal(now, was)
+    if (changed('body', 'mode', 'after')) this.guest?.colours()
+    if (changed('body', 'mode', 'shown', 'peel', 'deep', 'selected', 'side', 'around', 'movement', 'solo', 'vessel', 'target', 'after', 'finding')) this.draw()
+    if (changed('body', 'mode', 'shown', 'selected')) this.wanted()
     this.stage.wake()
   }
 
@@ -267,7 +277,7 @@ export class Director {
   private applyMovement(now: State, was: State) {
     const m = MOVEMENTS.find((x) => x.id === now.movement)
     if (now.mode === 'move' && m) {
-      const fresh = was.mode !== 'move' || was.movement !== now.movement || was.side !== now.side
+      const fresh = was.mode !== 'move' || was.movement !== now.movement || was.side !== now.side || was.body !== now.body
       if (!fresh) {
         this.player.setLoad(now.load)
         return
@@ -361,7 +371,7 @@ export class Director {
   private applyBlood(now: State, was: State) {
     const b = this.stage.body
     if (now.mode === 'blood') {
-      if (was.mode !== 'blood' || was.vessel !== now.vessel) {
+      if (was.mode !== 'blood' || was.vessel !== now.vessel || was.body !== now.body) {
         this.route = now.vessel === null ? null : this.follow(this.entity(now.vessel), now.side)
         // The pulse shows in full only along the way to the chosen vessel
         const way: Route | null = this.route
@@ -382,7 +392,7 @@ export class Director {
   }
 
   private follow(e: Entity, side: Side): Route {
-    const { atlas, body, ways } = this.stage
+    const { atlas, ways } = this.stage
     const ids = atlas.ids(e, side)
     const lymph = atlas.carries(e) === 'lymph'
     const parts = new Set<number>(ids)
@@ -404,7 +414,7 @@ export class Director {
     if (lymph) atlas.nodesOn(far.map((s) => s.at)).forEach((i) => parts.add(i))
     const [yaw, pitch] = atlas.view(e, side)
     const goal = lymph ? atlas.named('Great lymphatic vessels')?.left ?? [] : atlas.entities.filter((x) => x.kind === 'Heart').flatMap((x) => x.left)
-    const box = body.extent(Uint32Array.from([...ids, ...goal]), yaw * 0.7, pitch * 0.4)
+    const box = this.stage.extent([...ids, ...goal], yaw * 0.7, pitch * 0.4)
     this.stage.goTo(box, yaw * 0.7, pitch * 0.4, { margin: 1.2, least: 0.16 })
     return { parts: [...parts], metres: end(far), via, lymph }
   }
@@ -414,7 +424,7 @@ export class Director {
   private applySignal(now: State, was: State) {
     const b = this.stage.body
     if (now.mode === 'signals') {
-      if (was.mode !== 'signals' || was.target !== now.target || was.side !== now.side) {
+      if (was.mode !== 'signals' || was.target !== now.target || was.side !== now.side || was.body !== now.body) {
         this.signal = now.target === null ? null : new Signal(this.stage, this.entity(now.target), now.side)
         this.ms = 0
         this.place = 0
@@ -426,7 +436,7 @@ export class Director {
           b.signal_all()
           b.speed(0.55)
           b.glow(0, 1)
-          this.stage.home()
+          if (was.body === now.body) this.stage.home()
         }
       }
     } else if (was.mode === 'signals') {
@@ -439,14 +449,14 @@ export class Director {
   }
 
   private frameSignal() {
-    const { atlas, body } = this.stage
+    const { atlas } = this.stage
     const s = get()
     const e = this.entity(s.target!)
     const ids = atlas.ids(e, s.side)
     let yaw = atlas.view(e, s.side)[0] * 0.6
     if (Math.abs(yaw) < 0.25) yaw = s.side === 'l' ? 0.35 : -0.35
     const brain = atlas.named('Precentral gyrus')
-    const box = body.extent(Uint32Array.from([...ids, ...(brain ? [...brain.left, ...brain.right] : [])]), yaw, 0.04)
+    const box = this.stage.extent([...ids, ...(brain ? [...brain.left, ...brain.right] : [])], yaw, 0.04)
     this.stage.goTo(box, yaw, 0.04, { margin: 1.12, least: 0.16 })
   }
 

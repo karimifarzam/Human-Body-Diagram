@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { statSync } from 'node:fs'
 import { test } from 'node:test'
 import { addressOf, HOME, SYSTEMS, systemsIn } from '../src/body/systems.ts'
+import { inFat } from '../src/body/looks.ts'
 import { MOVEMENTS } from '../src/move/library.ts'
 import { roles } from '../src/move/roles.ts'
 import { UNITS } from '../src/move/units.ts'
 import { hasSignal } from '../src/flow/signal.ts'
 import { IDEAS, PICKS, TRY, WAYS } from '../src/ui/ideas.ts'
-import { about, atlas, content, man } from './data.ts'
+import { about, atlas, content, her, man } from './data.ts'
 
 test('every pack named in the index is there, at the size it states', () => {
   for (const s of man.systems) for (const l of s.levels) assert.equal(statSync(new URL(`../public/atlas/${l.file}`, import.meta.url)).size, l.bytes, l.file)
@@ -53,9 +54,9 @@ test('everything a movement names is in the atlas', () => {
 
 test('suggestions lead somewhere', () => {
   for (const s of SYSTEMS) for (const [n] of IDEAS[s.key].list) {
-    const e = atlas.named(n)
-    assert.ok(e, `${s.key}: ${n}`)
-    assert.ok(e.left.some((i) => HOME[atlas.system[i]] === s.key), `${n} belongs to ${s.key}`)
+    const on = [atlas, her.atlas].filter((a) => a.named(n))
+    assert.ok(on.length, `${s.key}: ${n}`)
+    for (const a of on) assert.ok(a.named(n)!.left.some((i) => HOME[a.system[i]] === s.key || (s.key === 'fat' && inFat(a, i))), `${n} belongs to ${s.key}`)
   }
   for (const n of TRY) assert.ok(atlas.named(n), n)
   for (const [n] of WAYS) assert.equal(atlas.named(n)?.kind, 'Artery', n)
@@ -65,7 +66,7 @@ test('suggestions lead somewhere', () => {
 test('the fascia is one described sheet, and shares its tendons with the muscles', () => {
   const sheet = man.parts.filter((p) => p.s === 'fascia')
   assert.equal(new Set(sheet.map((p) => p.n)).size, sheet.length, 'each region once')
-  for (const p of sheet) assert.ok(p.x !== undefined && about[p.n]?.t, p.n)
+  for (const p of sheet) assert.ok(p.x !== undefined && about(p.n)?.t, p.n)
   for (const n of ['Iliotibial tract', 'Plantar aponeurosis', 'Epicranial aponeurosis']) {
     const e = atlas.named(n)!
     assert.deepEqual(new Set(atlas.ids(e, 'l').map((i) => atlas.system[i])), new Set(['muscle']), n)
@@ -91,10 +92,12 @@ test('every system has its own address', () => {
 })
 
 test('addresses are unique, titles are clean', () => {
-  // Some hosts pass on only plain names, and keep a few for themselves
-  const taken = /^(settings|sidebar|customize|upgrade|downloads|comment-.*)$/
-  for (const a of [...atlas.entities.map((e) => e.slug), ...MOVEMENTS.map((m) => `move-${m.id}`)]) assert.ok(/^[a-z0-9-]+$/.test(a) && !taken.test(a), a)
-  assert.equal(new Set(atlas.entities.map((e) => e.slug)).size, atlas.entities.length)
-  for (const e of atlas.entities) assert.ok(!/[_*;<>]| {2}|\.$/.test(e.title), e.title)
-  assert.ok(Object.values(about).filter((x) => x.l).length > 1500)
+  // Some hosts pass on only plain names, and keep a few for themselves. What starts with `female-` is on her.
+  const taken = /^(settings|sidebar|customize|upgrade|downloads|comment-.*|(fe)?male)$/, own = (a: string) => !her.atlas.bySlug.has(/^female-(.+)$/.exec(a)?.[1] ?? '')
+  for (const { entities } of [atlas, her.atlas]) {
+    for (const a of [...entities.map((e) => e.slug), ...MOVEMENTS.map((m) => `move-${m.id}`)]) assert.ok(/^[a-z0-9-]+$/.test(a) && !taken.test(a) && own(a), a)
+    assert.equal(new Set(entities.map((e) => e.slug)).size, entities.length)
+    for (const e of entities) assert.ok(!/[_*;<>]| {2}|\.$/.test(e.title), e.title)
+    assert.ok(entities.filter((e) => about(e.name)?.l).length > 1500)
+  }
 })

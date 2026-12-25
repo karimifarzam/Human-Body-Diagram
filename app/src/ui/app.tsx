@@ -1,11 +1,13 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
-import { clear, openMode, pump, showSystem, theDirector } from '../actions.ts'
+import { clear, openMode, pump, showBody, showSystem, theDirector } from '../actions.ts'
+import type { Sex } from '../body/atlas.ts'
 import { SYSTEMS } from '../body/systems.ts'
 import { HOME } from '../home.ts'
 import { jointOf } from '../move/joints.ts'
 import { get, set, use, type Mode } from '../store.ts'
+import { Choice } from './bits.tsx'
 import { Beat, BloodDetails, BloodHeading } from './blood.tsx'
 import { BloodTab, BodyTab, ChevronIcon, CloseIcon, MoveTab, SearchIcon, SettingsIcon, SignalTab, WholeIcon } from './icons.tsx'
 import { Control, Details, Heading, Inspector, Suggestions, useSelected } from './inspector.tsx'
@@ -54,6 +56,24 @@ function Modes() {
         <Tabs.Indicator className="modes-mark" />
       </Tabs.List>
     </Tabs.Root>
+  )
+}
+
+/** Which of the two bodies is on show. Hers is on its way as soon as someone reaches for the switch. */
+function Bodies() {
+  const coming = use((s) => s.coming)
+  const body = use((s) => (s.coming ? 'female' : s.body))
+  const missed = use((s) => s.missed)
+  useEffect(() => {
+    if (!missed) return
+    const t = setTimeout(() => set({ missed: false }), 7000)
+    return () => clearTimeout(t)
+  }, [missed])
+  return (
+    <div className="bodies" data-coming={coming || undefined} onPointerEnter={() => void theDirector()?.stage.fetchHer().catch(() => {})}>
+      <Choice<Sex> small label="Body" value={body} onChange={(b) => void showBody(b, true)} options={[{ value: 'male', name: 'Male' }, { value: 'female', name: 'Female' }]} />
+      <p role="status">{missed && 'The female body did not arrive. Check the connection and try again.'}</p>
+    </div>
   )
 }
 
@@ -122,7 +142,8 @@ export function App() {
       {report && <Suspense><Callouts few={!wide} /></Suspense>}
       <i className="scrim" />
       <header className="top" data-dock="top" data-pad="4">
-        {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}Human body</p>}
+        {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}<span>Human body</span></p>}
+        {ready && <Bodies />}
         {wide && <Modes />}
         <div className="top-end">
           <SearchButton short={!wide} />
@@ -256,7 +277,8 @@ function useKeys() {
         e.preventDefault()
         if (s.mode === 'move') set({ playing: !s.playing })
         else if (s.mode === 'explore') pump()
-      } else if (/^[1-9]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
+      } else if (e.key === 'b') void showBody(s.body === 'male' ? 'female' : 'male', true)
+      else if (/^[1-9]$/.test(e.key) && s.mode === 'explore') showSystem(SYSTEMS[Number(e.key) - 1].key)
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)

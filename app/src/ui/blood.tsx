@@ -1,6 +1,7 @@
 // Blood: the beating heart, the rate it beats at, and the way to any vessel.
 import { useMemo, useRef } from 'react'
 import { focusVessel, theDirector } from '../actions.ts'
+import { useEntity } from './atlas.ts'
 import { WAYS } from './ideas.ts'
 import { BLOOD_SPEED, breathsFor, ecg, litresPerMinute, phaseAt, phases, PULSE_SPEED, RATES, strokeVolume, VEIN_SPEED } from '../flow/heart.ts'
 import { set, use } from '../store.ts'
@@ -15,8 +16,7 @@ const Pace = () => {
 }
 
 export function BloodHeading({ pace }: { pace?: boolean }) {
-  const vessel = use((s) => s.vessel)
-  const e = vessel === null ? null : theDirector()?.stage.atlas.entities[vessel]
+  const e = useEntity((s) => s.vessel)
   return (
     <header className="heading">
       <h1>{e?.title ?? 'Heart and circulation'}</h1>

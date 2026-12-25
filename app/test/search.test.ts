@@ -5,7 +5,7 @@ import { FAMOUS } from '../src/ui/ideas.ts'
 import { about, atlas } from './data.ts'
 
 const search = new Search(atlas, FAMOUS)
-search.latin((e) => about[e.name]?.l)
+search.latin((e) => about(e.name)?.l)
 const top = (q: string) => {
   const h = search.find(q)[0]
   return !h ? 'nothing' : h.type === 'entity' ? h.entity.title : h.movement.name

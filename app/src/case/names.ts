@@ -128,7 +128,7 @@ export class Names {
   }
 
   private host(on: string): Entity | undefined {
-    const i = this.atlas.man.parts.findIndex((p) => p.n === on && p.s !== 'patch')
+    const i = this.atlas.man.parts.findIndex((p, k) => p.n === on && p.s !== 'patch' && this.atlas.of(k))
     return i < 0 ? undefined : this.atlas.of(i)
   }
 

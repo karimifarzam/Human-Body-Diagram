@@ -1,5 +1,6 @@
 // Things a person can do. Controls, search, links and gestures all go through here.
-import type { Entity, Side } from './body/atlas.ts'
+import type { Entity, Sex, Side } from './body/atlas.ts'
+import { inFat, WRAPS } from './body/looks.ts'
 import { HOME, type System } from './body/systems.ts'
 import type { Director } from './director.ts'
 import { MOVEMENTS, type Movement } from './move/library.ts'
@@ -11,26 +12,68 @@ let director: Director | null = null
 export const attach = (d: Director | null) => void (director = d)
 export const theDirector = () => director
 
+let wanted: Sex = 'male'
+/**
+ * Turn into the other body. What is selected stays so if that body has it. `own`: the person chose it, and will
+ * find it again next time. Settles once the body is on show, and gives false if it did not arrive.
+ */
+export async function showBody(body: Sex, own = false): Promise<boolean> {
+  const d = director
+  if (own) set({ own: body, missed: false })
+  wanted = body
+  if (!d) return false
+  if (get().body !== body && body === 'female') {
+    set({ coming: true })
+    try {
+      await d.stage.fetchHer()
+    } catch {
+      if (wanted === body) set({ coming: false, missed: true, own: get().body })
+      return false
+    }
+    // The person may have changed their mind while it was on its way
+    if (wanted !== body || director !== d) return false
+  }
+  if (get().body !== body) {
+    const was = d.stage.atlas
+    d.stage.become(body)
+    const s = get(), now = d.stage.atlas
+    const same = (i: number | null) => (i === null ? null : now.bySlug.get(was.entities[i].slug)?.index ?? null)
+    const selected = same(s.selected)
+    set({ body, coming: false, hover: null, selected, vessel: same(s.vessel), target: same(s.target), solo: same(s.solo), ...(selected === null && s.selected !== null ? STILL : {}) })
+  } else set({ coming: false })
+  return true
+}
+
+/** Do something with a structure, on the body that has it */
+function on(e: Entity, then: () => void) {
+  const d = director
+  if (!d) return
+  const here = () => d.stage.atlas.entities[e.index] === e
+  if (here()) then()
+  else void showBody(d.stage.atlas.sex === 'male' ? 'female' : 'male').then((there) => there && here() && then())
+}
+
 const INNER = /sphenoid|ethmoid|vomer|palatine|concha|septal|sinus|arytenoid|corniculate/i
 
 /** Look at one structure. Links and search fly there; a tap in the scene leaves the camera alone. */
-export function select(e: Entity, { side, fly = true, around }: { side?: Side; fly?: boolean; around?: Around } = {}) {
-  const d = director
-  if (!d) return
+export const select = (e: Entity, how: { side?: Side; fly?: boolean; around?: Around } = {}) => on(e, () => choose(e, how))
+
+function choose(e: Entity, { side, fly = true, around }: { side?: Side; fly?: boolean; around?: Around }) {
+  const d = director!
   const s = get()
   const { atlas } = d.stage
   const where = side ?? s.side
   const parts = e.left.length ? e.left : e.right
   const systems = new Set(parts.map((i) => atlas.system[i]))
   // Where it can be seen: in what is on show, or else where most of it belongs
-  const homes = parts.map((i) => HOME[atlas.system[i]])
+  const homes = parts.map((i) => (s.shown.includes('fat') && inFat(atlas, i) ? 'fat' : HOME[atlas.system[i]]))
   const share = (k: System) => homes.filter((h) => h === k).length
   const home = homes.find((h) => s.shown.includes(h)) ?? homes.reduce((a, b) => (share(b) > share(a) ? b : a))
   const visible = s.mode === 'explore' && s.shown.some((k) => k === home || (k === 'muscle' && (systems.has('bone') || systems.has('joint'))))
   const shown: System[] = visible ? s.shown : [home]
   // Where no muscles are drawn, bones and whole joints stand free, save for a few deep inside the skull
   const free = (e.kind === 'Bone' || (e.kind === 'Joint' && e.group)) && !shown.includes('muscle')
-  const buried = free ? INNER.test(e.name) : atlas.cover(e) > 0.3 || home === 'skin'
+  const buried = free ? INNER.test(e.name) : atlas.cover(e) > (home === 'organ' ? 0.17 : 0.3) || home === 'skin' || home === 'fat'
   const layer = e.kind === 'Muscle' ? Math.min(...parts.map((i) => atlas.layer[i])) : atlas.layers
   set({
     mode: 'explore', selected: e.index, side: where, shown, around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel: Math.min(s.peel, layer), solo: null,
@@ -69,23 +112,23 @@ export function showSystem(k: System, add = get().combine) {
   let shown: System[]
   if (add) shown = s.shown.includes(k) ? (s.shown.length > 1 ? s.shown.filter((x) => x !== k) : s.shown) : [...s.shown, k]
   else shown = [k]
-  set({ mode: 'explore', shown, peel: (k === 'muscle' || k === 'fascia') && !add ? 0 : s.peel, selected: null, ...STILL, around: s.report ? s.around : 'solid' })
+  set({ mode: 'explore', shown, peel: (k === 'muscle' || k === 'fascia' || k === 'fat') && !add ? 0 : s.peel, selected: null, ...STILL, around: s.report ? s.around : 'solid' })
 }
 
-/** Depth from the skin (0) over the fascia (1) and through the muscle layers to the bones (layers + 2) */
+/** Depth from the skin (0) over the coverings under it and through the muscle layers to the bones, which come last */
 export function depthOf(layers: number, s = get()): number | null {
-  if (s.shown.includes('skin')) return 0
-  if (s.shown.includes('fascia')) return 1
-  if (s.shown.includes('muscle')) return 2 + s.peel
-  if (s.shown.includes('bone')) return 2 + layers
+  const wrap = WRAPS.findIndex((k) => s.shown.includes(k))
+  if (wrap >= 0) return wrap
+  if (s.shown.includes('muscle')) return WRAPS.length + s.peel
+  if (s.shown.includes('bone')) return WRAPS.length + layers
   return null
 }
 
 export function setDepth(d: number, layers: number) {
   const s = get()
-  const rest = s.shown.filter((k) => !['skin', 'fascia', 'muscle', 'bone'].includes(k))
-  const at = d <= 0 ? 'skin' : d < 2 ? 'fascia' : d < 2 + layers ? 'muscle' : 'bone'
-  set({ shown: [at, ...rest], peel: at === 'muscle' ? d - 2 : 0 })
+  const rest = s.shown.filter((k) => !WRAPS.includes(k) && k !== 'muscle' && k !== 'bone')
+  const at = WRAPS[Math.max(0, d)] ?? (d < WRAPS.length + layers ? 'muscle' : 'bone')
+  set({ shown: [at, ...rest], peel: at === 'muscle' ? d - WRAPS.length : 0 })
 }
 
 export function openMode(mode: Mode) {
@@ -105,10 +148,6 @@ export function openMovement(m: Movement | string, side = get().side, solo: numb
 /** Watch a muscle at work in one of its movements */
 export const watchRole = (r: Role, e: Entity, side: Side) => openMovement(r.movement, sideFor(r, side), e.index)
 
-export function sendSignal(e: Entity, side = get().side) {
-  set({ mode: 'signals', target: e.index, side, search: false, ...STILL })
-}
+export const sendSignal = (e: Entity, side = get().side) => on(e, () => set({ mode: 'signals', target: e.index, side, search: false, ...STILL }))
 
-export function focusVessel(e: Entity, side = get().side) {
-  set({ mode: 'blood', vessel: e.index, side, search: false, ...STILL })
-}
+export const focusVessel = (e: Entity, side = get().side) => on(e, () => set({ mode: 'blood', vessel: e.index, side, search: false, ...STILL }))

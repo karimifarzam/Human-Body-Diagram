@@ -1,21 +1,26 @@
 // What a group of lymph nodes takes in: which areas of the body send their lymph through it, and how much of it.
-import type { Atlas, Side } from '../body/atlas.ts'
+import type { Atlas, Sex, Side } from '../body/atlas.ts'
 import type { Ways } from '../flow/ways.ts'
 
-/** Areas in plain words, by the vessels that gather their lymph, and the most of it that they take. Trunks,
- *  ducts and plexuses only pass it on. */
-const AREAS: [vessels: string, area: string, most?: number][] = [
+/** Areas in plain words, by the vessels that gather their lymph, the most of it that they take, and the body that
+ *  this is so in, if not in both. Trunks, ducts and plexuses only pass it on. */
+const AREAS: [vessels: string, area: string, most?: number, only?: Sex][] = [
   ['Superficial lymphatic vessels of upper limb', 'Skin of the arm and hand'],
   ['Deep lymphatic vessels of upper limb', 'Muscles and bones of the arm'],
   ['Superficial lymphatic vessels of upper trunk', 'Skin of the chest and upper back'],
   // The rest runs along the breastbone
-  ['Superficial lymphatic vessels of upper trunk', 'Breast', 0.8],
+  ['Superficial lymphatic vessels of upper trunk', 'Breast', 0.8, 'male'],
+  ['Lymphatic vessels of breast', 'Breast', 0.8],
   ['Parasternal lymphatic vessels', 'Inner side of the breast'],
   ['Superficial lymphatic vessels of lower limb', 'Skin of the leg and foot'],
   ['Posterior superficial lymphatic vessels of leg', 'Skin of the back of the calf'],
   ['Deep lymphatic vessels of lower limb', 'Muscles and bones of the leg'],
   ['Superficial lymphatic vessels of lower trunk', 'Skin of the belly, buttock and genitals'],
-  ['Lymphatic vessels of pelvis', 'Organs of the pelvis'],
+  ['Lymphatic vessels of uterus', 'Womb'],
+  ['Lymphatic vessels of vagina', 'Vagina'],
+  ['Lymphatic vessels of ovary', 'Ovary'],
+  ['Lymphatic vessels of pelvis', 'Organs of the pelvis', 1, 'male'],
+  ['Lymphatic vessels of pelvis', 'Bladder and rectum', 1, 'female'],
   ['Lymphatic vessels of testis', 'Testis'],
   ['Lumbar lymphatic vessels', 'Kidneys and the back wall of the belly'],
   ['Lymphatic vessels of intestines', 'Bowel'],
@@ -51,7 +56,7 @@ export function drained(atlas: Atlas, ways: Ways, parts: number[]): Drained | nu
   const past = ways.past(nodes, sides)
   const areas = [...past].flatMap(([i, share]): (Area & { at: number })[] => {
     if (share < 0.15) return []
-    return AREAS.flatMap(([v, name, most = 1], at) => (v === atlas.raw(i).n ? [{ name, ...(atlas.sideOf[i] && { side: atlas.sideOf[i] === 1 ? 'l' as const : 'r' as const }), share: Math.min(share, most), at }] : []))
+    return AREAS.flatMap(([v, name, most = 1, only = atlas.sex], at) => (v === atlas.raw(i).n && only === atlas.sex ? [{ name, ...(atlas.sideOf[i] && { side: atlas.sideOf[i] === 1 ? 'l' as const : 'r' as const }), share: Math.min(share, most), at }] : []))
   })
   areas.sort((a, b) => Math.round((b.share - a.share) * 3) || a.at - b.at)
   return areas.length ? { areas: areas.map(({ at: _, ...a }) => a), parts: [...past].filter(([, s]) => s > 0.3).map(([i]) => i) } : null

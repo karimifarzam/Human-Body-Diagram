@@ -8,10 +8,10 @@ import { clean, LIMITS, plain, quick, read, sizeOf, wrap, type Case } from '../s
 import { Names } from '../src/case/names.ts'
 import { middle, patches, resolve } from '../src/case/resolve.ts'
 import { spread } from '../src/case/spread.ts'
-import { about, atlas, ways } from './data.ts'
+import { about, atlas, bodies, her, herWays, ways } from './data.ts'
 
 const names = new Names(atlas)
-names.latin((e) => about[e.name]?.l)
+names.latin((e) => about(e.name)?.l)
 const make = (...items: Partial<Case['items'][number]>[]) => clean({ title: 'x', items: items.map((i) => ({ state: 'affected', ...i })) }).value
 const show = (...items: Partial<Case['items'][number]>[]) => resolve(make(...items), names, atlas)
 
@@ -119,10 +119,18 @@ test('marks and findings lie on what they belong to', () => {
   assert.ok(disc.dir[2] < 0 && disc.dir[0] > 0)
 })
 
-test('the example can be shown as it is', () => {
-  const { items, snags } = resolve(EXAMPLE, names, atlas)
-  assert.deepEqual(snags, [])
-  assert.equal(items.length, EXAMPLE.items.length)
+test('the example can be shown as it is, on either body', () => {
+  for (const [sex, w] of [['female', herWays], ['male', ways]] as const) {
+    const { items, snags } = resolve(EXAMPLE, bodies[sex].names, bodies[sex].atlas)
+    assert.deepEqual(snags, [])
+    assert.equal(items.length, EXAMPLE.items.length)
+    const out = drained(bodies[sex].atlas, w, items.filter((i) => i.state === 'removed').flatMap((i) => i.parts))!
+    const breast = out.areas.filter((a) => /^Breast/.test(a.name))
+    assert.ok(breast.length === 1 && breast[0].share > 0.6 && breast[0].share < 0.9, `${sex}: ${breast[0]?.share}`)
+  }
+  assert.equal(EXAMPLE.body, 'female')
+  assert.equal(her.atlas.named('Breast')?.kind, 'Organ')
+  const { items } = resolve(EXAMPLE, names, atlas)
   const out = drained(atlas, ways, items.filter((i) => i.state === 'removed').flatMap((i) => i.parts))!
   const share = (n: RegExp) => out.areas.find((a) => n.test(a.name))?.share ?? 0
   assert.ok(share(/arm and hand/) > 0.95 && share(/^Breast/) === 0.8)

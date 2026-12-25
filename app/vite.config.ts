@@ -63,7 +63,7 @@ function earlyStart(marks: Record<string, string>): Plugin {
           const url = `${base}atlas/${text ? name.replace(/bin$/, 'json') : name}${marks[`atlas/${name}`] ?? ''}`
           return [url, Buffer.byteLength(text ? asText(name, packed) : packed), how]
         }
-        const man = JSON.parse(gunzipSync(await readFile(join(atlas, 'atlas.bin'))).toString()) as { systems: { key: string; levels: { file: string }[] }[] }
+        const man = JSON.parse(gunzipSync(await readFile(join(atlas, 'atlas.bin'))).toString()) as { systems: { key: string; levels: { file: string }[] }[]; shape: { file: string } }
         const simplest = (...keys: string[]) => Promise.all(keys.map((k) => file(man.systems.find((s) => s.key === k)!.levels[0].file, { priority: 'low' })))
         const engine = async (kind: Kind) => {
           const [code, wasm] = ['engine.js', 'engine_bg.wasm'].map((f) => `src/engine/${kind}/${f}`)
@@ -77,7 +77,7 @@ function earlyStart(marks: Record<string, string>): Plugin {
           }
         }
         const index = (name: string) => file(name, marks[`atlas/${name}`] ? {} : { cache: 'no-cache' })
-        const plan: Plan = { files: [await index('atlas.bin'), await index('content.bin'), ...await simplest('bone', 'joint')], next: (await simplest('muscle')).map(([url]) => url), engine: { webgpu: await engine('webgpu'), webgl: await engine('webgl') } }
+        const plan: Plan = { files: [await index('atlas.bin'), await index('content.bin'), ...await simplest('bone', 'joint')], hers: [await file(man.shape.file, { priority: 'low' })], next: (await simplest('muscle')).map(([url]) => url), engine: { webgpu: await engine('webgpu'), webgl: await engine('webgl') } }
         const { code } = await transformWithOxc(await readFile(join(root, 'src/early.ts'), 'utf8'), 'early.ts')
         return html.replace('<!-- src/early.ts -->', () => `<script>\n{\nconst PLAN = ${JSON.stringify(plan)}\n${code.replace(/^export .*$/gm, '').replace(/^\/\/.*$/gm, '').trim()}\n}\n</script>`)
       },
