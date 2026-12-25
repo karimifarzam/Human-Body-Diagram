@@ -263,3 +263,38 @@ Parietal abdominal lymph nodes: The nodes along the aorta and the inferior vena 
 Parietal pelvic lymph nodes: The nodes along the iliac vessels and on the walls of the pelvis.
 Visceral pelvic lymph nodes: The nodes beside the organs of the pelvis: the bladder and the rectum.
 Lymphoid organs: The spleen, the thymus and the tonsils, together with all the lymph nodes. White blood cells mature, wait and meet germs in them.
+Temporomandibular joint: The hinge of the jaw, just in front of the ear. The lower jaw first turns and then slides forward, so the mouth can open wide.
+Articular disc of temporomandibular joint: A pad that rides between the jaw and the skull. When it slips out of place, the jaw clicks.
+Laryngeal joints: The joints between the cartilages of the voice box. They tighten and slacken the vocal cords, which sets the pitch of the voice.
+Joints of vertebral column: The discs, small joints and ligaments that link the vertebrae. Each level moves a few degrees, and together they bend and turn the whole spine.
+Intervertebral symphysis; Cartilaginous joints of vertebral column; Intervertebral disc C2-C3; Intervertebral disc C3-C4; Intervertebral disc C4-C5; Intervertebral disc C5-C6; Intervertebral disc C6-C7; Intervertebral disc C7-T1; Intervertebral disc T1-T2; Intervertebral disc T2-T3; Intervertebral disc T3-T4; Intervertebral disc T4-T5; Intervertebral disc T5-T6; Intervertebral disc T6-T7; Intervertebral disc T7-T8; Intervertebral disc T8-T9; Intervertebral disc T9-T10; Intervertebral disc T10-T11; Intervertebral disc T11-T12; Intervertebral disc T12-L1; Intervertebral disc L1-L2; Intervertebral disc L2-L3; Intervertebral disc L3-L4; Intervertebral disc L4-L5; Intervertebral disc L5-S1: A cushion between two vertebrae, with a tough ring around a soft core. It lets the spine bend and takes up shocks. In a slipped disc, the core pushes through the ring and can press on a nerve.
+Sacrococcygeal symphysis: Where the tailbone meets the sacrum. It gives a little when you sit down.
+Costovertebral joints; Joint of head of rib; Synovial joints of thorax; Thoracic joints: Where the ribs meet the spine. The ribs turn here with every breath and lift the chest.
+Joints of pectoral girdle; Synovial joints of pectoral girdle: The joints at the two ends of the collarbone. They let the shoulder blade ride up, down and around the ribs when the arm moves.
+Acromioclavicular joint: Where the collarbone meets the tip of the shoulder blade, on top of the shoulder. A fall on the shoulder can tear its ligaments, which is called a separated shoulder.
+Sternoclavicular joint: Where the collarbone meets the breastbone. It is the only joint that ties the arm to the trunk.
+Glenohumeral joint: The ball and socket of the shoulder. The socket is shallow, so the arm reaches further than any other limb, and the joint comes out of place more often than any other.
+Glenoid labrum: A rim of tough cartilage around the shallow socket of the shoulder. It deepens the socket and helps to keep the ball in.
+Elbow joint: A hinge between the upper arm bone and the two bones of the forearm. The same capsule also holds the pivot that turns the palm up and down.
+Distal radio-ulnar joint: Beside the wrist, on the side of the little finger. The end of the radius swings around the ulna here when you turn the palm up or down.
+Radiocarpal joint: The wrist itself, between the radius and the first row of wrist bones. It bends the hand forward, back and to either side.
+Intercarpal joints: The small joints among the eight wrist bones. The bones glide on one another and add to the bend of the wrist.
+Carpometacarpal joints: Where the palm meets the wrist. The one at the base of the thumb is a saddle, which lets the thumb reach across the palm. The others move little.
+Intermetacarpal joints: Where the bones of the palm touch at their bases. They let the palm cup a little.
+Metacarpophalangeal joints: The knuckles. They bend the fingers, spread them and bring them together.
+Interphalangeal joints of hand: The hinges within the fingers, two in each finger and one in the thumb. They only bend and straighten.
+Joints of hand: All the joints from the wrist to the fingertips.
+Pubic symphysis: A pad of cartilage that joins the two halves of the pelvis at the front. It gives slightly, and loosens before a birth.
+Sacro-iliac joint: Where the spine meets the pelvis. It moves only a few degrees, and passes the weight of the trunk to the legs.
+Hip joint: A deep ball and socket between the thigh bone and the pelvis. It carries the weight of the body, and gives up some of the reach of the shoulder for strength.
+Acetabular labrum: A rim of tough cartilage around the socket of the hip. It deepens the socket and seals the joint.
+Knee joint: The largest joint of the body, between the thigh bone, the shin bone and the kneecap. It bends like a hinge, and can turn a little once it is bent. Two menisci and four main ligaments keep it steady.
+Superior tibiofibular joint: A small joint just below the knee, between the shin bone and the head of the fibula. It gives a little when the ankle moves.
+Ankle joint: The hinge between the two bones of the lower leg and the talus. It lifts the foot and points it down. Tipping the sole in and out happens in the joints below it.
+Intertarsal joints: The joints among the bones at the back of the foot. They tip the sole in and out, so the foot can follow uneven ground.
+Tarsometatarsal joints: Where the middle of the foot meets the long bones in front, also called the Lisfranc joints. They move very little and hold up the arch across the foot.
+Intermetatarsal joints: Where the long bones of the foot touch at their bases. Tight ligaments hold them together.
+Metatarsophalangeal joints: The joints at the ball of the foot, where the toes begin. They bend back with every step as the heel lifts.
+Interphalangeal joints of foot: The small hinges within the toes, two in each toe and one in the big toe.
+Joints of foot: All the joints from the heel to the tips of the toes.
+Articular capsule of temporomandibular joint; Articular capsule of acromioclavicular joint; Articular capsule of sternoclavicular joint; Articular capsule of glenohumeral joint; Articular capsule of elbow joint; Articular capsule of radiocarpal joint; Articular capsules of metacarpophalangeal joints; Articular capsules of proximal interphalangeal joints; Articular capsules of distal interphalangeal joints; Articular capsule of hip joint; Articular capsule of knee joint; Articular capsule of superior tibiofibular joint; Articular capsules of metatarsophalangeal joints; Articular capsules of proximal interphalangeal joints of foot; Articular capsules of distal interphalangeal joints of foot; Articular capsule of interphalangeal joint of great toe: A sleeve of tough tissue around the joint. Its lining makes the fluid that lets the bones glide.

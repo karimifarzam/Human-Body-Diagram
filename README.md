@@ -1,6 +1,6 @@
 # Human body
 
-A 3D atlas of the human body that runs in the browser, on a computer or a phone. Peel it from skin to bone, search for any muscle or bone, contract a muscle that lies out of sight, play a movement and read how hard each muscle works, follow a heartbeat, or trace a command from the brain to a muscle.
+A 3D atlas of the human body that runs in the browser, on a computer or a phone. Peel it from skin to bone, search for any muscle or bone, contract a muscle that lies out of sight, turn a joint about its pivot, play a movement and read how hard each muscle works, follow a heartbeat, or trace a command from the brain to a muscle.
 
 ![The muscles of the whole body, with the systems to choose from below](docs/open.webp)
 
@@ -34,13 +34,19 @@ VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/project
 
 **One joint up close.** Pick a joint, a ligament or a bone and move it the same way. The pivot and the axis it turns about are drawn on the body, the panel gives the angle and the usual range, and names what pulls. Joints that move in several ways have a slider for each.
 
+![The shoulder joint, turned out to 80 degrees](docs/joint.webp)
+
 **Move.** 57 movements, from a shrug to walking. Each lists the muscles at work, how hard each one works at that moment, and whether it is shortening, lengthening or holding. Pause, drag through the movement, slow it down, or add weight.
 
 ![Halfway through a squat](docs/squat.webp)
 
-**Blood.** A beating heart that sends a pulse out through the arteries with every beat. Change the heart rate, drag through one beat, or follow the blood to one place. Lymph vessels can be followed too, from where the lymph is picked up to where it joins the blood.
+**Blood.** A beating heart that sends a pulse out through the arteries with every beat. Change the heart rate, drag through one beat, or follow the blood to one place.
 
 ![The circulation, held in the middle of a heartbeat](docs/blood.webp)
+
+**Lymph.** The whole network, from the fine vessels under the skin past 468 nodes to the two ducts that empty into the blood at the neck. Pick a vessel and follow the lymph from there, past the nodes on its way.
+
+![The lymphatic system: vessels, nodes, spleen and thymus](docs/lymph.webp)
 
 **Signals.** Pick a muscle and watch the command leave the motor cortex, cross over, run down the cord and out along the nerves, with the distance and the milliseconds for every stretch.
 
@@ -54,15 +60,15 @@ Every structure, movement and route has its own address, such as `#levator-scapu
 
 ## How it works
 
-**The engine** is written in Rust with [wgpu](https://github.com/gfx-rs/wgpu) and compiled to WebAssembly. It draws with WebGPU (0.2 MB to download) and falls back to WebGL 2 (1.1 MB) where that is missing.
+**The engine** is written in Rust with [wgpu](https://github.com/gfx-rs/wgpu) and compiled to WebAssembly. It draws with WebGPU (0.2 MB to download) and falls back to WebGL 2 (about 1 MB) where that is missing.
 
 **The light** follows cinematic rendering of CT scans. While the body moves, six softboxes are worked out in closed form, with one soft shadow and ambient occlusion. As soon as it rests, every frame adds real shadowed light samples, several hundred in the end, so that soft shadows, light caught between muscles and light glowing through thin tissue settle into a finished picture. CT cinematic rendering traces rays through a scanned volume; this reaches a similar look on surfaces that can still be peeled apart and moved.
 
-**The model** has 1,793 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (2.1, 4.9 and 13.6 MB in total), so the first picture needs about 1.6 MB of shapes and finer ones follow.
+**The model** has 1,838 named structures. Only the left half and the midline are stored; the right half is drawn as a mirror image. Each system comes in three levels of detail (0.9, 5.0 and 11.7 MB in total). The skeleton appears first, after 0.16 MB of shapes, the muscles follow with 0.34 MB, and finer shapes arrive while you look around.
 
 **Movement** runs on 135 joints. The shoulder blade glides on the ribs, and muscles lie on tracks that are held by bones and bend around joints. A muscle that shortens gets thicker, because its volume stays the same.
 
-**Nerve routes** are found on the nerves of the model itself: from the right level of the spinal cord, along the named nerves, to the place where the nerve enters the muscle.
+**Nerve routes** are found on the nerves of the model itself: from the right level of the spinal cord, along the named nerves, to the place where the nerve enters the muscle. Blood and lymph find their way along the vessels in the same manner.
 
 **The interface** is React with [Base UI](https://base-ui.com).
 
@@ -96,7 +102,7 @@ pipeline/run.sh ../anatomy
 
 ## Check it
 
-`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, and that the heart keeps to physiology.
+`npm test` in `app` checks that joints stay within their range, that every muscle has its ends, nerve and description, that search finds what people type, that blood and lymph take their textbook ways, and that the heart keeps to physiology.
 
 A second check bends the body through every movement and lists the soft parts that drift from the skeleton, come apart or stretch the most, so you know where to look after a change:
 
@@ -116,6 +122,8 @@ Every mode has been walked through in Chromium, with WebGPU and with WebGL, in w
 - How hard each muscle works is a teaching estimate, set by hand for each movement. It is not a recording of a person.
 - Joint ranges and rhythms follow published values. Heart output, pulse and nerve speeds are typical adult values.
 - Some structures are missing from the source model and were drawn along their textbook course: the phrenic nerve, the inferior gluteal nerve, the muscular branches of the cervical plexus, half of the cauda equina, the motor pathway through brain and cord, and the last branch from each nerve into its muscle. Brows, lashes and the inner walls of lids and nostrils were added too.
+- The fascia is a sheet made for this app: laid over the muscles and divided into the regions that textbooks name.
+- The source has lymph nodes but no lymph vessels. All vessels, trunks and ducts were drawn along their textbook course. The fine net under the skin shows which way lymph runs, not the exact vessels of a person. The nodes were given typical sizes, and 44 of the 468 were moved to the vessel they are named after.
 - The inner ear is missing, because its model may not be used commercially.
 
 This is a learning tool, not medical advice.

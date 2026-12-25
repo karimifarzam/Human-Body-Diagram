@@ -227,7 +227,7 @@ export class Stage {
     // The clock is running, and its turn in the next frame comes before this one
     this.wake()
     await frame()
-    await this.body.drawn()
+    if (!this.gone) await this.body.drawn()
   }
 
   private busy = false
