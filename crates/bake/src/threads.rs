@@ -1,6 +1,7 @@
 //! What runs in the fat: the vessels and nerves under the skin. The source has them dip under the fascia here
 //! and there, and stop short of the surface. Here each comes up to where it is seen once the skin is off, over a
 //! stretch of its way instead of point by point, and keeps hold of what it joins.
+use crate::steady::HashMap;
 use crate::{
     Part, SYS,
     bvh::Bvh,
@@ -15,7 +16,6 @@ use crate::{
 };
 use glam::{Vec3, Vec3A};
 use rayon::prelude::*;
-use std::collections::HashMap;
 
 /// Whether a vessel or nerve runs in the fat for most of its way, so that it is seen once the skin is off.
 /// Those of the parts between the legs, which have no fat around them, are left out.
@@ -297,7 +297,7 @@ struct Hold {
 fn holds_of(ways: &[Way], parts: &[Part]) -> Vec<Hold> {
     const H: f32 = 0.008;
     let cell = |s: usize, p: Vec3| (s, (p / H).floor().as_ivec3());
-    let mut grid: HashMap<(usize, glam::IVec3), Vec<(usize, usize)>> = HashMap::new();
+    let mut grid: HashMap<(usize, glam::IVec3), Vec<(usize, usize)>> = HashMap::default();
     for (w, way) in ways.iter().enumerate() {
         way.pt.iter().enumerate().for_each(|(i, q)| grid.entry(cell(parts[way.of.0].sys, q.p)).or_default().push((w, i)));
     }
@@ -306,6 +306,8 @@ fn holds_of(ways: &[Way], parts: &[Part]) -> Vec<Hold> {
         .filter_map(|&(w, e)| {
             let q = &ways[w].pt[e];
             let (s, c) = cell(parts[ways[w].of.0].sys, q.p);
+            // Several lymph vessels may run into one place on another: they go with that one, not with each other
+            let last = if SYS[s] == "lymph" { 0.01 } else { 0.0 };
             let mut best = (f32::MAX, None);
             for x in -1..=1 {
                 for y in -1..=1 {
@@ -316,9 +318,11 @@ fn holds_of(ways: &[Way], parts: &[Part]) -> Vec<Hold> {
                                 let (a, b) = (&way.pt[i], &way.pt[i + 1]);
                                 let f = ((q.p - a.p).dot(b.p - a.p) / a.p.distance_squared(b.p).max(1e-12)).clamp(0.0, 1.0);
                                 let gap = a.p.lerp(b.p, f).distance(q.p) - (a.r + (b.r - a.r) * f).max(q.r);
-                                if gap < 0.0015 && gap < best.0 {
-                                    let along = way.at[i] + (way.at[i + 1] - way.at[i]) * f;
-                                    best = (gap, Some(Hold { way: w, end: e, on: o, i, f, tip: along < 0.003 || way.at[way.at.len() - 1] - along < 0.003 }));
+                                let along = way.at[i] + (way.at[i + 1] - way.at[i]) * f;
+                                let tip = along < 0.003 || way.at[way.at.len() - 1] - along < 0.003;
+                                let rank = gap + if tip { last } else { 0.0 };
+                                if gap < 0.0015 && rank < best.0 {
+                                    best = (rank, Some(Hold { way: w, end: e, on: o, i, f, tip }));
                                 }
                             }
                         }

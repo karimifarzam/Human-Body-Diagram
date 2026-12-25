@@ -1,6 +1,6 @@
 //! Mesh utilities: normals, components, smoothing, and the harmonic fibre field.
+use crate::steady::HashMap;
 use glam::{Vec2, Vec3};
-use std::collections::HashMap;
 
 pub fn normals(pos: &[Vec3], tri: &[[u32; 3]]) -> Vec<Vec3> {
     let mut n = vec![Vec3::ZERO; pos.len()];
@@ -92,7 +92,7 @@ pub fn orient(pos: &[Vec3], tri: &mut [[u32; 3]], comp: &[u32], nc: usize) {
 
 /// Signed volume means little for an open shell. There, the side that sees more sky is the outside.
 pub fn face_out(pos: &[Vec3], tri: &mut [[u32; 3]], comp: &[u32], nc: usize) {
-    let mut edges: std::collections::HashMap<(u32, u32), u32> = Default::default();
+    let mut edges: crate::steady::HashMap<(u32, u32), u32> = Default::default();
     for t in tri.iter() {
         for k in 0..3 {
             let (a, b) = (t[k], t[(k + 1) % 3]);
@@ -271,7 +271,7 @@ struct Cot {
 impl Cot {
     fn new(pos: &[Vec3], tri: &[[u32; 3]], adj: &Adj, ease: Option<&[f32]>) -> Cot {
         let nv = pos.len();
-        let mut w: HashMap<(u32, u32), f32> = HashMap::with_capacity(tri.len() * 2);
+        let mut w: HashMap<(u32, u32), f32> = HashMap::with_capacity_and_hasher(tri.len() * 2, Default::default());
         for (f, t) in tri.iter().enumerate() {
             let ease = ease.map_or(1.0, |e| e[f]);
             for k in 0..3 {
@@ -342,7 +342,7 @@ impl Cot {
     /// The other half of a harmonic field: integrated from face to face, it counts the lines crossed.
     /// One value for every corner of every triangle, as it need not close around a loop.
     fn conjugate(&self, tri: &[[u32; 3]], x: &[f32]) -> Vec<[f32; 3]> {
-        let mut ef: HashMap<(u32, u32), [u32; 2]> = HashMap::with_capacity(tri.len() * 2);
+        let mut ef: HashMap<(u32, u32), [u32; 2]> = HashMap::with_capacity_and_hasher(tri.len() * 2, Default::default());
         for (f, tr) in tri.iter().enumerate() {
             for k in 0..3 {
                 let (i, j) = (tr[k], tr[(k + 1) % 3]);
@@ -390,7 +390,7 @@ impl Cot {
             }
         }
         let mut corner = vec![[0f32; 3]; nf];
-        let mut rel: HashMap<u32, f32> = HashMap::new();
+        let mut rel: HashMap<u32, f32> = HashMap::default();
         for v in 0..nv as u32 {
             let fan = &vf[v as usize];
             if fan.is_empty() {

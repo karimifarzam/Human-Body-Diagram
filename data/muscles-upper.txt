@@ -16,6 +16,7 @@ i: Medial border of the scapula, from its top corner to the spine
 n: Branches of C3–C4 and the dorsal scapular nerve (C5)
 sig: levator C3 C4
 a: Dorsal scapular artery
+look: 146 24
 d: Lifts the shoulder blade when you shrug and tips its socket downward. With the blade held still, it bends the neck to the same side. Often the sore strip in a stiff neck.
 
 = Rhomboid major
@@ -124,6 +125,7 @@ i: Lowest facet of the greater tubercle of the humerus
 n: Axillary nerve (C5–C6)
 sig: axillary C5 C6
 a: Circumflex scapular artery
+look: 170 12
 d: Helps infraspinatus turn the arm outward and keeps the joint snug.
 
 = Subscapularis
@@ -434,6 +436,7 @@ i: Thumb side of the extensor expansions of fingers 2–5
 n: Median nerve (first two) and deep ulnar nerve (last two) (C8–T1)
 sig: deep-ulnar C8 T1
 a: Superficial palmar arch; Deep palmar arch
+look: 15 12
 d: Bend the knuckles while keeping the fingers straight, as when holding a sheet of paper. They have no bony attachment at all.
 
 = Dorsal interossei of the hand

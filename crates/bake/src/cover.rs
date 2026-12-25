@@ -1,5 +1,6 @@
 //! The skin as one surface. Its regions arrive one by one, but they have to move as one piece, and to stay
 //! smooth where the skin folds onto itself.
+use crate::steady::HashMap;
 use crate::{
     Part, Skin,
     bvh::Bvh,
@@ -9,7 +10,6 @@ use crate::{
 };
 use glam::{DVec3, Quat, Vec2, Vec3};
 use rayon::prelude::*;
-use std::collections::HashMap;
 
 pub struct Cover {
     /// the parts it is made of, and for each of their corners the one of the whole
@@ -348,11 +348,11 @@ impl Cover {
         let new: Vec<&[u32; 3]> = self.tri.iter().filter(|t| t.iter().all(|&v| self.far[v as usize] < OUT && look[v as usize].is_some())).collect();
         let strip = Bvh::new(new.iter().map(|t| t.map(|v| place(v as usize).into())).collect());
         // Its outermost row of faces lies double with the old
-        let mut edge: HashMap<(u32, u32), i32> = HashMap::new();
+        let mut edge: HashMap<(u32, u32), i32> = HashMap::default();
         for t in &new {
             (0..3).for_each(|k| *edge.entry((t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]))).or_default() += 1);
         }
-        let rim: std::collections::HashSet<u32> = edge.iter().filter(|e| *e.1 == 1).flat_map(|e| [e.0.0, e.0.1]).collect();
+        let rim: crate::steady::HashSet<u32> = edge.iter().filter(|e| *e.1 == 1).flat_map(|e| [e.0.0, e.0.1]).collect();
         // ---- and out with the old, where the new covers it or it would tear ----
         let mut gone = 0;
         for p in parts.iter_mut().filter(|p| crate::SYS[p.sys] == "fascia") {
@@ -389,7 +389,7 @@ impl Cover {
                 }
             }
         }
-        let mut to: HashMap<(u32, u32, i32), u32> = HashMap::new();
+        let mut to: HashMap<(u32, u32, i32), u32> = HashMap::default();
         for t in &new {
             let l = t.map(|v| look[v as usize].unwrap());
             let p = &mut parts[l[0].part as usize];
@@ -412,7 +412,7 @@ impl Cover {
             p.tri.push(q);
         }
         // Where the old sheet lies deeper beside the edge, a skirt closes the step
-        let mut down: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut down: HashMap<(u32, u32), u32> = HashMap::default();
         for t in &new {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);

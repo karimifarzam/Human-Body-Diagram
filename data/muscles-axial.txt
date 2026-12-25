@@ -153,6 +153,7 @@ i: Corner of the mouth
 n: Facial nerve (VII), marginal mandibular branch
 sig: facial
 a: Facial artery
+look: 45 -6
 d: Pulls the corner of the mouth down.
 
 = Depressor labii inferioris
@@ -208,6 +209,7 @@ i: Inner side of the angle of the mandible
 n: Branch of the mandibular nerve (V3)
 sig: trigeminal
 a: Maxillary artery
+look: -120 -14
 d: Mirrors the masseter on the inside of the jaw. It closes the mouth and slides the jaw sideways to grind.
 
 = Lateral pterygoid
@@ -217,6 +219,7 @@ i: Neck of the mandible and the disc of the jaw joint
 n: Branch of the mandibular nerve (V3)
 sig: trigeminal
 a: Maxillary artery
+look: 66 -14
 d: Pulls the jaw forward, which is how the mouth begins to open wide.
 
 = Lateral rectus
@@ -226,6 +229,7 @@ i: Outer side of the eyeball
 n: Abducens nerve (VI)
 sig: abducens
 a: Ophthalmic artery
+look: -8 0
 d: Turns the eye outward, away from the nose.
 
 = Medial rectus
@@ -235,6 +239,7 @@ i: Inner side of the eyeball
 n: Oculomotor nerve (III)
 sig: oculomotor
 a: Ophthalmic artery
+look: 50 0
 d: Turns the eye inward. Both work together when you look at something close.
 
 = Superior rectus
@@ -321,6 +326,7 @@ i: Second rib
 n: Branches of C6–C8
 sig: spinal C6 C7 C8
 a: Ascending cervical artery
+look: 80 8
 d: Bends the neck sideways and lifts the second rib.
 
 = Longus colli
@@ -357,6 +363,7 @@ i: Jugular process of the skull
 n: Branches of C1–C2
 sig: spinal C2
 a: Vertebral artery
+look: -158 -8
 d: Tilts the head to the side and steadies it.
 
 = Digastric
@@ -366,6 +373,7 @@ i: Hyoid bone, through a sling around its middle tendon
 n: Facial nerve (VII) behind, nerve to mylohyoid (V3) in front
 sig: mylohyoid
 a: Facial artery; Occipital artery
+look: 75 -14
 d: Opens the jaw, and lifts the hyoid when you swallow.
 
 = Mylohyoid
@@ -439,6 +447,7 @@ i: Whole length of the tongue, and the hyoid bone
 n: Hypoglossal nerve (XII)
 sig: hypoglossal
 a: Lingual artery
+look: -120 -14
 d: Sticks the tongue out and keeps it from falling back over the airway in sleep.
 
 = Hyoglossus
@@ -718,6 +727,7 @@ i: Its own central tendon
 n: Phrenic nerve (C3–C5)
 sig: phrenic C3 C4 C5
 a: Superior phrenic arteries; Inferior phrenic artery
+look: 24 -12
 d: The main muscle of breathing. As it contracts, its dome flattens, the chest widens, and air flows in.
 
 = External intercostals

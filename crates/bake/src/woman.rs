@@ -1,13 +1,13 @@
 //! The woman's body. What she shares with the man is carried from its place in him to its place in her by
 //! two smooth fields, one for all that lies inside and one for the skin. What only she has is stored as it
 //! lies in her. `pipeline/female` works out both.
+use crate::steady::HashSet;
 use crate::{Part, Skin, classify::{mat, sys}, even, fat::Fat, flow, rig::Rig, top4, weights};
 use crate::bvh::Bvh;
 use glam::{Vec2, Vec3};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
 
 #[path = "../../engine/src/grid.rs"]
 mod grid;
@@ -281,7 +281,7 @@ pub fn join(parts: &mut Vec<Part>, source: Source, fat: &Fat, rg: &Rig, jb: &[Bv
         p.sex = HIS;
     }
     let cover: Vec<(Vec3, Skin)> = parts.iter().filter(|p| p.mat == mat::SKIN && !p.skin.is_empty() && !p.name.contains("Hairs") && !p.name.contains("lashes")).flat_map(|p| p.pos.iter().copied().zip(p.skin.iter().copied())).collect();
-    let mut edge = HashSet::new();
+    let mut edge = HashSet::default();
     // The fat of her breast is that between her skin and her fascia, as everywhere
     for it in file.parts.into_iter().filter(|it| it.n != "Adipose tissue of breast") {
         let at = |k: usize| &v[(it.v[0] + k) * 16..(it.v[0] + k + 1) * 16];

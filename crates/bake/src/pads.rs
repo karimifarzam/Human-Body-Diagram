@@ -1,6 +1,7 @@
 //! Pieces of fat, gristle and fibre that the source lacks and that fill the room others leave: the pads of fat
 //! in cheek, eye socket, armpit, back of the knee and so on, the sheet of fibres within the fat of the belly,
 //! the cartilage of the ear, and the bursa over the elbow.
+use crate::steady::HashMap;
 use crate::{
     Part, SYS, Skin,
     bvh::Bvh,
@@ -11,7 +12,6 @@ use crate::{
 };
 use glam::{Vec2, Vec3, Vec3A};
 use rayon::prelude::*;
-use std::collections::HashMap;
 
 /// What `f` makes negative and that can be reached from `seed`, as a closed surface in steps of `h`
 fn fill(lo: Vec3, hi: Vec3, h: f32, seed: Vec3, f: impl Fn(Vec3) -> f32 + Sync) -> (Vec<Vec3>, Vec<[u32; 3]>) {
@@ -115,7 +115,7 @@ fn fill(lo: Vec3, hi: Vec3, h: f32, seed: Vec3, f: impl Fn(Vec3) -> f32 + Sync) 
     let flat: Vec<u32> = tri.iter().flatten().copied().collect();
     let arr: Vec<[f32; 3]> = pos.iter().map(|p| p.to_array()).collect();
     let out = meshopt::simplify_decoder(&flat, &arr, flat.len() / 5, 0.00012, meshopt::SimplifyOptions::ErrorAbsolute, None);
-    let mut to: HashMap<u32, u32> = HashMap::new();
+    let mut to: HashMap<u32, u32> = HashMap::default();
     let mut kept = vec![];
     let tri = out.chunks(3).map(|t| [t[0], t[1], t[2]].map(|i| *to.entry(i).or_insert_with(|| (kept.push(pos[i as usize]), kept.len() as u32 - 1).1))).collect();
     (kept, tri)

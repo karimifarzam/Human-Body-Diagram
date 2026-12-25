@@ -3,10 +3,10 @@
 //! The liver's eight segments follow the planes through its large veins. The model has no veins inside
 //! the liver, so the planes run through the landmarks they are known by: the lower vena cava, the
 //! gallbladder, the notch of the round ligament and the place where the portal vein enters.
+use crate::steady::HashMap;
 use crate::flow::{Pt, blend};
 use crate::{Part, SYS, Skin, bvh::Bvh, geom};
 use glam::{Vec2, Vec3, Vec3A};
-use std::collections::HashMap;
 
 /// The piece to cut, the name of what comes off, a point on the plane, and the direction what comes off lies in
 type Cut = (&'static str, &'static str, [f32; 3], [f32; 3]);
@@ -253,7 +253,7 @@ fn plug(p: &mut Part) {
 
 /// Corners in one place are one: which one each is, a corner for each place, and the triangles between them
 fn weld(p: &Part) -> (Vec<usize>, Vec<usize>, Vec<[u32; 3]>) {
-    let mut id = HashMap::new();
+    let mut id = HashMap::default();
     let mut first = vec![];
     let one: Vec<usize> = (0..p.pos.len())
         .map(|k| {
@@ -270,7 +270,7 @@ fn weld(p: &Part) -> (Vec<usize>, Vec<usize>, Vec<[u32; 3]>) {
 /// Edges with a triangle on one side only, in the direction that triangle has them
 fn edge(tri: &[[u32; 3]]) -> Vec<[u32; 2]> {
     let all: Vec<[u32; 2]> = tri.iter().flat_map(|t| [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]).collect();
-    let mut n: HashMap<[u32; 2], u32> = HashMap::new();
+    let mut n: HashMap<[u32; 2], u32> = HashMap::default();
     all.iter().for_each(|e| *n.entry([e[0].min(e[1]), e[0].max(e[1])]).or_default() += 1);
     all.into_iter().filter(|e| n[&[e[0].min(e[1]), e[0].max(e[1])]] == 1).collect()
 }
@@ -319,7 +319,7 @@ fn split(p: &Part, o: Vec3, n: Vec3, solid: bool) -> [Part; 2] {
         all.seam = vec![false; p.pos.len()];
         all.flat = vec![false; p.pos.len()];
     }
-    let mut made: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut made: HashMap<(u32, u32), u32> = HashMap::default();
     let mut on = |a: u32, b: u32, all: &mut Part| {
         *made.entry((a.min(b), a.max(b))).or_insert_with(|| {
             // Always from the same end, so that corners which share a place still do after the cut
@@ -414,7 +414,7 @@ fn tidy(all: &Part, mut tri: Vec<[u32; 3]>) -> Part {
 /// Edges to closed loops, joined where their ends share a place
 fn loops(pos: &[Vec3], rim: &[[u32; 2]]) -> Vec<Vec<u32>> {
     let key = |v: u32| pos[v as usize].to_array().map(f32::to_bits);
-    let mut from: HashMap<[u32; 3], Vec<usize>> = HashMap::new();
+    let mut from: HashMap<[u32; 3], Vec<usize>> = HashMap::default();
     for (k, e) in rim.iter().enumerate() {
         if key(e[0]) != key(e[1]) {
             from.entry(key(e[0])).or_default().push(k);
@@ -510,7 +510,7 @@ mod tests {
 
     /// Every edge has a face on both sides
     fn closed(p: &Part) -> bool {
-        let mut n: HashMap<([u32; 3], [u32; 3]), i32> = HashMap::new();
+        let mut n: HashMap<([u32; 3], [u32; 3]), i32> = HashMap::default();
         let key = |v: u32| p.pos[v as usize].to_array().map(f32::to_bits);
         for t in &p.tri {
             for k in 0..3 {

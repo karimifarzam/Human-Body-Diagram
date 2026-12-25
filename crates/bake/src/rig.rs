@@ -3,9 +3,9 @@
 //! Frame: +x is the body's left, +y up, +z anterior. Every axis below is written for the
 //! left side; the right side is its mirror image (rotation axes are pseudo-vectors, so
 //! mirroring in x keeps `x` and negates `y`, `z`).
+use crate::steady::HashMap;
 use glam::Vec3;
 use serde::Serialize;
-use std::collections::HashMap;
 
 fn short<S: serde::Serializer, const N: usize>(v: &[f32; N], s: S) -> Result<S::Ok, S::Error> {
     s.collect_seq(v.iter().map(|x| (*x as f64 * 1e5).round() / 1e5))
@@ -298,6 +298,8 @@ pub fn build(r: &HashMap<String, (Vec3, Vec3)>, f: &Fits) -> Rig {
     g.dof("jaw.open", 0.0, 28.0, &[("jaw", x, 1.0)]);
     g.slide("jaw.glide", &[("jaw", Vec3::new(0.0, -0.004, 0.009))]);
     g.slide("swallow", &[("hyoid", Vec3::new(0.0, 0.014, 0.006)), ("larynx", Vec3::new(0.0, 0.018, 0.003))]);
+    // The strap muscles can draw both a little lower than they rest
+    g.dofs.last_mut().unwrap().min = -0.3;
 
     // Breathing: upper ribs swing like a pump handle, lower ribs like a bucket handle.
     let mut inhale: Vec<Drive> = vec![];
@@ -311,7 +313,7 @@ pub fn build(r: &HashMap<String, (Vec3, Vec3)>, f: &Fits) -> Rig {
     inhale.push(Drive { j: g.idx["sternum"], a: [0.0, 0.0065, 0.0125], k: 1.0, t: true });
     inhale.push(Drive { j: g.idx["diaphragm"], a: [0.0, -0.034, 0.004], k: 1.0, t: true });
     let breathe = g.dofs.len();
-    g.dofs.push(Dof { name: "breathe".into(), min: 0.0, max: 1.0, d: inhale });
+    g.dofs.push(Dof { name: "breathe".into(), min: -0.35, max: 1.0, d: inhale });
 
     // Shoulder girdle
     let sp = Vec3::new(-(35f32.to_radians().sin()), 0.0, 35f32.to_radians().cos());

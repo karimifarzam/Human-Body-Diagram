@@ -190,6 +190,8 @@ pub fn ends(name: &str, side: &str) -> Option<(Vec<String>, Vec<String>)> {
         "Internal abdominal oblique muscle" => (&["pelvis"], &["rib10.l", "rib11.l", "rib12.l"]),
         "Psoas major" => (&["T12", "L1", "L2", "L3", "L4", "L5"], &["femur.l"]),
         "Short head of biceps brachii" => (&["scapula.l"], &["radius.l"]),
+        "Short head of biceps femoris" => (&["femur.l"], &["tibia.l"]),
+        "Oblique head of adductor pollicis" | "Transverse head of adductor pollicis" => (&["carpus.l", "mc2.l", "mc3.l"], &["pp1.l"]),
         "Lateral pterygoid muscle" | "Inferior head of lateral pterygoid muscle" | "Superior head of lateral pterygoid muscle" => (&["skull"], &["jaw"]),
         "Dorsal interossei muscles of hand" => (&["mc1.l", "mc2.l", "mc3.l", "mc4.l", "mc5.l"], &["pp2.l", "pp3.l", "pp4.l"]),
         "Palmar interossei muscles" => (&["mc2.l", "mc4.l", "mc5.l"], &["pp2.l", "pp4.l", "pp5.l"]),
@@ -207,6 +209,49 @@ pub fn ends(name: &str, side: &str) -> Option<(Vec<String>, Vec<String>)> {
     let f = |v: &[&str]| v.iter().map(|j| if side == "r" { j.replace(".l", ".r") } else { j.to_string() }).collect();
     Some((f(o), f(e)))
 }
+
+/// Attachment areas that the source marks as the wrong end of their muscle: an origin where every textbook has the
+/// insertion, or the other way round
+pub fn turned(name: &str, bone: &str) -> bool {
+    match name {
+        "Frontalis muscle" | "Procerus muscle" | "Nasalis muscle" | "Mentalis muscle" | "Anterior belly of digastric muscle" | "Thyrohyoid muscle" => true,
+        "Scalenus anterior muscle" | "Scalenus medius muscle" | "Scalenus posterior muscle" | "Longus capitis muscle" => true,
+        "Rectus anterior capitis muscle" | "Rectus lateralis capitis muscle" | "Rectus posterior major capitis muscle" | "Rectus posterior minor capitis muscle" => true,
+        "Obliquus superior capitis muscle" | "Obliquus inferior capitis muscle" => true,
+        "Serratus anterior muscle" | "Pectoralis minor muscle" | "Subclavius muscle" | "Sternocostal head of pectoralis major muscle" => true,
+        "Ascending part of trapezius muscle" | "Transverse part of trapezius muscle" | "Descending part of trapezius muscle" => true,
+        "Short head of biceps femoris" | "Transverse head of adductor hallucis" | "(Opponens digiti minimi muscle of foot)" => true,
+        "External abdominal oblique muscle" => bone.starts_with("Hip bone"),
+        "Internal abdominal oblique muscle" => !bone.starts_with("Hip bone"),
+        "Latissimus dorsi muscle" => bone.starts_with("Scapula"),
+        "Adductor pollicis" => bone.starts_with("Capitate"),
+        "Rectus abdominis muscle" => bone.contains("fifth rib"),
+        _ => false,
+    }
+}
+
+/// Muscles without attachment areas in the source: which way their origin lies from their insertion
+pub const ORIGIN: [(&str, [f32; 3]); 19] = [
+    ("Risorius muscle", [1.0, 0.0, -1.0]),
+    ("Platysma", [0.0, -1.0, 0.0]),
+    ("Medial rectus muscle", [0.0, 0.0, -1.0]),
+    ("Posterior belly of digastric muscle", [0.0, 1.0, -1.0]),
+    ("Stylohyoid muscle", [0.0, 1.0, 0.0]),
+    ("Stylopharyngeus muscle", [0.0, 1.0, 0.0]),
+    ("Palatopharyngeus muscle", [0.0, 1.0, 0.0]),
+    ("Multifidus lumborum muscle", [0.0, -1.0, 0.0]),
+    ("Multifidus thoracis muscle", [0.0, -1.0, 0.0]),
+    ("Multifidus colli muscle", [0.0, -1.0, 0.0]),
+    ("Rotatores", [0.0, -1.0, 0.0]),
+    ("Interspinales colli muscles", [0.0, -1.0, 0.0]),
+    ("Interspinales thoracis muscles", [0.0, -1.0, 0.0]),
+    ("Interspinales lumborum muscles", [0.0, -1.0, 0.0]),
+    ("Levatores longi costarum", [0.0, 1.0, 0.0]),
+    ("Levatores breves costarum", [0.0, 1.0, 0.0]),
+    ("Quadratus lumborum muscle", [0.0, -1.0, 0.0]),
+    ("Pyramidalis muscle", [0.0, -1.0, 0.0]),
+    ("Coccygeus muscle", [1.0, 0.0, 0.0]),
+];
 
 /// How a muscle runs from its origin to its insertion. Its two ends are pinned to the bones they grow
 /// from; between them it is a cord that slides over whatever holds it.

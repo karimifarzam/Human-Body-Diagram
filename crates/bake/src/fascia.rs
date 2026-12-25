@@ -4,6 +4,7 @@
 //! the foot. Here one surface is laid over everything at once, the way a ball rolling over the muscles
 //! would feel it: it keeps their relief, spans the grooves between them and roofs the hollows of armpit,
 //! groin and knee. It is then cut into the fasciae it consists of.
+use crate::steady::HashMap;
 use crate::{
     Part, Skin,
     bvh::Bvh,
@@ -12,7 +13,7 @@ use crate::{
 };
 use glam::{Vec2, Vec3, Vec3A};
 use rayon::prelude::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 /// Pieces of the source that this surface replaces
 pub const REPLACED: [&str; 13] = [
@@ -191,7 +192,7 @@ impl Shell {
     pub fn new(pos: Vec<Vec3>, tri: Vec<[u32; 3]>) -> Shell {
         let nrm = flat(&pos, geom::normals(&pos, &tri));
         let bvh = Bvh::new(tri.iter().map(|t| t.map(|i| pos[i as usize].into())).collect());
-        let mut edge: HashMap<(u32, u32), Vec3> = HashMap::with_capacity(tri.len() * 3 / 2);
+        let mut edge: HashMap<(u32, u32), Vec3> = HashMap::with_capacity_and_hasher(tri.len() * 3 / 2, Default::default());
         for t in &tri {
             let [a, b, c] = t.map(|i| pos[i as usize]);
             let n = (b - a).cross(c - a).normalize_or_zero();
@@ -480,7 +481,7 @@ pub fn build(parts: &mut Vec<Part>, rg: &rig::Rig, jb: &[Bvh]) -> Sheet {
             region.resize(tri.len(), i);
         }
         // Regions meet in the same places; there the surface has to be one
-        let mut of: HashMap<[i32; 3], u32> = HashMap::new();
+        let mut of: HashMap<[i32; 3], u32> = HashMap::default();
         let id: Vec<u32> = pos.iter().enumerate().map(|(i, p): (usize, &Vec3)| *of.entry(p.to_array().map(|x| (x * 1e5).round() as i32)).or_insert(i as u32)).collect();
         tri.iter_mut().flatten().for_each(|i| *i = id[*i as usize]);
         Shell::new(pos, tri)

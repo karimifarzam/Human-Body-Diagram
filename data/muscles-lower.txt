@@ -101,6 +101,7 @@ i: Trochanteric fossa of the femur
 n: Obturator nerve (L3–L4)
 sig: obturator L3 L4
 a: Obturator artery
+look: 15 -8
 d: Turns the thigh outward and holds the femoral head in its socket.
 
 = Quadratus femoris
@@ -296,6 +297,7 @@ i: Tips of toes 2–5
 n: Tibial nerve (S2–S3)
 sig: tibial S1 S2 S3
 a: Posterior tibial artery
+look: 165 -4
 d: Curls the four smaller toes to grip the ground.
 
 = Flexor hallucis longus
@@ -381,6 +383,7 @@ i: Base of the proximal phalanx of the big toe
 n: Deep fibular nerve (L5–S1)
 sig: deep-fibular L5 S1
 a: Dorsalis pedis artery
+look: 60 24
 d: Helps lift the big toe.
 
 = Abductor hallucis

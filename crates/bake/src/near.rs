@@ -1,10 +1,11 @@
 //! Which vessels, nerves and organs lie within a centimetre of each structure, in him and in her. This is for the
 //! command-line tool, which has the names and the lines but no surfaces to measure on.
+use crate::steady::{HashMap, HashSet};
 use crate::{Part, SYS, flow, woman::{HERS, HIS, Woman}};
 use glam::{IVec3, Vec3};
 use rayon::prelude::*;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 /// How far away still counts, and how far apart the places on a surface are that it is measured between
 const REACH: f32 = 0.010;
@@ -29,7 +30,7 @@ fn cell(p: Vec3, size: f32) -> IVec3 {
 
 /// Places all over a part as it lies in one of the bodies
 fn places(p: &Part, w: Option<&Woman>, grain: f32) -> Vec<Vec3> {
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut out: Vec<Vec3> = vec![];
     let mut put = |q: Vec3| {
         if seen.insert(cell(q, grain)) {
@@ -63,7 +64,7 @@ pub fn list(parts: &[Part], mirror: &[i32], her: Option<&Woman>) -> Value {
     let mut out = vec![];
     for w in [None].into_iter().chain(her.map(Some)) {
         let here = |p: &Part| p.sex != if w.is_some() { HIS } else { HERS };
-        let mut grid: HashMap<IVec3, Vec<(Vec3, u32)>> = HashMap::new();
+        let mut grid: HashMap<IVec3, Vec<(Vec3, u32)>> = HashMap::default();
         let found: Vec<(usize, Vec<Vec3>)> = parts.par_iter().enumerate().filter(|(_, p)| here(p) && counts(p)).map(|(i, p)| (i, places(p, w, GRAIN))).collect();
         for (i, at) in &found {
             for q in at {
@@ -76,7 +77,7 @@ pub fn list(parts: &[Part], mirror: &[i32], her: Option<&Woman>) -> Value {
         let around = |me: usize, at: &[Vec3]| {
             // Bones and muscles are large, so for them only what lies against them says something
             let reach = if matches!(SYS[parts[me].sys], "bone" | "muscle") { 0.5 * REACH } else { REACH };
-            let mut least: HashMap<u32, f32> = HashMap::new();
+            let mut least: HashMap<u32, f32> = HashMap::default();
             for p in at {
                 let c = cell(*p, REACH);
                 for d in 0..27 {

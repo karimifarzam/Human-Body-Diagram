@@ -5,6 +5,7 @@
 //! the fascia and runs off to the nodes of groin, armpit and neck, and the vessels are its runnels,
 //! gathered by the large veins of the skin. Deep down they keep to the arteries and veins and thread the
 //! nodes beside them. Trunks and ducts follow landmarks up to where the veins of head and arm meet.
+use crate::steady::HashMap;
 use crate::{
     Part, Skin,
     bvh::Bvh,
@@ -17,7 +18,7 @@ use crate::{
 use glam::{Quat, Vec3, Vec3A};
 use rayon::prelude::*;
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 
 const fn mm(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x * 0.001, y * 0.001, z * 0.001)
@@ -169,7 +170,7 @@ const AWAY: [&str; 5] = ["Thoracic duct", "Right lymphatic duct", "Cisterna chyl
 /// For every part made of nodes, the points of the centrelines that lie in them, counted through all lines: first
 /// those as they are stored, then those whose mirror image does
 pub fn passed(parts: &[Part], her: Option<&Woman>) -> HashMap<usize, [Vec<u32>; 2]> {
-    let mut out: HashMap<usize, [Vec<u32>; 2]> = HashMap::new();
+    let mut out: HashMap<usize, [Vec<u32>; 2]> = HashMap::default();
     for w in std::iter::once(None).chain(her.map(Some)) {
         let here = |p: &Part| p.sys == sys("lymph") && p.sex != if w.is_some() { HIS } else { HERS };
         let mut from = 0;
@@ -189,7 +190,7 @@ pub fn passed(parts: &[Part], her: Option<&Woman>) -> HashMap<usize, [Vec<u32>; 
             .par_iter()
             .flat_map_iter(|b| {
                 let p = &parts[b.part];
-                let own: std::collections::HashSet<u32> = b.v.iter().copied().collect();
+                let own: crate::steady::HashSet<u32> = b.v.iter().copied().collect();
                 let tri: Vec<[Vec3; 3]> = p.tri.iter().filter(|t| own.contains(&t[0])).map(|t| t.map(|i| w.map_or(p.pos[i as usize], |w| w.place(p, i)))).collect();
                 let (lo, hi) = tri.iter().flatten().fold((Vec3::MAX, Vec3::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
                 let shell = Solid::new(tri);
@@ -307,7 +308,7 @@ impl Crowd {
     const H: f32 = 0.012;
 
     fn new(lines: impl Iterator<Item = Vec<Pt>>) -> Crowd {
-        let mut c = Crowd { cell: HashMap::new(), rod: vec![] };
+        let mut c = Crowd { cell: HashMap::default(), rod: vec![] };
         for l in lines {
             for w in l.windows(2) {
                 let n = (w[0].p.distance(w[1].p) / Self::H).ceil().max(1.0) as usize;
@@ -903,7 +904,7 @@ fn surface(w: &World, skin: &Bvh) -> Vec<Set> {
     let n = s.pos.len();
     let adj = geom::Adj::new(n, &s.tri);
     let veins: Vec<Vec3> = Roads::new(w.parts.iter().filter(|p| p.side != "r" && SKIN_VEINS.contains(&p.name.as_str())).flat_map(|p| &p.lines)).p;
-    let mut near = Laid { cell: HashMap::new() };
+    let mut near = Laid { cell: HashMap::default() };
     veins.iter().for_each(|p| near.add(*p, 0, 0));
     let ease: Vec<f32> = s
         .tri
@@ -965,7 +966,7 @@ fn surface(w: &World, skin: &Bvh) -> Vec<Set> {
 
     let mut from: Vec<usize> = (0..n).filter(|&i| fixed[i].is_nan() && s.pos[i].x > 0.006 && !w.sheet.of[i].starts_with("Orbital")).collect();
     from.sort_by(|&a, &b| level[b].total_cmp(&level[a]));
-    let mut laid = Laid { cell: HashMap::new() };
+    let mut laid = Laid { cell: HashMap::default() };
     let mut trails: Vec<Trail> = vec![];
     const STEP: f32 = 0.002;
     for start in from {
@@ -1038,7 +1039,7 @@ fn surface(w: &World, skin: &Bvh) -> Vec<Set> {
     ]
     .map(|name| Set { name, group: "Superficial lymphatic vessels", side: "l", twin: true, runs: vec![] })
     .into();
-    let mut used: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut used: HashMap<usize, Vec<usize>> = HashMap::default();
     let mut done: Vec<Vec<Vec3>> = vec![];
     for (k, t) in trails.iter().enumerate() {
         let mut p = t.p.clone();
@@ -1078,7 +1079,7 @@ fn surface(w: &World, skin: &Bvh) -> Vec<Set> {
         let skins: Vec<Skin> = tri
             .iter()
             .map(|(f, share)| {
-                let mut v: HashMap<usize, f32> = HashMap::new();
+                let mut v: HashMap<usize, f32> = HashMap::default();
                 for a in 0..3 {
                     for &(j, x) in &w.sheet.bones[s.tri[*f][a] as usize] {
                         *v.entry(j).or_default() += x * share[a];

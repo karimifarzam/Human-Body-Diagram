@@ -4,6 +4,7 @@
 //!
 //! In the woman the fascia goes with the field for all inside and the skin with its own, and what lies
 //! between goes by both. How much by which is worked out here, for the fat and for all that runs in it.
+use crate::steady::{HashMap, HashSet};
 use crate::{
     Part,
     bvh::Bvh,
@@ -15,7 +16,6 @@ use crate::{
 };
 use glam::{Vec2, Vec3, Vec3A};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
 
 /// Each piece of the layer, the regions of the skin above it, how thick that skin is in millimetres, and how
 /// much of the piece is fibres: none in soft fat, 1 where pads of it are held in tight chambers
@@ -183,7 +183,7 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
         // The fat of the breast reaches as far as her gland, which is further than the region of the skin
         let near = |v: u32| Outline::faces(cover.pos[v as usize], cover.nrm[v as usize]);
         let was = Bvh::new(cover.tri.iter().map(|t| t.map(|i| top[i as usize].into())).collect());
-        let mut to: HashMap<u32, Vec3> = HashMap::new();
+        let mut to: HashMap<u32, Vec3> = HashMap::default();
         for t in cover.tri.iter().filter(|t| t.iter().all(|&v| near(v))) {
             for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                 let (p, q) = (line.edge(top[a as usize]), line.edge(top[b as usize]));
@@ -274,7 +274,7 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
             mirrored: true,
             ..Default::default()
         };
-        let mut to: HashMap<u32, u32> = HashMap::new();
+        let mut to: HashMap<u32, u32> = HashMap::default();
         let put = |p: &mut Part, q: Vec3, n: Vec3, v: u32, s: f32, wall: bool| {
             p.pos.push(q);
             p.nrm.push(n);
@@ -299,7 +299,7 @@ pub fn build(parts: &mut Vec<Part>, cover: &Cover, sheet: &Sheet, her: Option<&S
             let way = (b - a).normalize_or(-nrm[v as usize]);
             a + if way.dot(nrm[v as usize]) > -0.5 { -nrm[v as usize] } else { way } * long
         };
-        let mut side: HashMap<u32, Vec3> = HashMap::new();
+        let mut side: HashMap<u32, Vec3> = HashMap::default();
         for &(a, b) in &rim {
             let (pa, pb) = (top[a as usize], top[b as usize]);
             let out = (pb - pa).cross((nrm[a as usize] + nrm[b as usize]) * 0.5).normalize_or_zero();
@@ -399,7 +399,7 @@ fn dartos(cover: &Cover, tri: &[[u32; 3]], edge: &HashSet<u32>, top: &[Vec3]) ->
         sex: HIS,
         ..Default::default()
     };
-    let mut to: HashMap<u32, u32> = HashMap::new();
+    let mut to: HashMap<u32, u32> = HashMap::default();
     for t in tri {
         p.tri.push(t.map(|v| {
             *to.entry(v).or_insert_with(|| {
@@ -452,7 +452,7 @@ fn membrane(parts: &[Part], cover: &Cover, used: &[bool], top: &[Vec3], foot: &[
         ..Default::default()
     };
     // A corner of the mesh, or the place on the edge between two of them where the outline crosses it
-    let mut to: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut to: HashMap<(u32, u32), u32> = HashMap::default();
     let mut corner = |p: &mut Part, a: u32, b: u32| {
         *to.entry((a.min(b), a.max(b))).or_insert_with(|| {
             let (a, b) = (a.min(b) as usize, a.max(b) as usize);
