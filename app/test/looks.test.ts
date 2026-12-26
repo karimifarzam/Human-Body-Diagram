@@ -24,3 +24,13 @@ test('what hides a muscle in hand turns to glass, joint capsules included', () =
     assert.equal(drawn(scene(muscle, 'hidden'), capsule, side), 'none')
   }
 })
+
+test('the organs show the bowel, and the apron of fat over it only when it is asked for', () => {
+  const organs = (focus: number[] = []): Scene => ({ ...scene(focus, 'solid'), shown: ['organ'], firm: [] })
+  const apron = atlas.ids(atlas.named('Greater omentum')!, 'both')
+  assert.ok(apron.length)
+  assert.equal(drawn(organs(), 'Greater omentum', 'l'), 'none')
+  for (const n of ['Ileum', 'Jejunum', 'Transverse colon', 'Stomach', 'Liver']) assert.equal(drawn(organs(), n, 'l'), 'solid', n)
+  assert.equal(drawn(organs(atlas.ids(atlas.named('Ileum')!, 'both')), 'Greater omentum', 'l'), 'none')
+  assert.equal(drawn(organs(apron), 'Greater omentum', 'l'), 'solid')
+})
