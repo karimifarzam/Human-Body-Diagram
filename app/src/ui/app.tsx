@@ -4,7 +4,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { clear, openMode, pump, showBody, showSystem, theDirector } from '../actions.ts'
 import type { Sex } from '../body/atlas.ts'
 import { SYSTEMS } from '../body/systems.ts'
-import { HOME } from '../home.ts'
 import { jointOf } from '../move/joints.ts'
 import { get, set, use, type Mode } from '../store.ts'
 import { Choice } from './bits.tsx'
@@ -142,7 +141,7 @@ export function App() {
       {report && <Suspense><Callouts few={!wide} /></Suspense>}
       <i className="scrim" />
       <header className="top" data-dock="top" data-pad="4">
-        {wide && <p className="brand">{HOME && <><a href={HOME.url}>{HOME.name}</a><i aria-hidden="true">/</i></>}<span>Human body</span></p>}
+        {wide && <p className="brand">Human body</p>}
         <Bodies ready={ready} />
         {wide && <Modes />}
         <div className="top-end">

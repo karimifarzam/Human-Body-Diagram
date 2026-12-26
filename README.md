@@ -18,7 +18,7 @@ npm run dev
 
 The body itself is in `.bin` files. Some hosts, claude.ai artifacts among them, only serve web file types and refuse those. For such hosts, `npm run build:text` writes the same site to `app/dist-text` with the body as JSON. That is about 7% more to download, provided the host compresses what it sends.
 
-To host it inside another site, name the folder it will live in. Setting the two variables as well adds a link back to that site, in the header on wide screens and in the settings everywhere:
+To host it inside another site, name the folder it will live in. Setting the two variables as well adds a link back to that site in the settings:
 
 ```
 VITE_HOME=/projects/ VITE_HOME_NAME="Your name" npm run build -- --base=/projects/human-body/
