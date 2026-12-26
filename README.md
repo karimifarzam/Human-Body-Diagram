@@ -199,9 +199,11 @@ This is a learning tool, not medical advice.
 
 ## Licences and thanks
 
-The body is adapted from [Z-Anatomy](https://www.z-anatomy.com) by Gauthier Kervyn and contributors ([source](https://github.com/Z-Anatomy/Models-of-human-anatomy)), shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The adapted model in `app/public/atlas` and the pictures in this repository are shared under the same licence. Commercial use is allowed if you credit the source and share alike.
+The code is under the [MIT licence](LICENSE). The body is not: the model in `app/public/atlas`, the names and texts in `data` that go into it, and the pictures in this repository are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), like the work that they come from.
 
-Z-Anatomy's own licence notes add that building the model into an app "requires sharing the modified model and the code of this app". Keep that in mind before you publish this app with closed code.
+The body is adapted from [Z-Anatomy](https://www.z-anatomy.com) by Gauthier Kervyn and contributors ([source](https://github.com/Z-Anatomy/Models-of-human-anatomy)), shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Commercial use is allowed if you credit the source and share alike.
+
+Z-Anatomy's own licence notes add that building the model into an app "requires sharing the modified model and the code of this app". Both are here. Keep that in mind if you publish an app of your own that is made from this one.
 
 Z-Anatomy in turn builds on:
 
