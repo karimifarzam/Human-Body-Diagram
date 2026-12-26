@@ -8,6 +8,7 @@ import { Atlas, type Content, type Manifest, type Sex } from './atlas.ts'
 import type { PackSpec } from './unpack.ts'
 import { address, fixed, read, readPack } from './files.ts'
 import { Loader } from './loader.ts'
+import { aside } from './pipelines.ts'
 
 export interface Insets { l: number; t: number; r: number; b: number }
 export interface Touch { part: number; at: [number, number, number] | null; x: number; y: number }
@@ -124,7 +125,7 @@ export class Stage {
       const mod = (await early.program(kind)?.catch(() => undefined)) ?? await ours()
       const [[, bytes]] = await files
       try {
-        return (await mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share))) as Body
+        return (await mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share), kind === 'webgpu' ? aside() : undefined)) as Body
       } catch (e) {
         throw new NoGraphics(String(e))
       }
@@ -319,9 +320,28 @@ export class Stage {
     this.wake()
   }
 
-  /** Get ready, a bit at a time, what else the first picture did without */
+  /** The renderer is getting something ready */
+  private making = false
+  /** Get ready, one at a time, what else the first picture did without. Safari shows no frame meanwhile and holds
+   *  up the page that wants to, so all that is not on show yet waits for moments in which nothing moves. */
   async prepare(): Promise<void> {
-    while (!this.gone && this.body.prepare()) await new Promise((r) => setTimeout(r, 30))
+    const rest = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    // The body has just appeared, and is about to change
+    this.lastMove = performance.now()
+    for (let more = true; more && !this.gone;) {
+      const now = this.body.lacks()
+      if (!now && performance.now() - this.lastMove < 600) {
+        await rest(100)
+        continue
+      }
+      this.making = true
+      more = (await this.body.prepare()) as boolean
+      this.making = false
+      if (this.gone) return
+      if (this.gpu === 'webgl') this.body.try_out()
+      this.wake()
+      if (!now) await rest(250)
+    }
   }
 
   /** Settles when what has been brought in so far is on the screen */
@@ -368,9 +388,11 @@ export class Stage {
 
   // ---- Clock ----
 
+  private stirred = false
   wake() {
     if (this.gone) return
     this.quiet = 0
+    this.stirred = true
     if (!this.raf) this.raf = requestAnimationFrame(this.tick)
   }
 
@@ -381,6 +403,13 @@ export class Stage {
     this.last = ms
     let busy = false
     for (const t of this.tickers) busy = t(dt) || busy
+    // A picture at rest can wait with its next touch of light
+    if (this.making && !busy && !this.stirred && this.body.samples() > 0) {
+      this.lastFrame = ms
+      this.raf = requestAnimationFrame(this.tick)
+      return
+    }
+    this.stirred = false
     const resized = this.canvas.width !== this.width() || this.canvas.height !== this.height()
     if (resized) this.resize()
     const drew = this.body.frame(ms / 1000)
@@ -397,6 +426,11 @@ export class Stage {
     const gap = ms - this.lastFrame
     this.lastFrame = ms
     if (!drew) return
+    if (this.making) {
+      // Says nothing about how fast the chip draws
+      if (moved) this.lastMove = ms
+      return
+    }
     if (!moved) {
       this.paced = 0
       this.rest += (Math.min(gap, 400) - this.rest) * 0.15

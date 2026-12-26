@@ -42,6 +42,12 @@ struct Body {
   @location(3) uv: vec2f,
   @location(4) aux: vec4f,
   @location(5) @interpolate(flat) id: u32,
+  @location(6) @interpolate(flat) half: u32,
+}
+
+// 1 for the outside of a surface, -1 for its inside. The mirror image is wound the other way round.
+fn side(half: u32, ff: bool) -> f32 {
+  return select(-1.0, 1.0, ff != (half == 1u));
 }
 
 fn part(i: u32, k: u32) -> vec4f {
@@ -187,6 +193,7 @@ fn texture_at(v: In, id: u32) -> vec2f {
   o.uv = texture_at(v, s.id);
   o.aux = v.aux;
   o.id = s.id;
+  o.half = v.half;
   return o;
 }
 
@@ -202,6 +209,7 @@ fn texture_at(v: In, id: u32) -> vec2f {
   o.uv = texture_at(v, s.id);
   o.aux = v.aux;
   o.id = s.id;
+  o.half = v.half;
   return o;
 }
 
@@ -419,7 +427,7 @@ fn marked(id: u32, rest: vec3f) -> vec4f {
   let c = part(v.id, 0u);
   let d = part(v.id, 2u);
   let toward = normalize(F.eye.xyz - v.wpos);
-  var n0 = normalize(v.n) * select(-1.0, 1.0, ff);
+  var n0 = normalize(v.n) * side(v.half, ff);
   // Where a thin sheet is strained inside out its visible side still faces the viewer
   if (dot(n0, toward) < -0.18) { n0 = -n0; }
   let m = marked(v.id, v.rest);
@@ -448,7 +456,7 @@ fn marked(id: u32, rest: vec3f) -> vec4f {
   if (sz > 0.0 && sz < z) { discard; }
   let st = part(v.id, 1u);
   let c = part(v.id, 0u).rgb;
-  let n = normalize(v.n) * select(-1.0, 1.0, ff);
+  let n = normalize(v.n) * side(v.half, ff);
   let e = normalize(F.eye.xyz - v.wpos);
   let nv = clamp(dot(n, e), 0.0, 1.0);
   let rim = pow(1.0 - nv, 2.4);
@@ -471,7 +479,9 @@ fn marked(id: u32, rest: vec3f) -> vec4f {
 }
 
 // ---- Travelling light in vessels and nerves ----
-@fragment fn fs_pulse(v: Body) -> @location(0) vec4f {
+@fragment fn fs_pulse(v: Body, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  // It is added to what is there, so nothing is as good as not drawn
+  if (side(v.half, ff) < 0.0) { return vec4f(0.0); }
   let d = part(v.id, 2u);
   let c = part(v.id, 0u);
   let tau = v.uv.y * 1024.0 / 65535.0 * F.lo.w;

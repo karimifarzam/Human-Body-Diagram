@@ -108,15 +108,15 @@ export class Director {
     await Promise.all([s.fetch('bone', 0), s.fetch('joint', 0)])
     // The graphics driver gets ready for the first picture, and does not say how long it will be
     early.mark('picture', 0.4)
-    early.mark('picture', 0.9, 2500)
+    early.mark('picture', 0.9, 900)
     if (!document.hidden) await s.drawn()
     if (s.gone) return
     early.end()
     set({ loaded: 1 })
     // The skeleton is there. Muscles wrap it from the deepest layer outward.
     const muscles = s.fetch('muscle', 0)
-    await s.grain()
     void s.prepare()
+    await s.grain()
     await muscles
     if (s.gone) return
     const calm = !!view || matchMedia('(prefers-reduced-motion: reduce)').matches

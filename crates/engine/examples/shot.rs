@@ -30,7 +30,7 @@ fn main() {
     let samples = num("n", 24.0) as u32;
     let fmt = wgpu::TextureFormat::Rgba8Unorm;
     let quality = Quality { error_px: num("err", 0.6), samples, lights: num("lights", 4.0) as usize };
-    let mut e = pollster::block_on(Engine::new(atlas, dev.clone(), q.clone(), fmt, false, num("shadow", 2048.0) as u32, quality, async |_| {}));
+    let mut e = pollster::block_on(Engine::new(atlas, dev.clone(), q.clone(), fmt, false, num("shadow", 2048.0) as u32, quality, Default::default(), async |_| {}));
 
     let list = |k: &str| -> Vec<String> { get(k).map_or(vec![], |v| v.split(',').map(str::to_string).collect()) };
     let show = list("show");

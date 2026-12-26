@@ -125,6 +125,8 @@ pub struct Engine {
     lists: Lists,
     studio: Studio,
     n: u32,
+    /// nothing moved in the last frame
+    calm: bool,
     pose_dirty: bool,
     parts_dirty: bool,
     dirty: bool,
@@ -154,11 +156,11 @@ pub struct Engine {
 
 impl Engine {
     /// `step` is awaited after each slow part of starting up; see `gpu::STEPS`
-    pub async fn new(atlas: Atlas, device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, gl: bool, shadow: u32, quality: Quality, step: impl AsyncFn(bool)) -> Engine {
+    pub async fn new(atlas: Atlas, device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, gl: bool, shadow: u32, quality: Quality, aside: gpu::Aside, step: impl AsyncFn(bool)) -> Engine {
         let n = atlas.parts.len();
         let sys = atlas.keys.len();
         #[allow(unused_mut)]
-        let mut gpu = Gpu::new(device, queue, format, gl, shadow, sys, step).await;
+        let mut gpu = Gpu::new(device, queue, format, gl, shadow, sys, aside, step).await;
         // A page shows a first picture before it goes on to this
         #[cfg(not(target_arch = "wasm32"))]
         while gpu.grain() {}
@@ -213,6 +215,7 @@ impl Engine {
             lists: Lists::default(),
             studio: Studio::dark(),
             n: 0,
+            calm: false,
             pose_dirty: true,
             parts_dirty: true,
             dirty: true,
@@ -449,7 +452,9 @@ impl Engine {
 
     /// Whether `tick` would draw anything
     pub fn wants(&mut self, now: f64) -> bool {
-        let idle = self.n >= self.quality.samples && self.turned == self.share_goal && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.flows();
+        self.dirty |= self.gpu.fresh();
+        // A picture that cannot be refined yet is as good as finished
+        let idle = (self.n >= self.quality.samples || self.calm && !self.gpu.rests()) && self.turned == self.share_goal && !self.dirty && !self.parts_dirty && !self.pose_dirty && !self.cam.moving() && !self.flows();
         if idle {
             self.time = now;
         }
@@ -727,7 +732,8 @@ impl Engine {
         self.phase[1] = (self.phase[1] + dt * self.flow_speed) % 1000.0;
         self.drawn = self.phase;
         let pulse = self.glow_now[0] + self.glow_now[1] > 0.0;
-        if moved {
+        self.calm = !moved;
+        if moved || !self.gpu.rests() {
             self.n = 0;
         } else {
             self.n += 1;
@@ -749,6 +755,9 @@ impl Engine {
         let t = if sample { ((self.n as f32 - a) / (b - a)).clamp(0.0, 1.0) } else { 0.0 };
         f.opt.w = t * t * (3.0 - 2.0 * t);
         self.gpu.render(out, &f, &self.lists, sample, redraw, lights, pulse);
+        if self.calm {
+            self.gpu.want_rest();
+        }
         self.last = Some(f);
     }
 

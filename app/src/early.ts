@@ -52,7 +52,7 @@ export interface Early {
 declare const PLAN: Plan
 
 const box = document.querySelector<HTMLElement>('.loading')!
-const front = box.querySelector<HTMLElement>('.front')!, still = box.querySelector('img')!, number = front.querySelector('span')!
+const front = box.querySelector<HTMLElement>('.front')!, still = box.querySelector('img')!, number = front.querySelector('b')!
 
 let chosen = false
 try {
@@ -95,28 +95,57 @@ const at = () => {
 /** On the way: to what is known to be done, and then on its own a little further, ever more slowly. The browser
  *  moves it by itself, so it goes on while the page is busy with starting the renderer. Safari only does so for
  *  smooth curves, not for steps. */
-let drawing = 0, drawn = -1e3, pace = 0, move: Animation | undefined
+let drawing = 0, drawn = -1e3, pace = 0, moves: Animation[] = []
+
+/** When a curve from 0 to 1, given as in styles, gets to a share of its way */
+const curve = (x1: number, y1: number, x2: number, y2: number) => {
+  const at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+  const when = (share: number) => {
+    let lo = 0, hi = 1
+    for (let i = 0; i < 16; i++) {
+      const s = (lo + hi) / 2
+      if (at(y1, y2, s) < share) lo = s
+      else hi = s
+    }
+    return at(x1, x2, hi)
+  }
+  return { easing: `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`, when }
+}
+const CATCH_UP = curve(0.3, 0.6, 0.4, 1), CREEP = curve(0.2, 0.5, 0.5, 1)
+
+/** All numbers stand below each other in a window that shows one. The browser moves them like the line, a number
+ *  at a time, so they go on together with it. As one jump after another, which Safari can do beside the page. */
+const LINE = 16
+number.textContent = Array.from({ length: 101 }, (_, n) => `${n}%`).join('\n')
+const count100 = (share: number) => Math.floor(share * 100 + 1e-6)
+const show = (n: number) => `translateY(${-n * LINE}px)`
 const draw = () => {
   drawing = 0
   drawn = performance.now()
   const from = at(), to = Math.max(from, known), far = known < 1 ? Math.max(to, Math.min(0.985, known + (1 - known) * 0.24)) : 1
   const on = 200 + (far - to) * 40000, time = pace + on
-  const old = move
-  move = front.animate([
-    { transform: y(from), offset: 0, easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' },
-    { transform: y(to), offset: pace / time, easing: 'cubic-bezier(0.2, 0.5, 0.5, 1)' },
-    { transform: y(far), offset: 1 },
-  ], { duration: time, fill: 'forwards' })
-  old?.cancel()
+  const numbers: Keyframe[] = [{ transform: show(count100(from)), offset: 0 }]
+  for (let n = count100(from) + 1; n <= count100(far); n++) {
+    const s = n / 100, t = s <= to ? CATCH_UP.when((s - from) / (to - from)) * pace : pace + CREEP.when((s - to) / (far - to)) * on
+    const offset = Math.min(1, t / time)
+    numbers.push({ transform: show(n - 1), offset }, { transform: show(n), offset })
+  }
+  numbers.push({ transform: show(count100(far)), offset: 1 })
+  const old = moves
+  moves = [
+    front.animate([
+      { transform: y(from), offset: 0, easing: CATCH_UP.easing },
+      { transform: y(to), offset: pace / time, easing: CREEP.easing },
+      { transform: y(far), offset: 1 },
+    ], { duration: time, fill: 'forwards' }),
+    number.animate(numbers, { duration: time, fill: 'forwards' }),
+  ]
+  old.forEach((m) => m.cancel())
 }
 
+/** For screen readers */
 let telling = 0
-const tell = (share = at()) => {
-  const now = String(Math.floor(share * 100))
-  if (box.getAttribute('aria-valuenow') === now) return
-  number.textContent = `${now}%`
-  box.setAttribute('aria-valuenow', now)
-}
+const tell = (share = at()) => box.setAttribute('aria-valuenow', String(count100(share)))
 
 const waiting = new Map<string, Promise<Response>>()
 
@@ -185,13 +214,13 @@ const engine = (kind: Kind) => {
 
 /** `likely`: the renderer to ask for before it is sure which one it will be */
 const begin = (likely: Kind, sure: Promise<Kind>): Promise<Kind> => {
-  jobs = { app: [2.5e5, 0], start: [9e5, 0], picture: [5e5, 0] }
+  jobs = { app: [2.5e5, 0], start: [9e5, 0], picture: [1.5e5, 0] }
   known = 0
   waiting.clear()
   pace = 350
   clearTimeout(drawing)
   draw()
-  telling = window.setInterval(() => tell(), 80)
+  telling = window.setInterval(() => tell(), 250)
   const kind = sure.then((k) => {
     if (k !== likely) {
       delete jobs[likely]
@@ -255,7 +284,7 @@ const early: Early = {
   again(kind) {
     // The picture that was lost may have shown anything: no skeleton this time
     delete box.dataset.still
-    move?.cancel()
+    moves.forEach((m) => m.cancel())
     box.hidden = false
     delete box.dataset.done
     clearInterval(telling)

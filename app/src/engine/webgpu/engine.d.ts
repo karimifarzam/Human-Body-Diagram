@@ -37,9 +37,10 @@ export class Body {
      */
     complete(system: number, level: number): void;
     /**
-     * `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done
+     * `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done, `aside`
+     * makes pipelines beside the page; see `gpu::Aside`
      */
-    static create(canvas: HTMLCanvasElement, atlas: Uint8Array | number[], quality: number, progress: Function): Promise<Body>;
+    static create(canvas: HTMLCanvasElement, atlas: Uint8Array | number[], quality: number, progress: Function, aside?: Function | null): Promise<Body>;
     /**
      * Settles once everything asked for so far has been drawn
      */
@@ -81,6 +82,10 @@ export class Body {
      */
     joint(name: string): Float32Array;
     /**
+     * Whether something is missing from the last frame that `prepare` can bring
+     */
+    lacks(): boolean;
+    /**
      * Cheaper samples from here on, without starting the picture over
      */
     lighten(error_px: number, lights: number): void;
@@ -118,9 +123,10 @@ export class Body {
      */
     pose(v: Float32Array | number[], feet: number): void;
     /**
-     * Get one more thing ready that the first picture did without. `false` when nothing is left.
+     * Get pipelines ready that the first picture did without: all that the last frame lacked, or else one more.
+     * Settles once they are there, with whether any are left.
      */
-    prepare(): boolean;
+    prepare(): Promise<any>;
     /**
      * Screen x, y and view depth for each world point
      */
@@ -165,6 +171,10 @@ export class Body {
     theme(light: boolean): void;
     tint(part: number, rgb: number): void;
     /**
+     * Use what has been prepared once, which is when WebGL does most of the work on it
+     */
+    try_out(): void;
+    /**
      * Turn into the woman (1) or the man (0)
      */
     turn_into(share: number, snap: boolean): void;
@@ -202,7 +212,7 @@ export interface InitOutput {
     readonly body_carry: (a: number, b: number, c: number, d: number) => [number, number];
     readonly body_centre: (a: number, b: number) => [number, number];
     readonly body_complete: (a: number, b: number, c: number) => void;
-    readonly body_create: (a: any, b: number, c: number, d: number, e: any) => any;
+    readonly body_create: (a: any, b: number, c: number, d: number, e: any, f: number) => any;
     readonly body_drawn: (a: number) => any;
     readonly body_effort: (a: number, b: number, c: number, d: number) => void;
     readonly body_extent: (a: number, b: number, c: number, d: number, e: number) => [number, number];
@@ -216,6 +226,7 @@ export interface InitOutput {
     readonly body_heart: (a: number, b: number, c: number) => void;
     readonly body_inset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly body_joint: (a: number, b: number, c: number) => [number, number];
+    readonly body_lacks: (a: number) => number;
     readonly body_lighten: (a: number, b: number, c: number) => void;
     readonly body_lines: (a: number, b: number, c: number) => void;
     readonly body_lit: (a: number) => [number, number];
@@ -228,7 +239,7 @@ export interface InitOutput {
     readonly body_pick: (a: number, b: number, c: number, d: number) => [number, number];
     readonly body_place: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly body_pose: (a: number, b: number, c: number, d: number) => void;
-    readonly body_prepare: (a: number) => number;
+    readonly body_prepare: (a: number) => any;
     readonly body_project: (a: number, b: number, c: number) => [number, number];
     readonly body_put: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly body_resize: (a: number, b: number, c: number) => void;
@@ -245,6 +256,7 @@ export interface InitOutput {
     readonly body_stretch: (a: number) => [number, number];
     readonly body_theme: (a: number, b: number) => void;
     readonly body_tint: (a: number, b: number, c: number) => void;
+    readonly body_try_out: (a: number) => void;
     readonly body_turn_into: (a: number, b: number, c: number) => void;
     readonly body_untint: (a: number, b: number) => void;
     readonly body_view: (a: number, b: number) => [number, number];
@@ -255,10 +267,11 @@ export interface InitOutput {
     readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___js_sys_41329bcc611c4412___Function_fn_wasm_bindgen_2c29b72922a10963___JsValue_____wasm_bindgen_2c29b72922a10963___sys__Undefined___js_sys_41329bcc611c4412___Function_fn_wasm_bindgen_2c29b72922a10963___JsValue_____wasm_bindgen_2c29b72922a10963___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___sys__JsNullable_wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___sys__JsNullable_wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true__64: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___sys__JsNullable_wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true__65: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___sys__JsNullable_wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true__66: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wasm_bindgen_2c29b72922a10963___sys__JsNullable_wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_2c29b72922a10963___JsError___true__67: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__63: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke___wgpu_3753d1b830cc4343___backend__webgpu__webgpu_sys__gen_GpuDeviceLostInfo__GpuDeviceLostInfo______true__65: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_2c29b72922a10963___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

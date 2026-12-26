@@ -54,8 +54,9 @@ async fn caught_up(device: &wgpu::Device, queue: &wgpu::Queue) {
 
 #[wasm_bindgen]
 impl Body {
-    /// `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done
-    pub async fn create(canvas: HtmlCanvasElement, atlas: Vec<u8>, quality: u32, progress: js_sys::Function) -> Result<Body, JsValue> {
+    /// `quality`: 0 phone, 1 laptop, 2 desktop. `progress` hears the share of the work that is done, `aside`
+    /// makes pipelines beside the page; see `gpu::Aside`
+    pub async fn create(canvas: HtmlCanvasElement, atlas: Vec<u8>, quality: u32, progress: js_sys::Function, aside: Option<js_sys::Function>) -> Result<Body, JsValue> {
         console_error_panic_hook::set_once();
         let gl = cfg!(feature = "webgl");
         let atlas = Atlas::new(&atlas).map_err(js)?;
@@ -93,25 +94,17 @@ impl Body {
         let (done, rested) = (Cell::new(0), Cell::new(js_sys::Date::now()));
         let (d, q0) = (device.clone(), queue.clone());
         let step = async |drew: bool| {
-            let [quick, slow] = crate::gpu::STEPS;
+            let [made, tried] = crate::gpu::STEPS;
             done.set(done.get() + if drew { 5 } else { 1 });
-            let share = done.get() as f64 / (quick + slow * 5) as f64;
-            if !gl {
-                // The browser works on its own through what it is given, and says when it has come this far
-                let progress = progress.clone();
-                q0.on_submitted_work_done(move || {
-                    let _ = progress.call1(&JsValue::NULL, &share.into());
-                });
-                return;
-            }
-            let _ = progress.call1(&JsValue::NULL, &share.into());
+            let share = done.get() as f64 / (made + if gl { tried * 5 } else { 0 }) as f64;
             // WebGL has done its pipelines by the time it returns, so it is enough to let the page draw now and then
-            if drew || js_sys::Date::now() - rested.get() > 24.0 {
+            if drew || gl && js_sys::Date::now() - rested.get() > 24.0 {
                 caught_up(&d, &q0).await;
                 rested.set(js_sys::Date::now());
             }
+            let _ = progress.call1(&JsValue::NULL, &share.into());
         };
-        let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q, step).await;
+        let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q, aside, step).await;
         e.cam.size = Vec2::new(w as f32, h as f32);
         Ok(Body { e, surface, config })
     }
@@ -163,9 +156,25 @@ impl Body {
         }
         more
     }
-    /// Get one more thing ready that the first picture did without. `false` when nothing is left.
-    pub fn prepare(&mut self) -> bool {
-        self.e.gpu.prepare()
+    /// Get pipelines ready that the first picture did without: all that the last frame lacked, or else one more.
+    /// Settles once they are there, with whether any are left.
+    pub fn prepare(&mut self) -> js_sys::Promise {
+        let pipes = self.e.gpu.pipes.clone();
+        let jobs: Vec<_> = pipes.next().into_iter().map(|i| pipes.start(i)).collect();
+        wasm_bindgen_futures::future_to_promise(async move {
+            for job in jobs {
+                job.await;
+            }
+            Ok((!pipes.next().is_empty()).into())
+        })
+    }
+    /// Use what has been prepared once, which is when WebGL does most of the work on it
+    pub fn try_out(&mut self) {
+        self.e.gpu.try_out();
+    }
+    /// Whether something is missing from the last frame that `prepare` can bring
+    pub fn lacks(&self) -> bool {
+        self.e.gpu.pipes.lacking()
     }
 
     /// Draw if anything changed. `false` means the picture is finished and nothing was drawn.
