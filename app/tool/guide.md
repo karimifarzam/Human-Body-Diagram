@@ -161,7 +161,7 @@ Give the whole link in one piece, as a link that can be clicked. The part behind
 
 ## Names that work
 
-Everyday, English and Latin names all work: `shin bone`, `tibia`, `ACL`, `gallbladder`, `L4/L5 disc`, `C6 nerve root`, `LAD`, `right kidney`. Pieces and places that reports often mean:
+Everyday, English and Latin names all work: `shin bone`, `tibia`, `ACL`, `gallbladder`, `L4/L5 disc`, `C6 nerve root`, `LAD`, `right kidney`. Say which region the level of a lymph node belongs to, since the neck and the armpit both count theirs from I: `neck level III nodes`, not `level III nodes`. Pieces and places that reports often mean:
 
 {NAMES}
 

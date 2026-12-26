@@ -2,7 +2,7 @@
 import { wordFor, type Atlas, type Entity, type Kind, type Sex } from '../src/body/atlas.ts'
 import { amount, drained, nodesIn, type Drained } from '../src/case/drain.ts'
 import { FATES, STATES, type Case } from '../src/case/format.ts'
-import type { Match } from '../src/case/names.ts'
+import { words, type Match } from '../src/case/names.ts'
 import { leaving, misfit, resolve, taken, type Item, type Snag } from '../src/case/resolve.ts'
 import { otherOf, SEXES, type Bodies, type Body } from './data.ts'
 import { findingIn, hintFor } from './hints.ts'
@@ -43,9 +43,51 @@ export function meant(name: string, bodies: Bodies, only?: Sex): Meant[] {
   return all.filter((x) => x.found.length)
 }
 
+const bare = (name: string) => name.trim().replace(/^(left|right|bilateral|both|lt\.?|rt\.?|l\.?|r\.?)\s+(?=\S)/i, '').replace(/[,\s]*\(?(left|right|bilateral|both)( sides?)?\)?$/i, '')
+
+/** `GSV`, `LCx`: letters that stand for words, as reports write them */
+const letters = (name: string) => /^(?=.*[A-Z].*[A-Z])[A-Za-z]{2,4}$/.exec(bare(name))?.[0]
+
+/** All names of a structure, and of the places on it */
+const namesOf = (body: Body) => [
+  ...body.atlas.entities.flatMap((e) => [e.title, ...e.also].map((text) => ({ text, title: e.title }))),
+  ...body.atlas.content.places.flatMap((p) => [p.n, ...(p.also ?? [])].map((text) => ({ text, title: p.n }))),
+]
+
+/** What the letters may stand for. A name in full counts before another word for the thing. */
+function spelled(short: string, body: Body): string[] {
+  const first = (words: string[]) => words.filter((w) => w && !/^(of|the|and|to|in|on)$/i.test(w)).map((w) => w[0]).join('').toLowerCase()
+  // Radio-ulnar is one word or two, and a left common carotid artery is a common carotid artery
+  const forms = (text: string) => [text, text.replace(/^(left|right) /i, '')].flatMap((t) => [/[^\p{L}\d]+/u, /[^\p{L}\d-]+/u].map((cut) => first(t.replace(/\([^)]*\)/g, ' ').split(cut))))
+  const hits = namesOf(body).filter(({ text }) => !text.includes(',') && forms(text).includes(short.toLowerCase()))
+  return [...hits.filter((h) => h.text === h.title), ...hits].map((h) => h.title)
+}
+
+/** `Level III nodes`: those of that number, in the neck, the armpit and the chest */
+function levels(name: string, body: Body): string[] {
+  const numbered = (text: string) => {
+    const w = words(text)
+    return w.some((x) => x === 'level' || x === 'station') && !w.some((x) => /^[ctls]\d/.test(x)) ? w : []
+  }
+  const w = numbered(name), at = w.flatMap((x, i) => (/^\d+[ab]?$/.test(x) ? [{ n: parseInt(x), i }] : []))
+  // From II to IV
+  const all = at.length === 2 && at[0].n < at[1].n && !w.includes('and') ? Array.from({ length: at[1].n - at[0].n + 1 }, (_, i) => at[0].n + i) : at.map((x) => x.n)
+  const known = namesOf(body).filter((x) => numbered(x.text).length)
+  return all.flatMap((n) => known.filter((x) => numbered(x.text).includes(String(n))).map((x) => x.title))
+}
+
 /** The closest names there are */
 export function closest(name: string, bodies: Bodies, only?: Sex, most = 6): string[] {
+  const short = letters(name)
   const near = (body: Body) => {
+    const same = levels(name, body)
+    if (same.length) return same
+    // At the L4 level
+    const spine = words(name).filter((x) => /^[ctls]\d/.test(x))
+    if (spine.length) return spine.flatMap((x) => body.names.find(x)).map((m) => m.title)
+    // The search would find such letters in the middle of words
+    const full = short ? spelled(short, body) : []
+    if (full.length || (short && short.length < 4)) return full
     const good = (q: string) => body.search.find(q, 12).flatMap((h) => (h.type === 'entity' && body.names.find(h.entity.title).length === 1 ? [h.entity.title] : []))
     const all = good(name)
     // Nothing of that name: try it a word at a time, those that are a name by themselves first, then long ones
@@ -73,6 +115,7 @@ export function sayUnknown(name: string, bodies: Bodies, only?: Sex): string {
     return `"${name}": a finding, and not a structure. Write it in front of the structure that it is in, such as "${found} = <structure>".${near.length ? ` That may be ${list(near)}.` : ''}`
   }
   const near = closest(name, bodies, only), mean = near.length ? ` Do you mean ${list(near)}?` : ''
+  if (letters(name)) return `"${name}": not known by these letters.${mean} Give the name in full.`
   return `"${name}": ${(only ? [only] : SEXES).some((s) => bodies[s].names.shared(name)) ? 'several structures go by this name.' : 'not a name in this body.'}${mean}`
 }
 

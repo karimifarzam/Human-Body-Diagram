@@ -240,6 +240,24 @@ test('agents connect at an address, and nobody else does', async () => {
   }
 })
 
+test('short names that are not known lead to the right ones', () => {
+  const said = (n: string) => run(['find', n]).out.trim(), offers = (n: string) => [...(/Do you mean ([^?]*)\?/.exec(said(n))?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1])
+  // Which region a level is in is for the report to say
+  for (const n of ['level III nodes', 'left level III lymph nodes']) assert.deepEqual(offers(n), ['Axillary level III nodes', 'Neck level III nodes'], n)
+  for (const level of ['Neck level II nodes', 'Neck level III nodes', 'Neck level IV nodes', 'Axillary level II nodes']) assert.ok(offers('levels II-IV').includes(level), level)
+  assert.ok(offers('level 4 nodes').includes('Neck level IV nodes') && !offers('level 4 nodes').some((n) => /level (I|II|III|V|VI) /.test(n)))
+  assert.deepEqual(offers('level 7 nodes'), ['Inferior tracheobronchial nodes'])
+  assert.deepEqual(offers('L4 level'), ['Vertebra L4'])
+  assert.match(said('left lateral neck dissection'), /levels II to V/)
+  // Letters stand for the beginnings of words, and are never looked for within them
+  assert.deepEqual(offers('ICA'), ['Internal carotid artery'])
+  assert.deepEqual(offers('left FCU'), ['Flexor carpi ulnaris'])
+  assert.ok(offers('CCA').includes('Left common carotid artery') && !offers('CCA').includes('Gastrocnemius'))
+  assert.ok(offers('PV').includes('Hepatic portal vein') && offers('PV').includes('Pulmonary veins'))
+  assert.match(said('GTPS'), /^"GTPS": not known by these letters\. Give the name in full\.$/)
+  assert.ok(offers('HEEL').includes('Calcaneus'))
+})
+
 test('what small models get wrong is understood or explained', async () => {
   const all = abilities(false), say = async (name: string, args: unknown) => (await call(all, name, args))!
   const short = await say('show_report', { title: 'x', items: [{ part: 'left kidney, upper, 2 cm', state: 'removed', note: 'A cyst.' }] })

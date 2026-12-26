@@ -1,6 +1,7 @@
 // What reports name and neither body has, and what to show instead.
 const HINTS: [RegExp, string][] = [
   [/sentinel/i, 'Which node is the sentinel node differs from person to person, so none is marked as such. For the breast it is usually one of the axillary level I nodes: show that group as a landmark and say so.'],
+  [/lateral (neck|cervical) (lymph )?(node|compartment|dissection)/i, 'The nodes at the side of the neck are its levels II to V. Name those that the report gives, such as "neck level III nodes".'],
   [/vocal (cord|fold)|glottis/i, 'The vocal cords are not part of this body. Use "Voice box", or "Recurrent laryngeal nerve" for the nerve that moves them.'],
   [/cystic duct/i, 'The cystic duct is not part of this body. Use "Gallbladder" and "Bile duct".'],
   [/facet|zygapoph/i, 'Facet joints are not named one by one. Use the upper vertebra of the two with "at": "lower back", such as L4 for the joints between L4 and L5, and an item for each side that is affected.'],

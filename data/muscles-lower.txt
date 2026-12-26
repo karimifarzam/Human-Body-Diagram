@@ -50,7 +50,7 @@ d: Works with gluteus medius to move the leg out and turn it inward.
 
 = Tensor fasciae latae
 parts: Tensor fasciae latae
-also: TFL, IT band
+also: TFL; IT band muscle
 o: Front of the iliac crest
 i: Iliotibial tract
 n: Superior gluteal nerve (L4–S1)

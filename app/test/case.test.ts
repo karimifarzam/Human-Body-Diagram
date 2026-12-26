@@ -70,6 +70,9 @@ test('report words mean the right structures', () => {
   const want: Record<string, string> = {
     'level II axillary lymph nodes': 'Axillary level II nodes', 'Rt. kidney': 'Kidney', 'L4/5 disc': 'Intervertebral disc L4-L5', 'L5-S1': 'Intervertebral disc L5-S1', ACL: 'Anterior cruciate ligament',
     gallbladder: 'Gallbladder', oesophagus: 'Oesophagus', esophagus: 'Oesophagus', 'rotator cuff': 'Rotator cuff', 'C6': 'Vertebra C6', 'CN VII': 'Facial nerve (VII)', 'shin bone': 'Tibia', 'femoral neck': 'Femur', 'supraspinatus tendon': 'Supraspinatus',
+    IJV: 'Internal jugular vein', 'right EJV': 'External jugular vein', SMV: 'Superior mesenteric vein', GSV: 'Great saphenous vein', TFL: 'Tensor fasciae latae', 'level IIA lymph nodes': 'Neck level II nodes', 'left level Vb nodes': 'Neck level V nodes',
+    // An artery of the gut, and not the layer under the skin of the face, whether there is one or more
+    SMA: 'Superior mesenteric artery', SMAs: 'Superior mesenteric artery', SMAS: 'Superficial musculoaponeurotic system', smas: 'Superficial musculoaponeurotic system',
     'segment VII of the liver': 'Segment VII of liver', 'left adrenal': 'Suprarenal gland', 'para-aortic lymph nodes': 'Retroperitoneal lymph nodes', 'ascending colon': 'Ascending colon', 'greater trochanter': 'Femur', 'Achilles tendon': 'Triceps surae',
   }
   for (const [said, title] of Object.entries(want)) {
@@ -78,7 +81,7 @@ test('report words mean the right structures', () => {
     else assert.deepEqual(found.map((m) => m.entity.title), [title], said)
   }
   // Two things of that name, or nothing of the kind here: no guess
-  for (const said of ['meniscus', 'sentinel node', 'vocal cord', 'flexor retinaculum', 'the thing', 'nerve', 'left', '']) assert.deepEqual(names.find(said), [], said)
+  for (const said of ['meniscus', 'sentinel node', 'vocal cord', 'flexor retinaculum', 'the thing', 'nerve', 'left', '', 'level III nodes', 'left level II lymph nodes', 'level 4 nodes', 'ICA', 'PV']) assert.deepEqual(names.find(said), [], said)
 })
 
 test('sides, places and lists', () => {

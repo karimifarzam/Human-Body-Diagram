@@ -21,11 +21,12 @@ export interface Match {
 
 const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii']
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth']
-const ODD: Record<string, string> = { menisci: 'meniscus', bronchi: 'bronchus', testes: 'testis', disk: 'disc', disks: 'disc', ureteric: 'ureter', esophageal: 'esophagus', glands: 'gland', mid: 'middle', lt: 'left', rt: 'right', superficialis: 'superficialis' }
+const ODD: Record<string, string> = { menisci: 'meniscus', bronchi: 'bronchus', testes: 'testis', disk: 'disc', disks: 'disc', ureteric: 'ureter', esophageal: 'esophagus', glands: 'gland', mid: 'middle', lt: 'left', rt: 'right', superficialis: 'superficialis', smas: 'smas' }
 
 /** Words as they are compared: no accents, capitals, plurals or little words, one spelling, plain numbers */
 export function words(s: string): string[] {
-  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]s\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').flatMap((w) => {
+  // `SMAs` are several of the SMA, an artery of the gut. `SMAS` is a layer of the face.
+  return s.replace(/\b([A-Z]{2,})s\b/g, '$1').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]s\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').flatMap((w) => {
     if (!w || w === 'the' || w === 'a' || w === 'an') return []
     const nth = /^(\d{1,2})(st|nd|rd|th)$/.exec(w)
     if (nth) return [ORDINAL[Number(nth[1])] ?? w]

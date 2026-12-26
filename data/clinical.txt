@@ -31,7 +31,7 @@ d: The nodes under the chin (IA) and under the jaw (IB). They drain the lips, th
 
 = Neck level II nodes
 parts: Superior deep lateral nodes
-also: neck level II; level II neck nodes; cervical level II; level II cervical nodes; upper jugular nodes; neck level IIA; neck level IIB
+also: neck level II; level II neck nodes; cervical level II; level II cervical nodes; upper jugular nodes; neck level IIA; neck level IIB; level IIA nodes; level IIB nodes
 d: The upper nodes along the internal jugular vein, from the base of the skull to the hyoid bone. They receive lymph from the tonsils, the throat and the back of the tongue.
 
 = Neck level III nodes
@@ -46,7 +46,7 @@ d: The nodes along the lowest part of the internal jugular vein, from the cricoi
 
 = Neck level V nodes
 parts: Superficial lateral cervical nodes; Supraclavicular nodes
-also: neck level V; level V neck nodes; cervical level V; level V cervical nodes; posterior triangle nodes; neck level VA; neck level VB
+also: neck level V; level V neck nodes; cervical level V; level V cervical nodes; posterior triangle nodes; neck level VA; neck level VB; level VA nodes; level VB nodes
 d: The nodes of the triangle behind the large slanting muscle of the neck, down to those above the collarbone.
 
 = Neck level VI nodes

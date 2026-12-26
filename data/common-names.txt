@@ -133,10 +133,12 @@ Circumflex artery of heart: LCX; circumflex artery; left circumflex artery; left
 Left coronary artery: left main; heart artery
 Right coronary artery: RCA; heart artery
 Superior vena cava: SVC
-Internal jugular vein: jugular
-External jugular vein: jugular
-Great saphenous vein: long saphenous vein; varicose veins
-Small saphenous vein: short saphenous vein
+Internal jugular vein: jugular; IJV
+External jugular vein: jugular; EJV
+Great saphenous vein: long saphenous vein; varicose veins; GSV
+Small saphenous vein: short saphenous vein; SSV
+Superior mesenteric artery: SMA
+Superior mesenteric vein: SMV
 Median cubital vein: blood draw vein
 Hepatic portal vein: portal vein
 Sciatic nerve: sciatica
