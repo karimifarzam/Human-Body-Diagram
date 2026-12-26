@@ -479,7 +479,7 @@ export class Body {
         return ret;
     }
     /**
-     * See `Engine::shown`. A direction is a yaw and a pitch.
+     * See `Engine::shown`. A direction is a yaw and a pitch, and gets two numbers.
      * @param {Uint32Array | number[]} parts
      * @param {Float32Array | number[]} ways
      * @returns {Float32Array}

@@ -84,7 +84,7 @@ function choose(e: Entity, { side, fly = true, around, there = false }: How) {
   set({
     mode: 'explore', selected: e.index, side: where, shown, around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel, solo: null,
   })
-  if (fly) d.focus(e, where)
+  if (fly) d.focus(e, where, { glass: !around })
 }
 
 /** Work the selected muscle or joint again and again, or stop */

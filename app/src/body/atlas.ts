@@ -427,6 +427,9 @@ export class Atlas {
     return b ? a / b : 0
   }
 
+  /** Is it known from where an entity is seen best? Otherwise `view` is only a guess. */
+  viewed = (e: Entity) => !!this.whole(e) || e.left.some((i) => this.raw(i).v)
+
   /** Direction from which an entity is seen best: yaw and pitch in radians */
   view(e: Entity, side: Side | 'both'): [number, number] {
     const whole = this.whole(e)

@@ -151,7 +151,7 @@ export class Body {
      */
     share(): number;
     /**
-     * See `Engine::shown`. A direction is a yaw and a pitch.
+     * See `Engine::shown`. A direction is a yaw and a pitch, and gets two numbers.
      */
     shown(parts: Uint32Array | number[], ways: Float32Array | number[]): Float32Array;
     /**

@@ -352,8 +352,12 @@ export class Stage {
   /** Box around some parts as seen from a direction */
   extent = (parts: ArrayLike<number>, yaw: number, pitch: number) => this.ahead(() => this.body.extent(Uint32Array.from(parts), yaw, pitch))
 
-  /** How much of some parts shows from each of several directions, a yaw and a pitch each, in square metres */
-  shown = (parts: ArrayLike<number>, ways: [number, number][]) => this.body.shown(Uint32Array.from(parts), Float32Array.from(ways.flat()))
+  /** How much of some parts shows from each of several directions, a yaw and a pitch each, in square metres:
+   *  as things are, and if there were nothing else */
+  shown(parts: ArrayLike<number>, ways: [number, number][]): { seen: number[]; open: number[] } {
+    const out = [...this.body.shown(Uint32Array.from(parts), Float32Array.from(ways.flat()))]
+    return { seen: out.filter((_, i) => i % 2 === 0), open: out.filter((_, i) => i % 2 === 1) }
+  }
 
   /** Bring out the grain of tissue, which the first picture did without */
   async grain(): Promise<void> {

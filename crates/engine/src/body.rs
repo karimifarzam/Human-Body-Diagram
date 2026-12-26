@@ -399,7 +399,8 @@ impl Engine {
     fn mesh_at(&self, i: usize, level: usize) -> Option<(&[u32], usize)> {
         let p = &self.atlas.parts[i];
         let m = &self.mem[p.sys];
-        let r = p.ranges.filter(|_| m.loaded[level])?[2 - level];
+        // Vessels and nerves are lines: their walls are only made for the picture
+        let r = p.ranges.filter(|_| m.loaded[level] && p.sys + 1 < self.atlas.keys.len())?[2 - level];
         Some((&m.idx[level][r[0] as usize..(r[0] + r[1]) as usize], level))
     }
 
@@ -446,12 +447,20 @@ impl Engine {
     }
 
     /// How much of some parts shows from each of several directions, in square metres: what turns that way and has
-    /// nothing solid in front of it
-    pub fn shown(&self, parts: &[usize], ways: &[Vec3]) -> Vec<f32> {
+    /// nothing solid in front of it. And how much would show with nothing else there.
+    pub fn shown(&self, parts: &[usize], ways: &[Vec3]) -> Vec<[f32; 2]> {
         const LOOKS: usize = 56;
-        // Points spread evenly over the whole surface, with the way it faces there
+        // Points spread evenly over the whole surface, with the way it faces there. A thin vessel or nerve faces
+        // every way, and nothing of its own hides it.
         let (mut faces, mut all) = (vec![], 0.0);
         for &i in parts {
+            for l in self.lines.lines.iter().filter(|l| l.part == self.atlas.parts[i].src) {
+                for k in l.first + 1..l.first + l.len {
+                    let (a, b) = (self.node(k - 1, i), self.node(k, i));
+                    all += a.distance(b) * self.lines.nodes[k].r * 2.0;
+                    faces.push((all, (a + b) * 0.5, Vec3::ZERO));
+                }
+            }
             let Some(m) = self.mesh(i) else { continue };
             let c = self.cast(i, m);
             let out = if self.atlas.parts[i].src == i { 1.0 } else { -1.0 };
@@ -463,7 +472,7 @@ impl Engine {
             }
         }
         if faces.is_empty() {
-            return vec![0.0; ways.len()];
+            return vec![[0.0; 2]; ways.len()];
         }
         let share = all / LOOKS as f32;
         let looks: Vec<(Vec3, Vec3)> = (0..LOOKS).map(|k| &faces[faces.partition_point(|f| f.0 < (k as f32 + 0.5) * share).min(faces.len() - 1)]).map(|f| (f.1 + f.2 * 0.001, f.2)).collect();
@@ -478,8 +487,29 @@ impl Engine {
             let t = (c - o).dot(d);
             t + r > 0.0 && (c - o - d * t).length_squared() < r * r
         };
+        // Vessels thick enough to hide something: pieces of them, each with its two ends and how thick it is
+        let mut pipes: Vec<(Vec3, Vec3, f32)> = vec![];
+        for l in &self.lines.lines {
+            for id in [Some(l.part), self.atlas.parts[l.part].mirror].into_iter().flatten() {
+                if self.goal_look(id).solid < 0.5 || parts.contains(&id) {
+                    continue;
+                }
+                let thick = |k: &usize| self.lines.nodes[*k].r > 0.0015;
+                pipes.extend((l.first + 1..l.first + l.len).filter(thick).map(|k| (self.node(k - 1, id), self.node(k, id), self.lines.nodes[k].r)));
+            }
+        }
         ways.iter()
             .map(|&d| {
+                let pipes: Vec<_> = pipes.iter().filter(|(a, b, r)| meets(mid - d * wide, d, (*a + *b) * 0.5, a.distance(*b) * 0.5 + r + wide)).collect();
+                // Seen along the way, a piece is a line on a plane, and the point one spot there
+                let piped = |p: Vec3| {
+                    pipes.iter().any(|(a, b, r)| {
+                        let (u, v) = (*a - p, *b - *a);
+                        let (fu, fv) = (u - d * u.dot(d), v - d * v.dot(d));
+                        let s = (-fu.dot(fv) / fv.length_squared().max(1e-12)).clamp(0.0, 1.0);
+                        (u + v * s).dot(d) > *r && (fu + fv * s).length_squared() < r * r
+                    })
+                };
                 let near: Vec<_> = solid.iter().filter(|x| meets(mid - d * wide, d, x.1, x.2 + wide)).collect();
                 // The simplest shape will do for what stands in the way
                 let hides = |k: usize, p: Vec3| meets(p, d, near[k].1, near[k].2) && self.mesh_at(near[k].0, 0).is_some_and(|m| self.hit(&self.cast(near[k].0, m), p, d).is_some());
@@ -488,9 +518,19 @@ impl Engine {
                 let mut open = |p: Vec3| {
                     let k = (0..near.len()).map(|k| (k + last) % near.len()).find(|&k| hides(k, p));
                     last = k.unwrap_or(last);
-                    k.is_none()
+                    k.is_none() && !piped(p)
                 };
-                looks.iter().map(|(p, n)| if n.dot(d) > 0.0 && open(*p) { n.dot(d) } else { 0.0 }).sum::<f32>() * share
+                let mut out = [0.0; 2];
+                for (p, n) in &looks {
+                    let turned = if *n == Vec3::ZERO { 1.0 } else { n.dot(d) };
+                    if turned > 0.0 {
+                        out[1] += turned * share;
+                        if open(*p) {
+                            out[0] += turned * share;
+                        }
+                    }
+                }
+                out
             })
             .collect()
     }

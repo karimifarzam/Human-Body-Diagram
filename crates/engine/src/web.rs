@@ -336,10 +336,10 @@ impl Body {
     pub fn pick(&self, x: f32, y: f32, tolerance: f32) -> Vec<f32> {
         self.e.pick(x, y, tolerance).map_or(vec![-1.0], |h| vec![h.part as f32, h.at.x, h.at.y, h.at.z])
     }
-    /// See `Engine::shown`. A direction is a yaw and a pitch.
+    /// See `Engine::shown`. A direction is a yaw and a pitch, and gets two numbers.
     pub fn shown(&self, parts: &[u32], ways: &[f32]) -> Vec<f32> {
         let ways: Vec<Vec3> = ways.chunks_exact(2).map(|w| crate::camera::Camera::axes_at(w[0], w[1]).2).collect();
-        self.e.shown(&parts.iter().map(|x| *x as usize).collect::<Vec<_>>(), &ways)
+        self.e.shown(&parts.iter().map(|x| *x as usize).collect::<Vec<_>>(), &ways).into_iter().flatten().collect()
     }
     pub fn centre(&self, part: usize) -> Vec<f32> {
         self.e.centre(part).to_array().to_vec()

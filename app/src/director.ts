@@ -43,6 +43,9 @@ export interface Guest {
   tap(part: number): number | null
 }
 
+/** Directions from all round, at some heights */
+const round = (heights: number[]) => heights.flatMap((up) => Array.from({ length: 12 }, (_, i): [number, number] => [(i * Math.PI) / 6, up]))
+
 export class Director {
   readonly player: Player
   readonly stage: Stage
@@ -136,7 +139,7 @@ export class Director {
     const layers = s.atlas.layers
     if (calm) this.reveal = layers
     else for (let i = 1; i <= layers; i++) setTimeout(() => {
-      this.reveal = i
+      this.reveal = Math.max(this.reveal, i)
       this.draw()
     }, i * 170)
     this.draw()
@@ -206,7 +209,7 @@ export class Director {
       const sheet = sheeted(s.shown)
       scene.focus = atlas.ids(e, s.side, sheet)
       const deep = e.kind === 'Bone' || e.kind === 'Joint'
-      if (!deep) scene.firm = ['bone', 'joint']
+      if (!deep && this.within !== e.index) scene.firm = ['bone', 'joint']
       // A whole joint shows best between the bones it joins
       if (e.kind === 'Joint' && e.group) scene.firm = ['bone']
       if (e.kind === 'Organ' || e.kind === 'Heart' || e.kind === 'Brain and senses') scene.firm = []
@@ -393,10 +396,11 @@ export class Director {
     if (!j) return
     const { side, selected } = get(), { atlas } = this.stage
     const both = midline(j.way)
-    const [yaw, pitch] = [(j.way.view[0] * Math.PI * (side === 'r' && !both ? -1 : 1)) / 180, (j.way.view[1] * Math.PI) / 180]
+    let [yaw, pitch] = [(j.way.view[0] * Math.PI * (side === 'r' && !both ? -1 : 1)) / 180, (j.way.view[1] * Math.PI) / 180]
     const e = this.entity(selected!)
     const near = e.kind === 'Joint' && !e.group && e.size < 0.12
     const parts = near ? atlas.ids(e, side) : atlas.man.parts.flatMap((p, i) => (p.s !== 'bone' || !j.way.frame.includes(p.n) ? [] : both && atlas.twin[i] >= 0 ? [i, atlas.twin[i]] : [side === 'r' && atlas.twin[i] >= 0 ? atlas.twin[i] : i]))
+    if (near) [yaw, pitch] = this.sight(parts, [yaw, pitch]).way
     const [lo, hi] = [least(j.way), j.way.up.to]
     const box = this.player.sweep([lo, lo / 2, 0, hi / 3, (hi * 2) / 3, hi].map((v) => bent(j.way, v, side)), parts, yaw, pitch)
     this.stage.goTo(box, yaw, pitch, near ? { margin: 2.4, least: 0.035 } : { margin: 1.1 })
@@ -413,13 +417,12 @@ export class Director {
     const ids = stage.atlas.ids(e, side)
     const poses = [0, 0.25, 0.5, 0.75, 1].map((k) => pose(m, moment(m, k), b.side))
     const [x, y, z, yaw, pitch, span] = stage.body.view(true)
-    const [rest, ...work] = player.through([{}, poses[0], poses[2], poses[4]], () => stage.shown(ids, [[yaw, pitch]])[0], m.feet)
+    const [rest, ...work] = player.through([{}, poses[0], poses[2], poses[4]], () => stage.shown(ids, [[yaw, pitch]]).seen[0], m.feet)
     let to = yaw, up = pitch
     if (Math.min(...work) < 0.55 * rest) {
       // Look from all round for where it shows best even at its worst moment
-      const ways: [number, number][] = [[yaw, pitch]]
-      for (const up of [-0.35, 0.14, 0.6, 1]) for (let i = 0; i < 12; i++) ways.push([(i * Math.PI) / 6, up])
-      const seen = player.through([poses[0], poses[2], poses[4]], () => stage.shown(ids, ways), m.feet)
+      const ways: [number, number][] = [[yaw, pitch], ...round([-0.35, 0.14, 0.6, 1])]
+      const seen = player.through([poses[0], poses[2], poses[4]], () => stage.shown(ids, ways).seen, m.feet)
       const worth = ways.map(([a, p], w) => {
         // Rather not far from where the person stands, nor from far above
         const near = Math.cos(a - yaw) * Math.cos(p) * Math.cos(pitch) + Math.sin(p) * Math.sin(pitch)
@@ -618,11 +621,51 @@ export class Director {
     else this.focus(e, side)
   }
 
-  /** Bring the camera to a structure, from where it is seen best */
-  focus(e: Entity, side: Side, secs = 1.2) {
+  /** What was picked last that no side of the bones around it shows */
+  private within: number | null = null
+
+  /**
+   * From where to look at some parts: the usual side, or if other things stand in the way there, the one from which
+   * they show best. With the share of them that can be seen, of all that would show from the best side if they were alone.
+   */
+  private sight(parts: number[], usual: [number, number], known = true): { way: [number, number]; share: number } {
+    const { stage } = this
+    return stage.ahead(() => {
+      const ways = [usual, ...round([-0.9, -0.35, 0.14, 0.6, 1])]
+      const first = stage.shown(parts, [usual])
+      if (!first.open[0] || (known && first.seen[0] > 0.6 * first.open[0])) return { way: usual, share: 1 }
+      const { seen, open } = stage.shown(parts, ways), most = Math.max(...open)
+      const worth = ways.map(([a, p], w) => {
+        // Rather not far from the usual side, nor from far above or below
+        const near = Math.cos(a - usual[0]) * Math.cos(p) * Math.cos(usual[1]) + Math.sin(p) * Math.sin(usual[1])
+        return seen[w] / most + 0.1 * near - 0.1 * Math.abs(p - 0.14)
+      })
+      const best = worth.indexOf(Math.max(...worth))
+      return { way: ways[best], share: seen[best] / most }
+    })
+  }
+
+  /** Bring the camera to a structure, to where it can be seen. `glass`: what is around it may turn to glass for that. */
+  focus(e: Entity, side: Side, { secs = 1.2, glass = false } = {}) {
     const { atlas } = this.stage
-    const [yaw, pitch] = atlas.view(e, side)
+    // Whoever is quicker than the muscles that come on one by one gets them all
+    if (this.reveal < atlas.layers) {
+      this.reveal = atlas.layers
+      this.draw()
+    }
+    const parts = atlas.ids(e, side, sheeted(get().shown)), usual = atlas.view(e, side), look = () => this.sight(parts, usual, atlas.viewed(e))
+    let sight = look()
+    if (glass && sight.share < 0.3 && get().around === 'solid') {
+      set({ around: 'clear' })
+      sight = look()
+    }
+    // Bones stay as they are, unless it is they that hide it
+    if (glass && sight.share < 0.15 && get().around === 'clear') {
+      this.within = e.index
+      this.draw()
+      sight = look()
+    }
     const small = e.size < 0.05
-    this.stage.frame(atlas.ids(e, side, sheeted(get().shown)), yaw, pitch, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
+    this.stage.frame(parts, ...sight.way, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
   }
 }
