@@ -1,4 +1,5 @@
 // Carries out the choices in the store on the stage: what is drawn, where the camera goes, and what moves.
+import { isMissing, pause } from './again.ts'
 import { compose, kindOf, sheeted, type Scene } from './body/looks.ts'
 import type { Entity, Side } from './body/atlas.ts'
 import type { Stage, Touch } from './body/stage.ts'
@@ -114,7 +115,19 @@ export class Director {
     early.end()
     set({ loaded: 1 })
     // The skeleton is there. Muscles wrap it from the deepest layer outward.
-    const muscles = s.fetch('muscle', 0)
+    // From here on there is a body to look at: what is held up on its way does not take that away again
+    const whatever = async (job: () => Promise<void>): Promise<void> => {
+      for (let k = 0; !s.gone; k++) {
+        try {
+          return await job()
+        } catch (e) {
+          if (isMissing(e)) throw e
+          await pause(Math.min(6e4, 3000 * 2 ** k))
+        }
+      }
+    }
+    const bring = (k: string) => whatever(() => s.fetch(k, 0))
+    const muscles = bring('muscle')
     void s.prepare()
     await s.grain()
     await muscles
@@ -127,7 +140,7 @@ export class Director {
       this.draw()
     }, i * 170)
     this.draw()
-    await Promise.all([s.fetch('brain', 0), s.fetchLines(), ...['heart', 'organ', 'skin', 'fat', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve', ...(her ? ['woman'] : [])].map((k) => s.fetch(k, 0))])
+    await Promise.all([bring('brain'), whatever(() => s.fetchLines()), ...['heart', 'organ', 'skin', 'fat', 'fascia', 'lymph', 'patch', 'deep', 'artery', 'vein', 'nerve', ...(her ? ['woman'] : [])].map(bring)])
     if (s.gone) return
     if (view) {
       this.update(get(), { ...BLANK, body: get().body, theme: get().theme, quality: get().quality })

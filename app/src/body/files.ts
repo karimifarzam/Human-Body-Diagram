@@ -1,5 +1,7 @@
 // The body's files, as the build ships them: gzip packs, or JSON for hosts that only serve web
 // file types (`npm run build:text`). The rest of the app sees the same bytes either way.
+import { missing, patiently } from '../again.ts'
+
 const TEXT = import.meta.env.MODE === 'text'
 
 /** Marks of the content of files whose names stay the same from version to version. Filled in by vite.config.ts. */
@@ -13,9 +15,13 @@ export const fixed = (name: string): [url: string, how: RequestInit] =>
 
 /** The bytes of a file. `got` is the answer when it was already asked for. */
 export async function read(url: string, got?: Response, how?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
-  const res = got ?? await fetch(url, how)
-  if (!res.ok || !res.body) throw new Error(`Could not load ${url} (${res.status})`)
-  return new Uint8Array(await (TEXT ? res : new Response(res.body.pipeThrough(new DecompressionStream('gzip')))).arrayBuffer())
+  return patiently(async (round) => {
+    // What came only in part may have been kept that way
+    const res = (!round && got) || await fetch(url, round ? { ...how, cache: 'reload' } : how)
+    if (res.status === 404 || res.status === 410) throw missing(url)
+    if (!res.ok || !res.body) throw new Error(`Could not load ${url} (${res.status})`)
+    return new Uint8Array(await (TEXT ? res : new Response(res.body.pipeThrough(new DecompressionStream('gzip')))).arrayBuffer())
+  })
 }
 
 /** A pack of geometry */

@@ -2,6 +2,7 @@ import '@fontsource-variable/schibsted-grotesk/wght.css'
 import '@fontsource-variable/newsreader/wght-italic.css'
 import './ui/app.css'
 import { createRoot } from 'react-dom/client'
+import { bring, isMissing, pause, renew } from './again.ts'
 import { attach, openMode, openMovement, select, sendSignal, focusVessel, showBody, showSystem } from './actions.ts'
 import type { Sex } from './body/atlas.ts'
 import { guessTier, NoGraphics, Stage } from './body/stage.ts'
@@ -17,19 +18,45 @@ import { App } from './ui/app.tsx'
 early.mark('app', 1)
 void early.styled.then(() => createRoot(document.getElementById('root')!).render(<App />))
 
-let following = false
+let following = false, used = false
+
+/** Start the picture. After the graphics chip has stopped it can take a phone some seconds to get it going again. */
+async function start(view?: Float32Array) {
+  for (let k = 1; ; k++) {
+    try {
+      return await boot(view)
+    } catch (e) {
+      if (isMissing(e) || k >= (e instanceof NoGraphics && losses.length ? 5 : 2)) throw e
+      console.error(e)
+      await pause(400 * 2 ** k)
+      await inFront()
+      early.again(gpuOf(k > 2))
+    }
+  }
+}
+
+/** A page in the background may not get the chip until it is in front again */
+async function inFront() {
+  while (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }))
+}
+let front = 0
+document.addEventListener('visibilitychange', () => (front = performance.now()))
+
+/** The renderer to start with: WebGPU where there is one, or the plainer one */
+const gpuOf = (plain: boolean) => (plain || !('gpu' in navigator) || new URLSearchParams(location.search).has('gl') ? 'webgl' : 'webgpu')
 
 /** `view`: where the camera was, when this takes over from a picture that was lost */
 async function boot(view?: Float32Array) {
   const tier = guessTier()
   let canvas = document.getElementById('stage') as HTMLCanvasElement
-  if (view) {
+  if (used) {
     // A canvas cannot be used again once its context is gone
     const fresh = canvas.cloneNode() as HTMLCanvasElement
     canvas.replaceWith(fresh)
     canvas = fresh
   }
-  const stage = await Stage.open(canvas, tier, get().body)
+  used = true
+  const stage = await Stage.open(canvas, tier, get().body, strain)
   const director = new Director(stage)
   director.auto = tier
   stage.lost = () => void revive(director).catch(fail)
@@ -37,7 +64,15 @@ async function boot(view?: Float32Array) {
   // Lets tests and the console reach the renderer
   Object.assign(window, { __stage: stage, __director: director })
   if (get().quality !== 'auto') stage.setTier(get().quality === 'fine' ? 2 : 0)
-  await director.open(view)
+  try {
+    await director.open(view)
+  } catch (e) {
+    // Then `revive` has taken over
+    if (stage.gone) return
+    attach(null)
+    director.close()
+    throw e
+  }
   if (stage.gone || following) return
   following = true
   bringTexts().catch(() => {})
@@ -45,22 +80,24 @@ async function boot(view?: Float32Array) {
 }
 
 const losses: number[] = []
+/** How often that was because the picture asked too much, and not because the page had been in the background */
+let strain = 0
 /** The graphics chip let go of the picture: draw it again, with everything as it was */
 async function revive(old: Director) {
   const now = performance.now()
   losses.push(now)
   const lately = losses.filter((t) => now - t < 60_000).length
-  const view = old.stage.body.view(true)
+  if (!document.hidden && now - front > 4000) strain++
+  const view = old.stage.view()
   attach(null)
   set({ loaded: 0, hover: null })
   await new Promise((r) => setTimeout(r))
   old.close()
-  // A page in the background may not get the chip back until it is in front again
-  while (document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }))
-  if (lately > 3) throw new NoGraphics('The graphics chip keeps stopping')
+  await inFront()
+  if (lately > 4) throw new NoGraphics('The graphics chip keeps stopping')
   // Do without WebGPU if it was the one to give up twice
   early.again(lately > 1 || old.stage.gpu === 'webgl' ? 'webgl' : old.stage.gpu)
-  await boot(view)
+  await start(view)
 }
 
 /** The address names what is on screen, so a view can be shared or returned to */
@@ -72,7 +109,7 @@ function followAddress(d: Director) {
     const { hash } = location
     if (/^#case[=?]/.test(hash)) {
       held = true
-      return void import('./case/open.ts').then((m) => m.openReport(hash)).catch(() => {}).finally(() => (held = false))
+      return void bring(() => import('./case/open.ts')).then((m) => m.openReport(hash)).catch(() => {}).finally(() => (held = false))
     }
     let h = ''
     try {
@@ -116,6 +153,8 @@ function followAddress(d: Director) {
 
 function fail(e: unknown) {
   console.error(e)
+  // Most likely an update has replaced what this page asks for
+  if (!(e instanceof NoGraphics) && navigator.onLine && renew()) return
   early.stop()
   set({
     failed: e instanceof NoGraphics
@@ -123,4 +162,4 @@ function fail(e: unknown) {
       : 'Part of the model did not arrive. Check the connection and try again.',
   })
 }
-boot().catch(fail)
+start().catch(fail)

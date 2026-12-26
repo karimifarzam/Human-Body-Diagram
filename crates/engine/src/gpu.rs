@@ -42,6 +42,15 @@ pub struct SysBuffers {
     pub idx: Buffer,
 }
 
+// A browser takes back what WebGPU made only once it tidies up its scripts, which know nothing of how much there
+// is on the graphics chip. A phone stops the chip before that. So whatever is replaced is given back at once here;
+// work that has been handed in still finishes with it.
+impl Drop for SysBuffers {
+    fn drop(&mut self) {
+        self.vtx.iter().chain([&self.idx]).for_each(Buffer::destroy);
+    }
+}
+
 /// As many places can be marked at a time
 pub const MARKS: usize = 16;
 
@@ -76,6 +85,15 @@ struct Targets {
     /// final image from running mean 0 or 1
     out_bg: [BindGroup; 2],
     down_bg: Vec<BindGroup>,
+}
+
+impl Drop for Targets {
+    fn drop(&mut self) {
+        let one = [&self.depth, &self.ghost_depth, &self.hdr, &self.now, &self.ao];
+        for v in self.gb.iter().chain(&self.acc).chain(self.glow.iter().map(|g| &g.0)).chain(one) {
+            v.texture().destroy();
+        }
+    }
 }
 
 pub struct Gpu {
@@ -554,8 +572,9 @@ impl Gpu {
             TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 8), rows_per_image: Some(height) },
             size,
         );
-        self.shape = tex.create_view(&Default::default());
+        let old = std::mem::replace(&mut self.shape, tex.create_view(&Default::default()));
         self.bind_body();
+        old.texture().destroy();
     }
 
     /// The same for a pipeline that comes later: draw next to nothing with all there is by now
@@ -566,6 +585,7 @@ impl Gpu {
         let l = Lists { solid: std::array::from_fn(|_| std::array::from_fn(|_| std::array::from_fn(|_| one()))), ghost: [one(), one()], pulse: [one(), one()], ..Default::default() };
         let (out, frame) = self.nothing();
         self.render(&out, &frame, &l, self.rests(), true, 1, true);
+        out.texture().destroy();
         (self.targets, self.flip) = (targets, flip);
         self.pipes.lacks.set(lacks);
     }
@@ -605,6 +625,7 @@ impl Gpu {
             self.render(&out, &frame, &l, false, true, 1, false);
             step(true).await;
         }
+        out.texture().destroy();
         self.sys[0] = None;
         self.targets = None;
     }

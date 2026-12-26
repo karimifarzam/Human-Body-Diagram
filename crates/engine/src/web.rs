@@ -11,6 +11,16 @@ pub struct Body {
     e: Engine,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    /// the page has let go of this body: that its device ends is no news
+    over: Arc<AtomicBool>,
+}
+
+impl Drop for Body {
+    /// Give back all that is on the graphics chip now, and not whenever the browser gets round to it
+    fn drop(&mut self) {
+        self.over.store(true, Relaxed);
+        self.e.gpu.device.destroy();
+    }
 }
 
 fn js(e: impl std::fmt::Display) -> JsValue {
@@ -68,14 +78,27 @@ impl Body {
         let ad = inst.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, compatible_surface: Some(&surface), ..Default::default() }).await.map_err(js)?;
         let base = if gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
         let (device, queue) = ad.request_device(&wgpu::DeviceDescriptor { required_limits: base.using_resolution(ad.limits()), ..Default::default() }).await.map_err(js)?;
-        device.on_uncaptured_error(std::sync::Arc::new(|e| web_sys::console::error_1(&js(e))));
         // WebGL says so on the canvas; for WebGPU the page hears it from here. Whatever the reason given:
         // a crashed graphics process reports its devices as destroyed.
-        device.set_device_lost_callback(|_, _| {
-            if let (Some(w), Ok(e)) = (web_sys::window(), web_sys::Event::new("gpulost")) {
-                let _ = w.dispatch_event(&e);
+        let over = Arc::new(AtomicBool::new(false));
+        let lost = |over: &Arc<AtomicBool>| {
+            let over = over.clone();
+            move || {
+                if let (false, Some(w), Ok(e)) = (over.load(Relaxed), web_sys::window(), web_sys::Event::new("gpulost")) {
+                    let _ = w.dispatch_event(&e);
+                }
             }
-        });
+        };
+        let full = lost(&over);
+        device.on_uncaptured_error(Arc::new(move |e| {
+            web_sys::console::error_1(&js(&e));
+            // Without room for what the picture needs there is none: start over, with less
+            if matches!(e, wgpu::Error::OutOfMemory { .. }) {
+                full();
+            }
+        }));
+        let gone = lost(&over);
+        device.set_device_lost_callback(move |_, _| gone());
         let caps = surface.get_capabilities(&ad);
         let format = caps.formats.iter().copied().find(|f| f.remove_srgb_suffix() == *f).unwrap_or(caps.formats[0]);
         let config = wgpu::SurfaceConfiguration {
@@ -106,7 +129,7 @@ impl Body {
         };
         let mut e = Engine::new(atlas, device, queue, format, gl, shadow, q, aside, step).await;
         e.cam.size = Vec2::new(w as f32, h as f32);
-        Ok(Body { e, surface, config })
+        Ok(Body { e, surface, config, over })
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {

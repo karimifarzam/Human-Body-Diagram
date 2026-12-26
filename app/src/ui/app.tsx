@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { bring } from '../again.ts'
 import { clear, openMode, pump, showBody, showSystem, theDirector } from '../actions.ts'
 import type { Sex } from '../body/atlas.ts'
 import { SYSTEMS } from '../body/systems.ts'
@@ -16,12 +17,12 @@ import { MoveHeading, MovementList, Score, Transport, useMovement } from './move
 import { SignalDetails, SignalHeading, SignalTrack, useTarget } from './signals.tsx'
 
 // The first picture does without these. They arrive right after it, or as soon as someone asks for them.
-const SearchDialog = lazy(() => import('./search.tsx'))
-const Settings = lazy(() => import('./settings.tsx'))
-const Sheet = lazy(() => import('./sheet.tsx'))
-const ReportPanel = lazy(() => import('../case/panel.tsx'))
-const Callouts = lazy(() => import('../case/callouts.tsx'))
-const Ask = lazy(() => import('../case/ask.tsx'))
+const SearchDialog = lazy(() => bring(() => import('./search.tsx')))
+const Settings = lazy(() => bring(() => import('./settings.tsx')))
+const Sheet = lazy(() => bring(() => import('./sheet.tsx')))
+const ReportPanel = lazy(() => bring(() => import('../case/panel.tsx')))
+const Callouts = lazy(() => bring(() => import('../case/callouts.tsx')))
+const Ask = lazy(() => bring(() => import('../case/ask.tsx')))
 
 const MODES: { key: Mode; name: string; icon: () => React.ReactNode }[] = [
   { key: 'explore', name: 'Explore', icon: BodyTab },

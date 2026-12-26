@@ -57,6 +57,9 @@ function specOf(man: Manifest, i: number, level: number): PackSpec {
   return { url: BASE + d.file, sizes: d.sizes, count: d.verts, strides: MESH, corners: { count: d.indices, old: d.old, base } }
 }
 
+/** Share of the pixels that is left each time the graphics chip gave up under the picture */
+const RELIEF = 0.6
+
 /** Neither WebGPU nor WebGL 2 would start */
 export class NoGraphics extends Error {}
 
@@ -111,8 +114,20 @@ export class Stage {
   private rested = 0
   private lighter = 0
 
-  static async open(canvas: HTMLCanvasElement, tier: Tier, sex: Sex): Promise<Stage> {
+  /** How often the chip could not keep up with this page: with every time the picture asks less of it */
+  private strain: number
+
+  static async open(canvas: HTMLCanvasElement, tier: Tier, sex: Sex, strain = 0): Promise<Stage> {
     const loader = new Loader()
+    try {
+      return await Stage.start(canvas, tier, sex, strain, loader)
+    } catch (e) {
+      loader.close()
+      throw e
+    }
+  }
+
+  private static async start(canvas: HTMLCanvasElement, tier: Tier, sex: Sex, strain: number, loader: Loader): Promise<Stage> {
     const files = Promise.all([readIndex<Manifest>('atlas.bin'), readIndex<Content>('content.bin')])
     // The shapes of the first picture are unpacked while the renderer starts
     files.then(([[man]]) => ['bone', 'joint'].forEach((k) => loader.ahead(specOf(man, man.systems.findIndex((s) => s.key === k), 0)))).catch(() => {})
@@ -124,10 +139,20 @@ export class Stage {
       }
       const mod = (await early.program(kind)?.catch(() => undefined)) ?? await ours()
       const [[, bytes]] = await files
+      // The chip can also give up now, when there is no stage yet to hear of it
+      let gone!: (e: Error) => void, late = false
+      const lost = new Promise<never>((_, no) => (gone = no)), hear = () => gone(new Error('The graphics chip stopped'))
+      lost.catch(() => {})
+      addEventListener('gpulost', hear)
+      const making = mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share), kind === 'webgpu' ? aside() : undefined) as Promise<Body>
+      making.then((b) => late && b.free()).catch(() => {})
       try {
-        return (await mod.Body.create(canvas, bytes, tier, (share: number) => early.mark('start', share), kind === 'webgpu' ? aside() : undefined)) as Body
+        return await Promise.race([making, lost])
       } catch (e) {
+        late = true
         throw new NoGraphics(String(e))
+      } finally {
+        removeEventListener('gpulost', hear)
       }
     }
     let kind = await early.kind
@@ -145,10 +170,10 @@ export class Stage {
       body = await start(kind)
     }
     const [[man], [content]] = await files
-    return new Stage(canvas, body, man, content, sex, kind, tier, loader)
+    return new Stage(canvas, body, man, content, sex, kind, tier, strain, loader)
   }
 
-  private constructor(canvas: HTMLCanvasElement, body: Body, man: Manifest, content: Content, sex: Sex, gpu: Kind, tier: Tier, loader: Loader) {
+  private constructor(canvas: HTMLCanvasElement, body: Body, man: Manifest, content: Content, sex: Sex, gpu: Kind, tier: Tier, strain: number, loader: Loader) {
     this.canvas = canvas
     this.body = body
     this.man = man
@@ -156,6 +181,7 @@ export class Stage {
     this.atlas = this.atlasOf(sex)
     this.gpu = gpu
     this.tier = tier
+    this.strain = strain
     this.loader = loader
     this.level = man.systems.map(() => -1)
     man.dofs.forEach((d, i) => this.dofs.set(d.name, i))
@@ -171,7 +197,8 @@ export class Stage {
   private lose = () => {
     if (this.gone) return
     this.halt()
-    this.lost?.()
+    // The news may come in the middle of work for the renderer, which can then not be asked anything
+    setTimeout(() => this.lost?.())
   }
 
   private halt() {
@@ -186,7 +213,21 @@ export class Stage {
   /** Give back what the renderer holds. Nothing may be asked of the stage after this. */
   close() {
     if (!this.gone) this.halt()
-    this.body.free()
+    try {
+      this.body.free()
+    } catch (e) {
+      // It broke off in the middle of something
+      console.error(e)
+    }
+  }
+
+  private heading = new Float32Array([0, 0.9, 0, 0, 0, 1])
+  /** Where the camera is heading: x, y, z, yaw, pitch and span. Also when the renderer cannot say it any more. */
+  view(): Float32Array {
+    try {
+      this.heading = Float32Array.from(this.body.view(true))
+    } catch { /* as it was */ }
+    return this.heading
   }
 
   // ---- Loading ----
@@ -379,7 +420,8 @@ export class Stage {
     const all = [...this.wanted, ...keys.filter((k) => !this.wanted.includes(k) && (k !== 'woman' || this.atlas.sex === 'female'))]
     const at = (k: string) => this.level[keys.indexOf(k)]
     for (const k of this.wanted) if (at(k) === 0) return [k, 1]
-    const close = this.body.view(true)[5] < 0.34
+    // A phone gets the finest shapes only of what fills its screen, and none once it has had enough
+    const close = this.body.view(true)[5] < 0.34 && !this.strain
     if (this.tier > 0 || close) for (const k of this.wanted) if (at(k) === 1) return [k, 2]
     for (const k of all) if (at(k) === 0) return [k, 1]
     if (this.tier === 2) for (const k of all) if (at(k) === 1) return [k, 2]
@@ -412,10 +454,20 @@ export class Stage {
     this.stirred = false
     const resized = this.canvas.width !== this.width() || this.canvas.height !== this.height()
     if (resized) this.resize()
-    const drew = this.body.frame(ms / 1000)
+    let drew: boolean
+    try {
+      drew = this.body.frame(ms / 1000)
+    } catch (e) {
+      // Whatever it was, a new picture is better than one that stands still
+      console.error(e)
+      return this.lose()
+    }
     // A new resolution starts the picture over without anything having moved
     const moved = drew && this.body.samples() === 0 && !resized
-    if (moved) for (const f of this.followers) f()
+    if (moved) {
+      this.view()
+      for (const f of this.followers) f()
+    }
     this.adapt(ms, drew, moved)
     this.quiet = drew || busy ? 0 : this.quiet + 1
     if (this.quiet < 30 || !this.sharp()) this.raf ||= requestAnimationFrame(this.tick)
@@ -472,7 +524,7 @@ export class Stage {
     const r = this.canvas.getBoundingClientRect()
     if (!r.width || !r.height) return
     this.css = { w: r.width, h: r.height }
-    this.scale = Math.min(devicePixelRatio || 1, Math.sqrt((PIXELS[this.tier] * (this.gpu === 'webgl' ? 0.75 : 1)) / (r.width * r.height)))
+    this.scale = Math.min(devicePixelRatio || 1, Math.sqrt((PIXELS[this.tier] * RELIEF ** this.strain * (this.gpu === 'webgl' ? 0.75 : 1)) / (r.width * r.height)))
     this.resize()
     this.wake()
   }
