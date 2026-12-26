@@ -55,10 +55,13 @@ function on(e: Entity, then: () => void) {
 
 const INNER = /sphenoid|ethmoid|vomer|palatine|concha|septal|sinus|arytenoid|corniculate/i
 
-/** Look at one structure. Links and search fly there; a tap in the scene leaves the camera alone. */
-export const select = (e: Entity, how: { side?: Side; fly?: boolean; around?: Around } = {}) => on(e, () => choose(e, how))
+/** `fly`: the camera goes there. `there`: picked in the picture itself, where it can be seen. */
+interface How { side?: Side; fly?: boolean; around?: Around; there?: boolean }
 
-function choose(e: Entity, { side, fly = true, around }: { side?: Side; fly?: boolean; around?: Around }) {
+/** Look at one structure. Links and search fly there; a tap in the scene leaves the camera alone, and what is on show. */
+export const select = (e: Entity, how: How = {}) => on(e, () => choose(e, how))
+
+function choose(e: Entity, { side, fly = true, around, there = false }: How) {
   const d = director!
   const s = get()
   const { atlas } = d.stage
@@ -69,14 +72,17 @@ function choose(e: Entity, { side, fly = true, around }: { side?: Side; fly?: bo
   const homes = parts.map((i) => (s.shown.includes('fat') && inFat(atlas, i) ? 'fat' : HOME[atlas.system[i]]))
   const share = (k: System) => homes.filter((h) => h === k).length
   const home = homes.find((h) => s.shown.includes(h)) ?? homes.reduce((a, b) => (share(b) > share(a) ? b : a))
-  const visible = s.mode === 'explore' && s.shown.some((k) => k === home || (k === 'muscle' && (systems.has('bone') || systems.has('joint'))))
+  const visible = there || s.mode === 'explore' && s.shown.some((k) => k === home || (k === 'muscle' && (systems.has('bone') || systems.has('joint'))))
   const shown: System[] = visible ? s.shown : [home]
   // Where no muscles are drawn, bones and whole joints stand free, save for a few deep inside the skull
   const free = (e.kind === 'Bone' || (e.kind === 'Joint' && e.group)) && !shown.includes('muscle')
-  const buried = free ? INNER.test(e.name) : atlas.cover(e) > (home === 'organ' ? 0.17 : 0.3) || home === 'skin' || home === 'fat'
-  const layer = e.kind === 'Muscle' ? Math.min(...parts.map((i) => atlas.layer[i])) : atlas.layers
+  // Layers that are off stay off: the picked muscle is drawn whole at any depth, and nothing much covers it once
+  // those over it are gone
+  const peel = shown.includes('muscle') && !s.shown.includes('muscle') ? 0 : s.peel
+  const bare = e.kind === 'Muscle' && peel > 0 && parts.every((i) => atlas.layer[i] <= peel)
+  const buried = free ? INNER.test(e.name) : (!bare && atlas.cover(e) > (home === 'organ' ? 0.17 : 0.3)) || home === 'skin' || home === 'fat'
   set({
-    mode: 'explore', selected: e.index, side: where, shown, around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel: Math.min(s.peel, layer), solo: null,
+    mode: 'explore', selected: e.index, side: where, shown, around: around ?? (fly ? (buried ? 'clear' : 'solid') : s.around), ...STILL, search: false, hover: null, peel, solo: null,
   })
   if (fly) d.focus(e, where)
 }

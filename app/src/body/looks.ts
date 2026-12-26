@@ -47,6 +47,9 @@ export function kindOf(atlas: Atlas, i: number): string {
 /** What lies right under the skin without being fat itself */
 export const inFat = (atlas: Atlas, i: number) => atlas.raw(i).t === 1 || kindOf(atlas, i) === 'shallow'
 
+/** Is the sheet of fascia what covers the body? Under fat alone it is, too. */
+export const sheeted = (shown: System[]) => shown.includes('fascia') || (shown.includes('fat') && shown.every((k) => WRAPS.includes(k)))
+
 export function compose(atlas: Atlas, s: Scene, out: Float32Array): Float32Array {
   const solid = new Set<string>(), ghost = new Set<string>()
   // Over anything that lies deeper, skin, fat and fascia turn to glass

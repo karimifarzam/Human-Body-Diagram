@@ -1,5 +1,5 @@
 // Carries out the choices in the store on the stage: what is drawn, where the camera goes, and what moves.
-import { compose, kindOf, type Scene } from './body/looks.ts'
+import { compose, kindOf, sheeted, type Scene } from './body/looks.ts'
 import type { Entity, Side } from './body/atlas.ts'
 import type { Stage, Touch } from './body/stage.ts'
 import { PACK, systemInfo } from './body/systems.ts'
@@ -152,7 +152,7 @@ export class Director {
     if (s.mode === 'move') ['muscle', 'bone', 'joint', 'brain'].forEach((k) => keys.add(k))
     if (s.mode === 'blood') ['heart', 'bone', 'organ'].forEach((k) => keys.add(k))
     if (s.mode === 'signals') ['brain', 'muscle', 'bone'].forEach((k) => keys.add(k))
-    if (s.selected !== null) this.stage.atlas.ids(this.entity(s.selected), 'l', s.shown.includes('fascia')).forEach((i) => keys.add(this.stage.atlas.system[i]))
+    if (s.selected !== null) this.stage.atlas.ids(this.entity(s.selected), 'l', sheeted(s.shown)).forEach((i) => keys.add(this.stage.atlas.system[i]))
     if (s.mode === 'explore') s.shown.flatMap((k) => systemInfo(k).solid).forEach((k) => keys.add(PACK[k] ?? k))
     // Only a few of her own parts belong to any one system, but what they add matters most
     if (s.body === 'female') keys.add('woman')
@@ -190,7 +190,7 @@ export class Director {
     const scene: Scene = { shown: s.shown, peel: s.peel, deep: s.deep, focus: [], cast: [], around: s.around, reveal: this.reveal, firm: [], patches: [] }
     if (s.mode === 'explore' && s.selected !== null) {
       const e = this.entity(s.selected)
-      const sheet = s.shown.includes('fascia')
+      const sheet = sheeted(s.shown)
       scene.focus = atlas.ids(e, s.side, sheet)
       const deep = e.kind === 'Bone' || e.kind === 'Joint'
       if (!deep) scene.firm = ['bone', 'joint']
@@ -200,7 +200,7 @@ export class Director {
       if (e.muscle && s.around !== 'solid') scene.patches = this.patchesOf(e, s.side)
       if (s.shown.includes('muscle')) scene.cast = this.crew
       // One fascia taken out of the sheet lies on the muscles that it wraps
-      if (sheet && s.around !== 'solid') {
+      if (sheet && s.around !== 'solid' && (s.shown.includes('fascia') || atlas.system[scene.focus[0]] === 'fascia')) {
         scene.shown = [...s.shown, 'muscle']
         if (s.around === 'clear') scene.firm = [...scene.firm, 'muscle', 'eye']
       }
@@ -586,7 +586,7 @@ export class Director {
     }
     const own = s.mode === 'explore' && s.selected === null ? this.guest?.tap(t.part) ?? null : null
     if (own !== null) set({ finding: s.finding === own ? null : own })
-    else if (s.mode === 'explore') select(e, { side, fly: false })
+    else if (s.mode === 'explore') select(e, { side, fly: false, there: true })
     else if (s.mode === 'move') set({ solo: s.solo === e.index ? null : e.index })
     else if (s.mode === 'blood' && atlas.carries(e)) focusVessel(e, side)
     else if (s.mode === 'signals' && e.muscle) sendSignal(e, side)
@@ -601,7 +601,7 @@ export class Director {
       return
     }
     const side: Side = atlas.sideOf[t.part] === 2 ? 'r' : 'l'
-    if (s.mode === 'explore') select(e, { side, fly: true })
+    if (s.mode === 'explore') select(e, { side, there: true })
     else this.focus(e, side)
   }
 
@@ -610,6 +610,6 @@ export class Director {
     const { atlas } = this.stage
     const [yaw, pitch] = atlas.view(e, side)
     const small = e.size < 0.05
-    this.stage.frame(atlas.ids(e, side, get().shown.includes('fascia')), yaw, pitch, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
+    this.stage.frame(atlas.ids(e, side, sheeted(get().shown)), yaw, pitch, { margin: small ? 2.6 : e.size > 0.3 ? 1.2 : 1.7, least: 0.035, secs })
   }
 }
